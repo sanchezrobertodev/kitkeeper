@@ -21,6 +21,10 @@ export type Flag = "favorite" | "mod" | "issues" | "unused" | "hooks";
 /** Where the Library's filters sit: a bar above the list, or a column beside it. */
 export type FilterPlacement = "top" | "side";
 export const detailWidths = { min: 320, max: 720, initial: 380 };
+/** The bottom panel's tabs, as in VS Code: the job queue and the log. */
+export type PanelTab = "activity" | "log";
+/** Dragged below half of `min`, the panel closes to its tab strip. Its maximum depends on the window. */
+export const panelHeights = { min: 140, initial: 280 };
 
 export interface Filters {
   kinds: Kind[];
@@ -43,6 +47,9 @@ export interface Prefs {
   favorites: string[];
   filterPlacement: FilterPlacement;
   detailWidth: number;
+  /** The bottom panel: open or just its tab strip, which tab, its height when open,
+   *  and the newest log entry the user has seen (errors after it get a badge). */
+  panel: { open: boolean; tab: PanelTab; height: number; logSeen: string };
 }
 
 export const emptyFilters: Filters = { kinds: [], statuses: [], sources: [], origins: [], enabled: "all", flags: [] };
@@ -58,6 +65,7 @@ const defaults: Prefs = {
   favorites: [],
   filterPlacement: "top",
   detailWidth: detailWidths.initial,
+  panel: { open: false, tab: "activity", height: panelHeights.initial, logSeen: "" },
 };
 
 const KEY = "skillshelf.prefs.v1";
@@ -67,7 +75,7 @@ export function loadPrefs(): Prefs {
     const raw = localStorage.getItem(KEY);
     if (!raw) return defaults;
     const p = JSON.parse(raw) as Partial<Prefs>;
-    return { ...defaults, ...p, filters: { ...emptyFilters, ...p.filters } };
+    return { ...defaults, ...p, filters: { ...emptyFilters, ...p.filters }, panel: { ...defaults.panel, ...p.panel } };
   } catch {
     return defaults;
   }

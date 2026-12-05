@@ -1,9 +1,10 @@
-import { CircleAlert, CircleArrowUp, CircleCheck, LoaderCircle, RefreshCw, X } from "lucide-react";
+import { Check, ChevronDown, CircleAlert, CircleArrowUp, CircleCheck, Copy, LoaderCircle, RefreshCw, ScrollText, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { api } from "../api";
 import { useAppUpdate } from "../appUpdate";
 import { locale, t, tx, useT } from "../i18n";
 import { cx } from "../lib/cx";
+import { useStore } from "../store";
 import type { CloneStatus, DownloadProgress } from "../types";
 import { Markdown } from "./Markdown";
 import { Button, IconButton, Modal } from "./ui";
@@ -67,10 +68,70 @@ function CloneCommits({ clone }: { clone: CloneStatus }) {
   );
 }
 
+/** How many output lines the failure banner shows. The whole run is in the log. */
+const TAIL = 8;
+
+/** A failed app update: what went wrong and how to fix it, with the last lines of output under Details. */
+function UpdateFailed() {
+  const t = useT();
+  const { update, clone, log, error, install } = useAppUpdate();
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const tail = log.slice(-TAIL);
+  const copy = () =>
+    navigator.clipboard.writeText([error ?? "", "", ...log].join("\n")).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  return (
+    <div role="alert" className="mx-5 mb-3 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-[13px]">
+      <div className="flex items-start gap-2">
+        <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />
+        <div className="min-w-0 flex-1">
+          <p className="font-medium">
+            {clone ? t("appUpdate.cloneFailedTitle") : t("appUpdate.installFailedTitle", { version: update?.version ?? "" })}
+          </p>
+          {error && <p className="mt-0.5 text-muted">{error}</p>}
+        </div>
+        {tail.length > 0 && (
+          <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {t("appUpdate.details")}
+            <ChevronDown aria-hidden className={cx("size-3.5 transition-transform duration-150", open && "rotate-180")} />
+          </Button>
+        )}
+        <Button size="sm" onClick={() => void install()}>
+          <RefreshCw aria-hidden className="size-3.5" />
+          {t("appUpdate.retry")}
+        </Button>
+        <IconButton label={t("common.dismiss")} className="size-8" onClick={() => useAppUpdate.setState({ phase: "available", dismissed: true })}>
+          <X className="size-3.5" />
+        </IconButton>
+      </div>
+      {open && (
+        <div className="mt-2 ml-6">
+          <pre className="max-h-44 overflow-auto rounded-md border border-border bg-bg p-2 font-mono text-[11px] leading-4 whitespace-pre-wrap text-muted">
+            {tail.join("\n")}
+          </pre>
+          <div className="mt-1 -ml-2.5 flex flex-wrap gap-1">
+            <Button size="sm" variant="ghost" onClick={() => useStore.getState().setPanel({ open: true, tab: "log" })}>
+              <ScrollText aria-hidden className="size-3.5" />
+              {t("appUpdate.showLog")}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => void copy()}>
+              {copied ? <Check aria-hidden className="size-3.5 text-accent" /> : <Copy aria-hidden className="size-3.5" />}
+              {copied ? t("logs.copied") : t("appUpdate.copyDetails")}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Non-blocking strip under the toolbar: update found, download progress, or an install error. */
 export function AppUpdateBanner() {
   const t = useT();
-  const { phase, update, clone, log, progress, error, installFailed, dismissed, install, dismiss, setNotesOpen } = useAppUpdate();
+  const { phase, update, clone, log, progress, installFailed, dismissed, install, dismiss, setNotesOpen } = useAppUpdate();
 
   if (phase === "installing") {
     return (
@@ -94,25 +155,7 @@ export function AppUpdateBanner() {
     );
   }
 
-  if (phase === "error" && installFailed) {
-    return (
-      <div role="alert" className="mx-5 mb-3 flex items-center gap-2 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-[13px]">
-        <CircleAlert aria-hidden className="size-4 shrink-0 text-danger" />
-        <span className="min-w-0 flex-1">
-          {clone
-            ? t("appUpdate.cloneFailed", { error: error ?? "" })
-            : t("appUpdate.installFailed", { version: update?.version ?? "", error: error ?? "" })}
-        </span>
-        <Button size="sm" onClick={() => void install()}>
-          <RefreshCw aria-hidden className="size-3.5" />
-          {t("appUpdate.retry")}
-        </Button>
-        <IconButton label={t("common.dismiss")} className="-my-1 size-7" onClick={() => useAppUpdate.setState({ phase: "available", dismissed: true })}>
-          <X className="size-3.5" />
-        </IconButton>
-      </div>
-    );
-  }
+  if (phase === "error" && installFailed) return <UpdateFailed />;
 
   // A blocked clone (another branch, local work) is the developer's own business; Settings explains it.
   if (clone) {

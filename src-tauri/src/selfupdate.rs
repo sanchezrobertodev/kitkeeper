@@ -185,16 +185,65 @@ async fn step(
 ) -> Result<(), String> {
     on_line(&format!("$ {program} {}", args.join(" ")));
     let owned: Vec<String> = args.iter().map(|a| a.to_string()).collect();
-    let out = proc::run_streaming(program, &owned, Some(dir), timeout, |l| on_line(l)).await?;
+    let mut locked = false;
+    let out = proc::run_streaming(program, &owned, Some(dir), timeout, |l| {
+        locked |= l.contains("EPERM") || l.contains("EBUSY");
+        on_line(l)
+    })
+    .await?;
     if out.success() {
         Ok(())
     } else {
-        Err(format!(
-            "`{program} {}` failed (exit code {}). The output above says why.",
-            args.join(" "),
-            out.code.map_or("none".into(), |c| c.to_string())
-        ))
+        Err(failure(dir, &format!("{program} {}", args.join(" ")), out.code, locked))
     }
+}
+
+/// What a failed step says. npm exits with libuv's error number, so -4048 is EPERM.
+fn failure(dir: &Path, command: &str, code: Option<i32>, locked: bool) -> String {
+    // EPERM, EBUSY: on Windows, a file another program has open or loaded.
+    if locked || matches!(code, Some(-4048 | -4082)) {
+        return format!(
+            "`{command}` couldn't replace files in {} because another program is using them. \
+             Close anything running from that folder (a dev server, a terminal or an editor), then retry.",
+            dir.display()
+        );
+    }
+    let why = match code {
+        Some(-4058) => " (a file or folder is missing)",
+        Some(-4092) => " (access denied)",
+        _ => "",
+    };
+    format!(
+        "`{command}` failed (exit code {}{why}). The log has its output.",
+        code.map_or("none".into(), |c| c.to_string())
+    )
+}
+
+/// A native module in the clone's node_modules that a running program has loaded (Windows), such as a
+/// dev server started from the clone. `npm ci` would start deleting node_modules, fail on it and
+/// leave it half deleted. A loaded file can't be opened for writing; opening it changes nothing.
+#[cfg(windows)]
+fn in_use(dir: &Path) -> Option<PathBuf> {
+    const SHARING_VIOLATION: i32 = 32;
+    let mut stack = vec![dir.join("node_modules")];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let Ok(kind) = e.file_type() else { continue };
+            let path = e.path();
+            if kind.is_dir() {
+                stack.push(path);
+            } else if kind.is_file()
+                && path.extension().is_some_and(|x| x == "node" || x == "exe")
+                && std::fs::OpenOptions::new()
+                    .write(true)
+                    .open(&path)
+                    .is_err_and(|err| err.raw_os_error() == Some(SHARING_VIOLATION))
+            {
+                return Some(path.strip_prefix(dir).unwrap_or(&path).to_path_buf());
+            }
+        }
+    }
+    None
 }
 
 /// Pulls, reinstalls and rebuilds, then returns the new binary to start. When the build would
@@ -206,6 +255,18 @@ pub async fn update(dir: &Path, mut on_line: impl FnMut(&str)) -> Result<PathBuf
     }
     if s.behind == 0 {
         return Err("Already up to date.".into());
+    }
+    #[cfg(windows)]
+    {
+        let root = dir.to_path_buf();
+        if let Ok(Some(file)) = tokio::task::spawn_blocking(move || in_use(&root)).await {
+            return Err(format!(
+                "A program is running from {} ({} is in use), so npm couldn't replace node_modules. \
+                 Close the dev server, terminal or editor running from that folder, then retry. Nothing was changed.",
+                dir.display(),
+                file.display()
+            ));
+        }
     }
     step(dir, "git", &["pull", "--ff-only"], GIT, &mut on_line).await?;
     step(dir, "npm", &["ci", "--no-audit", "--no-fund"], INSTALL, &mut on_line).await?;
@@ -264,6 +325,43 @@ mod tests {
             twin(Path::new("/x/release/skillshelf.exe")),
             Path::new("/x/release/deps/skillshelf.exe")
         );
+    }
+
+    #[test]
+    fn explains_failed_steps() {
+        let dir = Path::new("/clone");
+        assert!(failure(dir, "npm ci", Some(-4048), false).contains("another program is using them"));
+        assert!(failure(dir, "npm ci", Some(1), true).contains("Close anything running from that folder"));
+        assert!(failure(dir, "npm ci", Some(-4058), false).contains("exit code -4058 (a file or folder is missing)"));
+        assert_eq!(
+            failure(dir, "git pull --ff-only", Some(1), false),
+            "`git pull --ff-only` failed (exit code 1). The log has its output."
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn finds_a_native_module_another_program_holds() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let module = tmp.path().join("node_modules").join("@x").join("a.node");
+        std::fs::create_dir_all(module.parent().unwrap()).unwrap();
+        std::fs::write(&module, "x").unwrap();
+        std::fs::write(tmp.path().join("node_modules").join("b.js"), "x").unwrap();
+        assert_eq!(in_use(tmp.path()), None);
+        // Held without write sharing, as a loaded module is.
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1) // FILE_SHARE_READ
+            .open(&module)
+            .unwrap();
+        assert_eq!(
+            in_use(tmp.path()),
+            Some(Path::new("node_modules").join("@x").join("a.node"))
+        );
+        drop(held);
+        assert_eq!(in_use(tmp.path()), None);
+        assert_eq!(std::fs::read_to_string(&module).unwrap(), "x");
     }
 
     #[test]

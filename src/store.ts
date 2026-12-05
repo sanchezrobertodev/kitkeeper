@@ -45,7 +45,6 @@ interface State extends Prefs {
   jobs: Record<number, Job>;
   /** First job of the current batch: jobs queued while nothing else was running start a new one. */
   batchFrom: number;
-  queueOpen: boolean;
   /** Uses per item id from local transcripts; null until the first count finishes. */
   usage: Record<string, Usage> | null;
   usageProgress: UsageProgress | null;
@@ -94,7 +93,8 @@ interface State extends Prefs {
   setFavorite: (ids: string[], on: boolean) => void;
   setFilterPlacement: (p: FilterPlacement) => void;
   setDetailWidth: (w: number) => void;
-  setQueueOpen: (open: boolean) => void;
+  /** Saves unless `save` is false (while dragging the panel's edge). */
+  setPanel: (patch: Partial<Prefs["panel"]>, save?: boolean) => void;
   clearFinishedJobs: () => void;
   confirm: (c: Confirmation | null) => void;
   dismissRestart: () => void;
@@ -134,8 +134,8 @@ let pending: { check?: boolean } | null = null;
 
 export const useStore = create<State>((set, get) => {
   const persist = () => {
-    const { theme, palette, accent, language, sort, filters, columns, favorites, filterPlacement, detailWidth } = get();
-    savePrefs({ theme, palette, accent, language, sort, filters, columns, favorites, filterPlacement, detailWidth });
+    const { theme, palette, accent, language, sort, filters, columns, favorites, filterPlacement, detailWidth, panel } = get();
+    savePrefs({ theme, palette, accent, language, sort, filters, columns, favorites, filterPlacement, detailWidth, panel });
   };
   const runPending = () => {
     const s = get();
@@ -159,7 +159,6 @@ export const useStore = create<State>((set, get) => {
     detailOpen: false,
     jobs: {},
     batchFrom: 0,
-    queueOpen: false,
     usage: null,
     usageProgress: null,
     mcp: null,
@@ -298,7 +297,7 @@ export const useStore = create<State>((set, get) => {
       if (!requests.length) return;
       try {
         await api.runActions(requests);
-        set({ queueOpen: true });
+        get().setPanel({ open: true, tab: "activity" });
       } catch (e) {
         set({ error: errorText(e) });
       }
@@ -412,7 +411,10 @@ export const useStore = create<State>((set, get) => {
       set({ detailWidth: Math.round(Math.max(detailWidths.min, Math.min(detailWidths.max, w))) });
       persist();
     },
-    setQueueOpen: (queueOpen) => set({ queueOpen }),
+    setPanel: (patch, save = true) => {
+      set((s) => ({ panel: { ...s.panel, ...patch } }));
+      if (save) persist();
+    },
     clearFinishedJobs: () =>
       set((s) => ({
         jobs: Object.fromEntries(Object.entries(s.jobs).filter(([, j]) => isActive(j))),

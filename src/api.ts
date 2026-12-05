@@ -13,6 +13,9 @@ import type {
   Environment,
   JobEvent,
   LastRun,
+  LogArea,
+  LogEntry,
+  LogLevel,
   McpReport,
   Readme,
   ScanResult,
@@ -60,6 +63,13 @@ const tauriApi = {
       unlisten();
     }
   },
+  /** The last 7 days of the log, newest first. */
+  logs: () => invoke<LogEntry[]>("recent_logs"),
+  /** New log entries as they are written. */
+  onLog: (cb: (e: LogEntry) => void): Promise<UnlistenFn> => listen<LogEntry>("log", (e) => cb(e.payload)),
+  /** For what only the UI sees, such as the release updater. */
+  writeLog: (level: LogLevel, area: LogArea, message: string) => invoke<void>("write_log", { level, area, message }),
+  openLogDir: () => invoke<void>("open_log_dir"),
   /** Cancels the running job and skips the queued ones. */
   stopActions: () => invoke<void>("stop_actions"),
   updateTray: (summary: TraySummary) => invoke<void>("update_tray", { summary }),

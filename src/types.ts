@@ -147,6 +147,22 @@ export interface Environment {
   autostart: boolean;
 }
 
+// Mirrors src-tauri/src/logs.rs.
+
+export type LogLevel = "info" | "warn" | "error";
+
+/** "app": starting; "appUpdate": Kitkeeper updating itself; "scan", "check"; "usage": reading session
+ * transcripts; the rest are jobs, by action. */
+export type LogArea = "app" | "appUpdate" | "scan" | "check" | "usage" | Action;
+
+export interface LogEntry {
+  /** UTC, ISO 8601. */
+  time: string;
+  level: LogLevel;
+  area: LogArea;
+  message: string;
+}
+
 // Mirrors src-tauri/src/updates/changelog.rs.
 
 export interface ChangelogEntry {
