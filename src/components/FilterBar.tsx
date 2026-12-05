@@ -1,4 +1,4 @@
-import { Check, ChevronDown, SlidersHorizontal } from "lucide-react";
+import { Check, ChevronDown, SlidersHorizontal, Star } from "lucide-react";
 import { useCallback, useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { cx } from "../lib/cx";
@@ -136,7 +136,6 @@ export function FilterBar() {
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
   const flagOpts: Option<Flag>[] = (
     [
-      ["favorite", t("filters.favorites"), t("filters.favoritesHint")],
       ["unused", t("filters.unused"), t("filters.unusedHint")],
       ["issues", t("filters.issues"), t("filters.issuesHint")],
       ["hooks", t("filters.hooks"), t("filters.hooksHint")],
@@ -148,8 +147,10 @@ export function FilterBar() {
 
   const set = (f: Partial<Filters>) => setFilters(f);
   const kind: Kind | null = filters.kinds.length === 1 ? filters.kinds[0] : null;
-  const more = filters.flags.length + (filters.enabled !== "all" ? 1 : 0);
-  const active = filters.kinds.length + filters.statuses.length + filters.sources.length + filters.origins.length + more;
+  // Favorites has its own chip, so it doesn't count toward More.
+  const fav = filters.flags.includes("favorite");
+  const more = filters.flags.length - (fav ? 1 : 0) + (filters.enabled !== "all" ? 1 : 0);
+  const active = filters.kinds.length + filters.statuses.length + filters.sources.length + filters.origins.length + more + (fav ? 1 : 0);
   const segments: [Kind | null, string, number][] = [
     [null, t("filters.all"), facets.all],
     ["plugin", t("filters.plugins"), facets.kinds.get("plugin") ?? 0],
@@ -177,6 +178,21 @@ export function FilterBar() {
           </button>
         ))}
       </div>
+
+      <button
+        type="button"
+        aria-pressed={fav}
+        title={t("filters.favoritesHint")}
+        onClick={() => set({ flags: toggle(filters.flags, "favorite") })}
+        className={cx(
+          "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors duration-150",
+          fav ? "border-accent/50 bg-nav-active text-nav-active-fg" : "border-border-strong bg-surface text-muted hover:bg-surface-hover hover:text-fg",
+        )}
+      >
+        <Star aria-hidden className={cx("size-3.5", fav && "fill-current")} />
+        {t("filters.favorites")}
+        <span className="font-mono text-xs font-normal tabular-nums">{facets.flags.get("favorite") ?? 0}</span>
+      </button>
 
       <FilterMenu label={t("filters.status")} active={filters.statuses.length}>
         <Choices options={statusOpts} selected={filters.statuses} onToggle={(v) => set({ statuses: toggle(filters.statuses, v) })} />

@@ -77,7 +77,7 @@ Workbench-only style tokens, read by the `[data-palette="workbench"]` rules in `
 
 - Radius: cards 16px (`rounded-2xl`), controls 8px (`rounded-lg`), chips fully rounded.
 - Page gutter 20px. Gaps between cards 12px. Card padding 16px (lists use 16px side padding per row).
-- Rail 80px: icon (20px) above an 11px label. The active item uses the nav-active fill. Favorites sits under Library: it opens the Library filtered to starred items, and is the active item while that is the only filter. The bottom group is the app version (click to check for app updates; an accent "Update" when one is found), the mode toggle and Settings.
+- Rail 80px: icon (20px) above an 11px label. The active item uses the nav-active fill. Rail items are screens only; a filtered view of a screen (such as Favorites) is a filter, not a rail item. The bottom group is the app version (click to check for app updates; an accent "Update" when one is found), the mode toggle and Settings.
 
 ## Layout
 
@@ -85,17 +85,17 @@ Workbench-only style tokens, read by the `[data-palette="workbench"]` rules in `
 ┌────┬──────────────────────────────────────────────────────────────┐
 │Rail│ Page title · status            [search]  [Check now] [Review]│
 │    │ (banners: rounded strips, 20px gutter)                       │
-│ OV │ [All|Plugins|Skills] [Status▾] [Source▾] [More filters▾]     │
+│ OV │ [All|Plugins|Skills] [★ Fav] [Status▾] [Source▾] [More▾]     │
 │ LIB│ ┌────────────── list card ───────────┐ ┌── details card ──┐ │
-│ FAV│ │ header row (sticky)                │ │ ┃ drag edge      │ │
-│ DIS│ │ rows…                  ⇆ scrolls   │ │                  │ │
-│ CU │ │                                    │ │                  │ │
-│ MCP│ └────────────────────────────────────┘ └──────────────────┘ │
+│ DIS│ │ header row (sticky)                │ │ ┃ drag edge      │ │
+│ CU │ │ rows…                  ⇆ scrolls   │ │                  │ │
+│ MCP│ │                                    │ │                  │ │
+│    │ └────────────────────────────────────┘ └──────────────────┘ │
 │ ☾ ⚙│ ┌──────────────── queue card (when jobs exist) ───────────┐ │
 └────┴──────────────────────────────────────────────────────────────┘
 ```
 
-- Filters sit in a bar of pills and menus above the list by default (`FilterBar.tsx`). **Settings → Appearance → Filters** moves them to a 216px column of checkboxes on the canvas beside the list (`FilterSidebar.tsx`). Both read the same filters.
+- Filters sit in a bar of pills and menus above the list by default (`FilterBar.tsx`): the type segments, a **Favorites** toggle (star, count; `aria-pressed`, styled like an active menu when on), then Status, Source and More filters. **Settings → Appearance → Filters** moves them to a 216px column of checkboxes on the canvas beside the list (`FilterSidebar.tsx`). Both read the same filters.
 - The details card is 380px by default. Its left edge is a separator: drag it, or focus it and use the arrow keys (Shift for bigger steps), Home and End. It stays between 320 and 720px and is remembered.
 - Below 1240px wide, the details card overlays the list instead of sitting beside it.
 - Settings: a 176px section nav on the canvas (General, Appearance, Updates, Project folders, About; the current one uses the nav-active fill) beside one section at a time, as a 15px title over one card of rows.

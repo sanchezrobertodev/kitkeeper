@@ -1,17 +1,13 @@
-import { BrushCleaning, Compass, LayoutDashboard, LibraryBig, Monitor, Moon, Server, Settings, Star, Sun } from "lucide-react";
+import { BrushCleaning, Compass, LayoutDashboard, LibraryBig, Monitor, Moon, Server, Settings, Sun } from "lucide-react";
 import { type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
 import type { Theme } from "../lib/prefs";
 import { type Screen, useStore } from "../store";
 import { AppUpdateRailButton } from "./AppUpdate";
 
-/** Favorites isn't a screen of its own: it is the Library showing only starred items. */
-type Place = Screen | "favorites";
-
-const screens: { id: Place; label: TKey; icon: typeof LibraryBig }[] = [
+const screens: { id: Screen; label: TKey; icon: typeof LibraryBig }[] = [
   { id: "overview", label: "rail.overview", icon: LayoutDashboard },
   { id: "library", label: "rail.library", icon: LibraryBig },
-  { id: "favorites", label: "rail.favorites", icon: Star },
   { id: "discover", label: "rail.discover", icon: Compass },
   { id: "cleanup", label: "rail.cleanup", icon: BrushCleaning },
   { id: "mcp", label: "rail.mcp", icon: Server },
@@ -27,30 +23,11 @@ const idleCls = "text-muted hover:bg-surface-hover hover:text-fg";
 export function Rail() {
   const screen = useStore((s) => s.screen);
   const setScreen = useStore((s) => s.setScreen);
-  const browse = useStore((s) => s.browse);
-  const filters = useStore((s) => s.filters);
-  const query = useStore((s) => s.query);
   const theme = useStore((s) => s.theme);
   const setTheme = useStore((s) => s.setTheme);
   const t = useT();
   const ThemeIcon = themeIcon[theme];
-  const onlyFavorites =
-    !query &&
-    filters.flags.length === 1 &&
-    filters.flags[0] === "favorite" &&
-    !filters.kinds.length &&
-    !filters.statuses.length &&
-    !filters.sources.length &&
-    !filters.origins.length &&
-    filters.enabled === "all";
-  const current: Place = screen === "library" && onlyFavorites ? "favorites" : screen;
-  const nav = (id: Place) => cx(itemCls, current === id ? "bg-nav-active text-nav-active-fg" : idleCls);
-  const go = (id: Place) => {
-    if (id === "favorites") browse({ flags: ["favorite"] });
-    // Library from Favorites shows everything; otherwise the Library keeps the filters you left it with.
-    else if (id === "library" && onlyFavorites) browse({});
-    else setScreen(id);
-  };
+  const nav = (id: Screen) => cx(itemCls, screen === id ? "bg-nav-active text-nav-active-fg" : idleCls);
 
   return (
     <nav aria-label={t("rail.sections")} className="flex w-20 shrink-0 flex-col items-center gap-1.5 border-r border-border bg-surface py-3">
@@ -76,8 +53,8 @@ export function Rail() {
         <button
           key={id}
           type="button"
-          aria-current={current === id ? "page" : undefined}
-          onClick={() => go(id)}
+          aria-current={screen === id ? "page" : undefined}
+          onClick={() => setScreen(id)}
           className={nav(id)}
         >
           <Icon aria-hidden className="size-5" />
@@ -97,7 +74,7 @@ export function Rail() {
         </button>
         <button
           type="button"
-          aria-current={current === "settings" ? "page" : undefined}
+          aria-current={screen === "settings" ? "page" : undefined}
           className={nav("settings")}
           onClick={() => setScreen("settings")}
         >

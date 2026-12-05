@@ -8,7 +8,7 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ### Added
 
-- **Favorites.** Star a skill or plugin from its row, the details panel or the right-click menu. **Favorites** in the left rail lists them, and **Show only → Favorites** filters the Library to them.
+- **Favorites.** Star a skill or plugin from its row, the details panel or the right-click menu. The **Favorites** button in the Library's filter bar shows only them (with the filters at the side, it's under **Show only**).
 - The details panel shows SKILL.md and README.md the way GitHub does, with their images, videos, tables and code. Links open in your browser.
 - Drag the left edge of the details panel to make it wider or narrower, or focus the edge and use the arrow keys. Kitkeeper remembers the width.
 - **Settings → Appearance → Filters** puts the Library's filters in a bar above the list or in a column beside it.
