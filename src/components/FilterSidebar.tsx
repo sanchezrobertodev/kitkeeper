@@ -17,7 +17,8 @@ interface Option<T extends string> {
   hint?: string;
 }
 
-function Group<T extends string>({
+/** A column section of checkboxes with counts; `limit` folds the rest behind "Show all". Discover uses it too. */
+export function Group<T extends string>({
   title,
   options,
   selected,
@@ -79,7 +80,7 @@ function Group<T extends string>({
   );
 }
 
-function toggle<T>(list: T[], v: T): T[] {
+export function toggle<T>(list: T[], v: T): T[] {
   return list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
 }
 

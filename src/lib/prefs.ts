@@ -50,6 +50,10 @@ export interface Prefs {
   /** The bottom panel: open or just its tab strip, which tab, its height when open,
    *  and the newest log entry the user has seen (errors after it get a badge). */
   panel: { open: boolean; tab: PanelTab; height: number; logSeen: string };
+  /** Discover: plugins you hid, and every plugin the marketplaces listed when it last read them
+   *  (null until the first read, so nothing counts as new then). */
+  discoverHidden: string[];
+  discoverSeen: string[] | null;
 }
 
 export const emptyFilters: Filters = { kinds: [], statuses: [], sources: [], origins: [], enabled: "all", flags: [] };
@@ -66,6 +70,8 @@ const defaults: Prefs = {
   filterPlacement: "top",
   detailWidth: detailWidths.initial,
   panel: { open: false, tab: "activity", height: panelHeights.initial, logSeen: "" },
+  discoverHidden: [],
+  discoverSeen: null,
 };
 
 const KEY = "skillshelf.prefs.v1";

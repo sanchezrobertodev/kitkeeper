@@ -1,28 +1,44 @@
-import { CircleAlert, Compass, LoaderCircle, Plus, Puzzle } from "lucide-react";
-import { useDeferredValue, useEffect, useId, useState, type ReactNode } from "react";
+import { CircleAlert, CircleHelp, Compass, Eye, EyeOff, LoaderCircle, Plus, Puzzle, Sparkles } from "lucide-react";
+import { useDeferredValue, useEffect, useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { cx } from "../lib/cx";
 import { shortCount } from "../lib/insights";
 import { isActive, useStore } from "../store";
 import type { CatalogEntry } from "../types";
+import { Group, toggle } from "./FilterSidebar";
 import { RiskChip } from "./ReviewSheet";
-import { Button, card } from "./ui";
+import { Button, card, IconButton } from "./ui";
 
-const selectCls = "h-8 max-w-48 rounded-lg border border-border-strong bg-surface px-2 text-[13px] text-fg hover:bg-surface-hover";
+type View = "all" | "new" | "hidden";
 
-/** Every word of the search appears in the name, description, category, author, marketplace or a skill's name. */
+/** The category of entries that have none. */
+const NONE = "-";
+const categoryKey = (e: CatalogEntry) => e.category?.trim().toLowerCase() || NONE;
+/** "business-growth" → "Business growth"; catalogs spell categories their own way. */
+const categoryLabel = (key: string) => key.charAt(0).toUpperCase() + key.slice(1).replace(/[-_]+/g, " ");
+
+const words = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean);
+
+/** Every word of the search appears in the name, description, category, author, marketplace, keywords or a skill's name. */
 function matches(e: CatalogEntry, query: string) {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return true;
-  const text = [e.name, e.description, e.category, e.author, e.marketplace, ...(e.contents?.children.map((c) => c.name) ?? [])]
+  const ws = words(query);
+  if (!ws.length) return true;
+  const text = [e.name, e.description, e.category, e.author, e.marketplace, ...e.keywords, ...(e.contents?.children.map((c) => c.name) ?? [])]
     .join(" ")
     .toLowerCase();
-  return words.every((w) => text.includes(w));
+  return ws.every((w) => text.includes(w));
+}
+
+/** How many entries have each key. */
+function tally(entries: CatalogEntry[], key: (e: CatalogEntry) => string) {
+  const counts = new Map<string, number>();
+  for (const e of entries) counts.set(key(e), (counts.get(key(e)) ?? 0) + 1);
+  return counts;
 }
 
 function Empty({ icon: Icon, title, hint, children }: { icon: typeof Compass; title: string; hint?: string; children?: ReactNode }) {
   return (
-    <div className={cx(card, "flex shrink-0 flex-col items-center gap-2 p-8 text-center")}>
+    <div className="flex flex-col items-center gap-2 p-8 text-center">
       <Icon aria-hidden className="size-8 text-muted" />
       <p className="font-medium">{title}</p>
       {hint && <p className="max-w-sm text-[13px] text-muted">{hint}</p>}
@@ -31,34 +47,52 @@ function Empty({ icon: Icon, title, hint, children }: { icon: typeof Compass; ti
   );
 }
 
-function Row({ entry, installing }: { entry: CatalogEntry; installing: boolean }) {
+function Row({ entry, installing, fresh, hidden, showCategory }: { entry: CatalogEntry; installing: boolean; fresh: boolean; hidden: boolean; showCategory: boolean }) {
   const t = useT();
   const confirm = useStore((s) => s.confirm);
+  const setHidden = useStore((s) => s.setHidden);
   const review = () => confirm({ type: "install", entry });
   const cost = entry.contents?.cost?.total;
   const risks = entry.contents?.risks ?? [];
+  const category = entry.category ? categoryLabel(categoryKey(entry)) : null;
+  const about = [entry.marketplace, category, entry.author && t("discover.by", { author: entry.author })].filter(Boolean).join(" · ");
   return (
     // content-visibility skips laying out rows scrolled out of view; there can be hundreds.
-    <li className="flex items-start gap-3 px-4 py-3 [contain-intrinsic-size:auto_84px] [content-visibility:auto]">
-      <Puzzle aria-hidden className="mt-0.5 size-4 shrink-0 text-info" />
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-baseline gap-2">
-          <button type="button" onClick={review} className="truncate rounded text-left text-[13px] font-medium hover:underline">
-            {entry.name}
-          </button>
-          <span className="truncate text-xs text-muted">{[entry.marketplace, entry.category].filter(Boolean).join(" · ")}</span>
-        </div>
-        {entry.description && <p className="mt-0.5 line-clamp-2 max-w-prose text-xs text-muted">{entry.description}</p>}
-        {(cost || risks.length > 0 || !entry.contents) && (
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            {cost ? <span className="mr-1 font-mono text-[11px] text-muted">{t("cleanup.tokens", { tokens: shortCount(cost) })}</span> : null}
-            {risks.map((r) => (
-              <RiskChip key={r.kind} risk={r} tone="info" />
-            ))}
-            {!entry.contents && <span className="text-[11px] text-muted">{t("discover.unknownShort")}</span>}
-          </div>
-        )}
-      </div>
+    <li className="group flex h-11 items-center gap-3 px-4 [contain-intrinsic-size:auto_44px] [content-visibility:auto]">
+      <Puzzle aria-hidden className="size-4 shrink-0 text-info" />
+      <button type="button" onClick={review} title={about} className="max-w-[40%] shrink-0 truncate rounded text-left text-[13px] font-medium hover:underline">
+        {entry.name}
+      </button>
+      {fresh && (
+        <span title={t("discover.newHint")} className="shrink-0 rounded-md bg-nav-active px-1.5 text-[11px] font-medium text-nav-active-fg">
+          {t("discover.new")}
+        </span>
+      )}
+      <p className="min-w-0 flex-1 truncate text-xs text-muted" title={entry.description ?? undefined}>
+        {showCategory && category && `${category} · `}
+        {entry.description}
+      </p>
+      {cost ? <span className="shrink-0 font-mono text-[11px] text-muted">{t("cleanup.tokens", { tokens: shortCount(cost) })}</span> : null}
+      {risks.length > 0 && (
+        <span className="flex shrink-0 gap-1.5">
+          {risks.map((r) => (
+            <RiskChip key={r.kind} risk={r} tone="info" />
+          ))}
+        </span>
+      )}
+      {!entry.contents && (
+        <span title={t("discover.unknownShort")} className="flex shrink-0 items-center gap-1 text-[11px] text-muted">
+          <CircleHelp aria-hidden className="size-3.5" />
+          {t("discover.unknownTiny")}
+        </span>
+      )}
+      <IconButton
+        label={t(hidden ? "discover.unhideName" : "discover.hideName", { name: entry.name })}
+        onClick={() => setHidden([entry.id], !hidden)}
+        className={cx("size-8", !hidden && "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100")}
+      >
+        {hidden ? <Eye aria-hidden className="size-4" /> : <EyeOff aria-hidden className="size-4" />}
+      </IconButton>
       <Button size="sm" disabled={installing} onClick={review} aria-label={t("discover.installName", { name: entry.name })}>
         {installing ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : <Plus aria-hidden className="size-3.5" />}
         {installing ? t("discover.installing") : t("discover.install")}
@@ -75,11 +109,13 @@ export function Discover() {
   const items = useStore((s) => s.items);
   const jobs = useStore((s) => s.jobs);
   const checkedAt = useStore((s) => s.checkedAt);
+  const hiddenIds = useStore((s) => s.discoverHidden);
+  const newIds = useStore((s) => s.catalogNew);
   const query = useDeferredValue(useStore((s) => s.discoverQuery));
   const setQuery = useStore((s) => s.setDiscoverQuery);
-  const [marketplace, setMarketplace] = useState("");
-  const [category, setCategory] = useState("");
-  const id = useId();
+  const [view, setView] = useState<View>("all");
+  const [categories, setCategories] = useState<string[]>([]);
+  const [marketplaces, setMarketplaces] = useState<string[]>([]);
 
   // A check refreshes the marketplaces, so their lists are read again after one.
   useEffect(() => {
@@ -88,81 +124,157 @@ export function Discover() {
 
   const installed = new Set(items.filter((i) => i.kind === "plugin").map((i) => `${i.name}@${i.origin}`));
   const installing = new Set(Object.values(jobs).filter((j) => isActive(j) && j.action === "install").map((j) => j.itemId));
+  const hidden = new Set(hiddenIds);
+  const fresh = new Set(newIds);
   const available = (catalog ?? []).filter((e) => !installed.has(e.id)).sort((a, b) => a.name.localeCompare(b.name));
-  const marketplaces = [...new Set(available.map((e) => e.marketplace))].sort();
-  const categories = [...new Set(available.flatMap((e) => (e.category ? [e.category] : [])))].sort();
-  const rows = available.filter((e) => (!marketplace || e.marketplace === marketplace) && (!category || e.category === category) && matches(e, query));
-  const filtered = !!(marketplace || category || query.trim());
+
+  const inView = (e: CatalogEntry, v: View) => (v === "hidden" ? hidden.has(e.id) : !hidden.has(e.id) && (v === "all" || fresh.has(e.id)));
+  // Each column section counts what the others (and the search) leave, as the Library's filters do.
+  const keep = (e: CatalogEntry, skip?: "view" | "category" | "marketplace") =>
+    (skip === "view" || inView(e, view)) &&
+    (skip === "category" || !categories.length || categories.includes(categoryKey(e))) &&
+    (skip === "marketplace" || !marketplaces.length || marketplaces.includes(e.marketplace)) &&
+    matches(e, query);
+
+  const viewPool = available.filter((e) => keep(e, "view"));
+  const viewCount = (v: View) => viewPool.filter((e) => inView(e, v)).length;
+  const categoryCounts = tally(available.filter((e) => keep(e, "category")), categoryKey);
+  // Biggest first by the whole catalog, so the order stays put while the counts change.
+  const categorySizes = tally(available, categoryKey);
+  const categoryOpts = [...categorySizes.keys()]
+    .sort((a, b) => Number(a === NONE) - Number(b === NONE) || (categorySizes.get(b) ?? 0) - (categorySizes.get(a) ?? 0) || a.localeCompare(b))
+    .map((k) => ({ value: k, label: k === NONE ? t("discover.noCategory") : categoryLabel(k), count: categoryCounts.get(k) ?? 0 }));
+  const marketplaceCounts = tally(available.filter((e) => keep(e, "marketplace")), (e) => e.marketplace);
+  const marketplaceSizes = tally(available, (e) => e.marketplace);
+  const marketplaceOpts = [...marketplaceSizes.keys()]
+    .sort((a, b) => (marketplaceSizes.get(b) ?? 0) - (marketplaceSizes.get(a) ?? 0) || a.localeCompare(b))
+    .map((m) => ({ value: m, label: m, count: marketplaceCounts.get(m) ?? 0 }));
+
+  const ws = words(query);
+  const nameMatch = (e: CatalogEntry) => ws.length > 0 && ws.every((w) => e.name.toLowerCase().includes(w));
+  // Name matches first; otherwise by name, as `available` is sorted.
+  const rows = available.filter((e) => keep(e)).sort((a, b) => Number(nameMatch(b)) - Number(nameMatch(a)));
+
+  const active = categories.length + marketplaces.length + (view !== "all" ? 1 : 0);
+  const clearFilters = () => {
+    setView("all");
+    setCategories([]);
+    setMarketplaces([]);
+  };
+  const filtered = !!(categories.length || marketplaces.length || ws.length);
+  const summary = !catalog
+    ? t("discover.loading")
+    : filtered
+      ? t("discover.matching", { count: rows.length })
+      : view === "new"
+        ? t("discover.newCount", { count: rows.length })
+        : view === "hidden"
+          ? t("discover.hiddenCount", { count: rows.length })
+          : t("discover.available", { count: rows.length });
+
+  const views = [
+    ["all", Puzzle, t("filters.all"), undefined],
+    ["new", Sparkles, t("discover.new"), t("discover.newHint")],
+    ["hidden", EyeOff, t("discover.hidden"), t("discover.hiddenHint")],
+  ] as const;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pb-4">
-      <div className={cx(card, "flex shrink-0 flex-wrap items-center gap-3 px-4 py-3")}>
-        <div className="min-w-0 flex-1">
-          <p className="text-[13px]" aria-live="polite">
-            {!catalog
-              ? t("discover.loading")
-              : filtered
-                ? t("discover.matching", { count: rows.length })
-                : t("discover.available", { count: available.length })}
-          </p>
-          <p className="text-xs text-muted">{t("discover.hint")}</p>
+    <div className="flex min-h-0 flex-1 gap-3 pr-5 pb-4">
+      <aside aria-label={t("filters.title")} className="flex w-[216px] shrink-0 flex-col pl-3">
+        <div className="flex h-11 items-center justify-between px-4">
+          <h2 className="text-[13px] font-semibold">{t("filters.title")}</h2>
+          {active > 0 && (
+            <button type="button" onClick={clearFilters} className="rounded px-1.5 py-0.5 text-xs text-accent hover:underline">
+              {t("filters.clear", { count: active })}
+            </button>
+          )}
         </div>
-        <label htmlFor={`${id}-m`} className="sr-only">
-          {t("discover.marketplace")}
-        </label>
-        <select id={`${id}-m`} className={selectCls} value={marketplace} onChange={(e) => setMarketplace(e.target.value)}>
-          <option value="">{t("discover.allMarketplaces")}</option>
-          {marketplaces.map((m) => (
-            <option key={m} value={m}>
-              {m}
-            </option>
-          ))}
-        </select>
-        <label htmlFor={`${id}-c`} className="sr-only">
-          {t("discover.category")}
-        </label>
-        <select id={`${id}-c`} className={selectCls} value={category} onChange={(e) => setCategory(e.target.value)}>
-          <option value="">{t("discover.allCategories")}</option>
-          {categories.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {error && (
-        <div role="alert" className="flex shrink-0 items-start gap-2 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-[13px]">
-          <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />
-          <p className="min-w-0 flex-1">{t("discover.failed", { error })}</p>
-        </div>
-      )}
-
-      {catalog &&
-        (catalog.length === 0 ? (
-          <Empty icon={Compass} title={t("discover.empty")} hint={t("discover.emptyHint")} />
-        ) : available.length === 0 ? (
-          <Empty icon={Compass} title={t("discover.allInstalled")} />
-        ) : rows.length === 0 ? (
-          <Empty icon={Compass} title={t("discover.noMatch")}>
-            <Button
-              size="sm"
-              onClick={() => {
-                setQuery("");
-                setMarketplace("");
-                setCategory("");
-              }}
-            >
-              {t("discover.clear")}
-            </Button>
-          </Empty>
-        ) : (
-          <ul aria-label={t("rail.discover")} className={cx(card, "shrink-0 divide-y divide-border overflow-hidden")}>
-            {rows.map((e) => (
-              <Row key={e.id} entry={e} installing={installing.has(e.id)} />
+        <div className="flex-1 overflow-x-hidden overflow-y-auto px-2 pb-4">
+          <div role="radiogroup" aria-label={t("discover.show")} className="mb-5">
+            {views.map(([v, Icon, label, hint]) => (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={view === v}
+                title={hint}
+                onClick={() => setView(v)}
+                className={cx(
+                  "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] transition-colors duration-150 hover:bg-surface-hover",
+                  view === v && "bg-surface-2 font-medium",
+                )}
+              >
+                <Icon aria-hidden className="size-3.5 shrink-0 text-muted" />
+                <span className="min-w-0 flex-1 truncate">{label}</span>
+                <span className="font-mono text-xs text-muted tabular-nums">{viewCount(v)}</span>
+              </button>
             ))}
-          </ul>
-        ))}
+          </div>
+          <Group title={t("discover.category")} options={categoryOpts} selected={categories} onToggle={(v) => setCategories(toggle(categories, v))} limit={8} />
+          {marketplaceOpts.length > 1 && (
+            <Group
+              title={t("discover.marketplace")}
+              options={marketplaceOpts}
+              selected={marketplaces}
+              onToggle={(v) => setMarketplaces(toggle(marketplaces, v))}
+            />
+          )}
+        </div>
+      </aside>
+
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+        {error && (
+          <div role="alert" className="flex shrink-0 items-start gap-2 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-[13px]">
+            <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />
+            <p className="min-w-0 flex-1">{t("discover.failed", { error })}</p>
+          </div>
+        )}
+        <section aria-label={t("rail.discover")} className={cx(card, "flex min-h-0 flex-1 flex-col overflow-hidden")}>
+          <div className="flex shrink-0 items-baseline gap-3 border-b border-border px-4 py-2.5">
+            <p className="shrink-0 text-[13px] font-medium" aria-live="polite">
+              {summary}
+            </p>
+            <p className="min-w-0 truncate text-xs text-muted" title={t("discover.hint")}>
+              {t("discover.hint")}
+            </p>
+          </div>
+          {catalog &&
+            (catalog.length === 0 ? (
+              <Empty icon={Compass} title={t("discover.empty")} hint={t("discover.emptyHint")} />
+            ) : available.length === 0 ? (
+              <Empty icon={Compass} title={t("discover.allInstalled")} />
+            ) : rows.length > 0 ? (
+              <ul className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">
+                {rows.map((e) => (
+                  <Row
+                    key={e.id}
+                    entry={e}
+                    installing={installing.has(e.id)}
+                    fresh={fresh.has(e.id)}
+                    hidden={hidden.has(e.id)}
+                    showCategory={categories.length !== 1}
+                  />
+                ))}
+              </ul>
+            ) : !filtered && view === "new" ? (
+              <Empty icon={Sparkles} title={t("discover.noNew")} />
+            ) : !filtered && view === "hidden" ? (
+              <Empty icon={EyeOff} title={t("discover.noHidden")} hint={t("discover.hiddenHint")} />
+            ) : (
+              <Empty icon={Compass} title={t("discover.noMatch")}>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setQuery("");
+                    clearFilters();
+                  }}
+                >
+                  {t("discover.clear")}
+                </Button>
+              </Empty>
+            ))}
+        </section>
+      </div>
     </div>
   );
 }

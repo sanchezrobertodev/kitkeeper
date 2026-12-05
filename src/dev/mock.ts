@@ -212,7 +212,7 @@ function mockChangelog(item: Item): Changelog {
 
 /** Discover's list: the installed marketplace plugins (hidden as installed) plus samples of each kind of source. */
 function mockCatalog(): CatalogEntry[] {
-  const base = { version: null, author: null, page: null, from: null, contents: null };
+  const base = { version: null, author: null, keywords: [], page: null, from: null, contents: null };
   const installed: CatalogEntry[] = items
     .filter((i) => i.kind === "plugin" && i.source === "marketplace")
     .map((i) => ({ ...base, id: `${i.name}@${i.origin}`, name: i.name, marketplace: i.origin ?? "", description: i.description, category: null, source: "local" }));
@@ -277,7 +277,36 @@ function mockCatalog(): CatalogEntry[] {
       contents: { children: [skill("release-notes", "Use when drafting release notes from merged PRs.")], cost: { total: 18, parts: [] }, risks: [] },
     },
   ];
-  return [...installed, ...samples];
+  // Filler, so Discover's categories and long list look like a real catalog.
+  const filler = [
+    ["Development", "lint-fixer", "Fixes lint errors across a repository in one pass."],
+    ["development", "api-docs", "Writes reference docs from OpenAPI files."],
+    ["development", "test-gaps", "Finds code paths with no test and drafts one."],
+    ["development", "monorepo-map", "Maps packages, owners and dependencies in a monorepo."],
+    ["productivity", "meeting-notes", "Turns a transcript into decisions and action items."],
+    ["productivity", "inbox-triage", "Sorts issues and pull requests that need you."],
+    ["database", "sqlite-explorer", "Reads and explains a SQLite file."],
+    ["database", "schema-diff", "Compares two database schemas and writes the migration."],
+    ["monitoring", "log-scout", "Searches service logs for the cause of an error."],
+    ["monitoring", "uptime-report", "Summarises a week of uptime checks."],
+    ["security", "secret-scan", "Finds keys and tokens committed by mistake."],
+    ["design", "palette-check", "Checks colour pairs for WCAG contrast."],
+    ["business-growth", "pricing-page", "Drafts a pricing page from your plans."],
+    ["research", "paper-notes", "Summarises a paper and lists its claims."],
+    [null, "scratchpad", "Keeps notes between sessions in a project file."],
+  ] as const;
+  const more: CatalogEntry[] = filler.map(([category, name, description], i) => ({
+    ...base,
+    id: `${name}@${i % 3 ? "claude-plugins-official" : "claude-code-skills"}`,
+    name,
+    marketplace: i % 3 ? "claude-plugins-official" : "claude-code-skills",
+    description,
+    category,
+    keywords: i === 0 ? ["eslint"] : [],
+    source: "url",
+    from: `github.com/example/${name}`,
+  }));
+  return [...installed, ...samples, ...more];
 }
 
 

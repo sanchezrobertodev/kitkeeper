@@ -56,6 +56,8 @@ interface State extends Prefs {
   catalogError: string | null;
   /** Discover's search, apart from the Library's. */
   discoverQuery: string;
+  /** Plugins that appeared in a marketplace since Discover last read them; marked New until Kitkeeper restarts. */
+  catalogNew: string[];
   restartNeeded: boolean;
   confirmation: Confirmation | null;
   settings: Settings;
@@ -71,6 +73,8 @@ interface State extends Prefs {
   loadMcp: () => Promise<void>;
   loadCatalog: () => Promise<void>;
   setDiscoverQuery: (q: string) => void;
+  /** Hides plugins from Discover, or shows them again. */
+  setHidden: (ids: string[], on: boolean) => void;
   /** Opens the Library with only these filters. */
   browse: (f: Partial<Filters>) => void;
   /** Opens one item's details in the Library, clearing filters so its row is visible. */
@@ -134,8 +138,8 @@ let pending: { check?: boolean } | null = null;
 
 export const useStore = create<State>((set, get) => {
   const persist = () => {
-    const { theme, palette, accent, language, sort, filters, columns, favorites, filterPlacement, detailWidth, panel } = get();
-    savePrefs({ theme, palette, accent, language, sort, filters, columns, favorites, filterPlacement, detailWidth, panel });
+    const { theme, palette, accent, language, sort, filters, columns, favorites, filterPlacement, detailWidth, panel, discoverHidden, discoverSeen } = get();
+    savePrefs({ theme, palette, accent, language, sort, filters, columns, favorites, filterPlacement, detailWidth, panel, discoverHidden, discoverSeen });
   };
   const runPending = () => {
     const s = get();
@@ -167,6 +171,7 @@ export const useStore = create<State>((set, get) => {
     catalog: null,
     catalogError: null,
     discoverQuery: "",
+    catalogNew: [],
     restartNeeded: false,
     confirmation: null,
     settings: { projects: [], autoCheck: true, checkInterval: "daily", closeToTray: true, notifications: true },
@@ -250,12 +255,26 @@ export const useStore = create<State>((set, get) => {
 
     loadCatalog: async () => {
       try {
-        set({ catalog: await api.catalog(), catalogError: null });
+        const catalog = await api.catalog();
+        const seen = get().discoverSeen;
+        const known = new Set(seen);
+        const fresh = seen ? catalog.filter((e) => !known.has(e.id)).map((e) => e.id) : [];
+        set((s) => ({
+          catalog,
+          catalogError: null,
+          catalogNew: [...new Set([...s.catalogNew, ...fresh])],
+          discoverSeen: catalog.map((e) => e.id),
+        }));
+        persist();
       } catch (e) {
         set({ catalogError: errorText(e) });
       }
     },
     setDiscoverQuery: (discoverQuery) => set({ discoverQuery }),
+    setHidden: (ids, on) => {
+      set((s) => ({ discoverHidden: on ? [...new Set([...s.discoverHidden, ...ids])] : s.discoverHidden.filter((id) => !ids.includes(id)) }));
+      persist();
+    },
 
     loadUsage: async () => {
       if (get().usageProgress) return;

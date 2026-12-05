@@ -10,6 +10,12 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 - **A log.** Kitkeeper writes down what it checks, updates and installs, and what fails, and keeps the last 7 days. Open the **Log** tab in the new bottom panel to read it, show only warnings and errors, copy it for a bug report or open its folder. Your home folder shows as `~`.
 - **A bottom panel** with two tabs, **Activity** (the actions running now, which used to be a separate card) and **Log**, as in VS Code. It floats over the screen, so it doesn't make the Library shorter. Drag its top edge to make it taller, or down to close it, or press Ctrl+J (⌘J on macOS). A red count on **Log** shows errors you haven't seen.
+- **Discover: New and Hidden.** Plugins added to your marketplaces since you last opened Discover get a **New** label, and **New** in the filter column shows only them. Hide a plugin you're not interested in to keep it out of the list; **Hidden** shows them again.
+
+### Changed
+
+- Discover has a filter column like the Library's: pick one or more categories or marketplaces, each with how many plugins it has, biggest first. Each plugin takes one line, so far more fit on the screen.
+- Searching in Discover also finds plugins by their keywords, and lists the ones whose name matches first.
 
 ### Fixed
 

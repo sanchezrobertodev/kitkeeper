@@ -218,6 +218,8 @@ export interface CatalogEntry {
   version: string | null;
   category: string | null;
   author: string | null;
+  /** Its keywords and tags, for search. */
+  keywords: string[];
   /** Its homepage or repository (https). */
   page: string | null;
   /** local | github | url | git-subdir | npm | command */
