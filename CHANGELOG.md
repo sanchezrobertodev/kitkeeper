@@ -6,6 +6,15 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+### Added
+
+- **A log.** Kitkeeper writes down what it checks, updates and installs, and what fails, and keeps the last 7 days. Open the **Log** tab in the new bottom panel to read it, show only warnings and errors, copy it for a bug report or open its folder. Your home folder shows as `~`.
+- **A bottom panel** with two tabs, **Activity** (the actions running now, which used to be a separate card) and **Log**, as in VS Code. It floats over the screen, so it doesn't make the Library shorter. Drag its top edge to make it taller, or down to close it, or press Ctrl+J (⌘J on macOS). A red count on **Log** shows errors you haven't seen.
+
+### Fixed
+
+- A failed update of a copy that runs from its git clone said only that a command failed. It now says why, shows the last lines of the output under **Details** and writes them to the log. When a dev server or another program runs from the clone, the update stops before changing anything instead of leaving `node_modules` half deleted.
+
 ## [0.9.0] - 2026-12-05
 
 ### Added

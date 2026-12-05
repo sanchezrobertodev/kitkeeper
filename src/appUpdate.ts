@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { api, errorText } from "./api";
-import type { AppUpdate, CloneStatus, DownloadProgress } from "./types";
+import type { AppUpdate, CloneStatus, DownloadProgress, LogLevel } from "./types";
 
 /** Kitkeeper's own updates (the Tauri updater), separate from skill/plugin updates in store.ts. */
 export type AppUpdatePhase = "idle" | "checking" | "upToDate" | "available" | "installing" | "error";
@@ -27,6 +27,9 @@ interface AppUpdateState {
   setNotesOpen: (open: boolean) => void;
 }
 
+/** The release updater runs in the UI, so the UI writes its lines to the log. */
+const note = (level: LogLevel, message: string) => void api.writeLog(level, "appUpdate", message).catch(() => {});
+
 export const useAppUpdate = create<AppUpdateState>((set, get) => ({
   phase: "idle",
   update: null,
@@ -51,6 +54,7 @@ export const useAppUpdate = create<AppUpdateState>((set, get) => ({
       const update = await api.checkAppUpdate();
       set({ update, phase: update ? "available" : "upToDate", dismissed: opts?.quiet ? get().dismissed : false });
     } catch (e) {
+      note("warn", `Couldn't check for a Kitkeeper update: ${errorText(e)}`);
       // A failed launch check (offline, no release feed yet) isn't worth a banner.
       set({ phase: opts?.quiet ? "idle" : "error", error: errorText(e) });
     }
@@ -70,9 +74,12 @@ export const useAppUpdate = create<AppUpdateState>((set, get) => ({
     }
     if (get().phase === "installing" || !get().update) return;
     set({ phase: "installing", progress: null, error: null, installFailed: false, notesOpen: false, dismissed: false });
+    const version = get().update?.version;
+    note("info", `Installing Kitkeeper ${version}`);
     try {
       await api.installAppUpdate((progress) => set({ progress }));
     } catch (e) {
+      note("error", `Couldn't install Kitkeeper ${version}: ${errorText(e)}`);
       set({ phase: "error", error: errorText(e), installFailed: true });
     }
   },

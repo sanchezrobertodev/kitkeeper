@@ -3,6 +3,7 @@ import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { useAppUpdate } from "./appUpdate";
 import { AppUpdateBanner, ReleaseNotesDialog } from "./components/AppUpdate";
+import { BottomPanel } from "./components/BottomPanel";
 import { CleanUp } from "./components/CleanUp";
 import { DetailPanel } from "./components/DetailPanel";
 import { ConfirmDialogs } from "./components/Dialogs";
@@ -12,7 +13,6 @@ import { FilterSidebar } from "./components/FilterSidebar";
 import { ItemList } from "./components/ItemList";
 import { McpServers } from "./components/McpServers";
 import { Overview } from "./components/Overview";
-import { QueueDrawer } from "./components/QueueDrawer";
 import { Rail } from "./components/Rail";
 import { Settings } from "./components/Settings";
 import { Toolbar } from "./components/Toolbar";
@@ -103,7 +103,7 @@ export default function App() {
   return (
     <div className="flex h-full">
       <Rail />
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="relative flex min-w-0 flex-1 flex-col">
         <Toolbar />
         <AppUpdateBanner />
         {error && (
@@ -142,7 +142,7 @@ export default function App() {
         ) : (
           <Settings />
         )}
-        <QueueDrawer />
+        <BottomPanel />
       </main>
       <ConfirmDialogs />
       <ReleaseNotesDialog />

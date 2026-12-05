@@ -1,10 +1,10 @@
-import { ChevronDown, ChevronUp, CircleAlert, CircleCheck, CircleSlash, Clock, LoaderCircle, ShieldQuestion, Square } from "lucide-react";
+import { CircleAlert, CircleCheck, CircleSlash, Clock, LoaderCircle, ShieldQuestion, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
 import { isActive, useStore } from "../store";
 import type { Action, Job } from "../types";
-import { Button, card } from "./ui";
+import { Button } from "./ui";
 
 const actionLabel: Record<Action, TKey> = {
   update: "queue.action.update",
@@ -76,77 +76,89 @@ function JobRow({ job }: { job: Job }) {
   );
 }
 
-export function QueueDrawer() {
-  const t = useT();
+/** The jobs, failed and waiting ones first, with their counts and the current batch. */
+export function useActivity() {
   const jobs = useStore((s) => s.jobs);
-  const open = useStore((s) => s.queueOpen);
-  const setOpen = useStore((s) => s.setQueueOpen);
-  const clear = useStore((s) => s.clearFinishedJobs);
-  const stop = useStore((s) => s.stop);
   const batchFrom = useStore((s) => s.batchFrom);
   const attention = (j: Job) => (j.state === "failed" || j.state === "needsConfirmation" ? 0 : 1);
   const list = Object.values(jobs).sort((a, b) => attention(a) - attention(b) || b.jobId - a.jobId);
-  if (!list.length) return null;
-
-  const active = list.filter(isActive).length;
-  const failed = list.filter((j) => j.state === "failed").length;
-  const done = list.filter((j) => j.state === "success").length;
   const batch = list.filter((j) => j.jobId >= batchFrom);
-  const batchDone = batch.length - batch.filter(isActive).length;
+  return {
+    list,
+    active: list.filter(isActive).length,
+    failed: list.filter((j) => j.state === "failed").length,
+    done: list.filter((j) => j.state === "success").length,
+    batch: batch.length,
+    batchDone: batch.length - batch.filter(isActive).length,
+  };
+}
 
+/** In the panel's tab strip: what's left, done and failed, and the batch's progress. */
+export function ActivitySummary() {
+  const t = useT();
+  const { active, done, failed, batch, batchDone } = useActivity();
   return (
-    <section aria-label={t("queue.label")} className={cx("mx-5 mb-4 shrink-0 overflow-hidden", card)}>
-      <div className="flex h-10 items-center gap-3 px-4">
-        <button
-          type="button"
-          onClick={() => setOpen(!open)}
-          aria-expanded={open}
-          className="flex items-center gap-2 rounded text-[13px] font-medium"
-        >
-          {open ? <ChevronDown aria-hidden className="size-4" /> : <ChevronUp aria-hidden className="size-4" />}
-          {t("queue.activity")}
-        </button>
-        <span className="flex items-center gap-3 text-xs text-muted" aria-live="polite">
-          {active > 0 && (
-            <span className="flex items-center gap-1 text-info">
-              <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
-              {t("queue.left", { count: active })}
-            </span>
-          )}
-          {done > 0 && <span>{t("queue.done", { count: done })}</span>}
-          {failed > 0 && <span className="text-danger">{t("queue.failed", { count: failed })}</span>}
-        </span>
-        {active > 0 && batch.length > 1 && (
-          <div className="flex min-w-0 flex-1 items-center gap-2 text-xs text-muted">
-            <span className="shrink-0 tabular-nums">
-              {t("queue.position", { current: Math.min(batchDone + 1, batch.length), total: batch.length })}
-            </span>
-            <div
-              role="progressbar"
-              aria-label={t("queue.progress")}
-              aria-valuemin={0}
-              aria-valuemax={batch.length}
-              aria-valuenow={batchDone}
-              aria-valuetext={t("queue.finished", { count: batchDone, total: batch.length })}
-              className="h-1.5 max-w-48 flex-1 overflow-hidden rounded-full bg-border"
-            >
-              <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${(batchDone / batch.length) * 100}%` }} />
-            </div>
-          </div>
+    <>
+      <span className="flex shrink-0 items-center gap-3 text-xs text-muted" aria-live="polite">
+        {active > 0 && (
+          <span className="flex items-center gap-1 text-info">
+            <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
+            {t("queue.left", { count: active })}
+          </span>
         )}
-        <span className="ml-auto flex items-center gap-1">
-          {active > 0 && (
-            <Button size="sm" variant="secondary" onClick={() => void stop()}>
-              <Square aria-hidden className="size-3 fill-current" />
-              {t("queue.stop")}
-            </Button>
-          )}
-          <Button size="sm" variant="ghost" disabled={active === list.length} onClick={clear}>
-            {t("queue.clearFinished")}
-          </Button>
-        </span>
-      </div>
-      {open && <ul className="max-h-64 overflow-y-auto border-t border-border">{list.map((j) => <JobRow key={j.jobId} job={j} />)}</ul>}
-    </section>
+        {done > 0 && <span>{t("queue.done", { count: done })}</span>}
+        {failed > 0 && <span className="text-danger">{t("queue.failed", { count: failed })}</span>}
+      </span>
+      {active > 0 && batch > 1 && (
+        <div className="flex min-w-0 flex-1 items-center gap-2 text-xs text-muted">
+          <span className="shrink-0 tabular-nums">{t("queue.position", { current: Math.min(batchDone + 1, batch), total: batch })}</span>
+          <div
+            role="progressbar"
+            aria-label={t("queue.progress")}
+            aria-valuemin={0}
+            aria-valuemax={batch}
+            aria-valuenow={batchDone}
+            aria-valuetext={t("queue.finished", { count: batchDone, total: batch })}
+            className="h-1.5 max-w-48 flex-1 overflow-hidden rounded-full bg-border"
+          >
+            <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${(batchDone / batch) * 100}%` }} />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function ActivityControls() {
+  const t = useT();
+  const clear = useStore((s) => s.clearFinishedJobs);
+  const stop = useStore((s) => s.stop);
+  const { list, active } = useActivity();
+  return (
+    <>
+      {active > 0 && (
+        <Button size="sm" variant="secondary" className="h-7" onClick={() => void stop()}>
+          <Square aria-hidden className="size-3 fill-current" />
+          {t("queue.stop")}
+        </Button>
+      )}
+      <Button size="sm" variant="ghost" className="h-7" disabled={active === list.length} onClick={clear}>
+        {t("queue.clearFinished")}
+      </Button>
+    </>
+  );
+}
+
+export function ActivityList() {
+  const t = useT();
+  const { list } = useActivity();
+  return list.length ? (
+    <ul>
+      {list.map((j) => (
+        <JobRow key={j.jobId} job={j} />
+      ))}
+    </ul>
+  ) : (
+    <p className="px-4 py-6 text-center text-xs text-muted">{t("panel.noJobs")}</p>
   );
 }

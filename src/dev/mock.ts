@@ -12,6 +12,9 @@ import type {
   Item,
   JobEvent,
   LastRun,
+  LogArea,
+  LogEntry,
+  LogLevel,
   McpReport,
   Readme,
   Risk,
@@ -277,6 +280,37 @@ function mockCatalog(): CatalogEntry[] {
   return [...installed, ...samples];
 }
 
+
+/** A week of sample log entries for Settings → Logs, newest first. */
+function mockLogs(): LogEntry[] {
+  const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+  const day = 24 * 60;
+  const rows: [number, LogEntry["level"], LogEntry["area"], string][] = [
+    [2, "error", "appUpdate", "`npm ci --no-audit --no-fund` couldn't replace files in C:\\Dev\\AI\\skillshelf because another program is using them. Close anything running from that folder (a dev server, a terminal or an editor), then retry."],
+    [2, "info", "appUpdate", "$ npm ci --no-audit --no-fund"],
+    [3, "info", "appUpdate", "$ git pull --ff-only: already up to date"],
+    [3, "info", "appUpdate", "Updating from master: 3 new commits"],
+    [14, "info", "check", "Checked 160 items in 4.2 s: 8 updates available"],
+    [15, "warn", "check", "GitHub rate limit reached, so 3 plugins were compared by their files instead"],
+    [42, "info", "app", "Kitkeeper 0.9.0 started on Windows 11"],
+    [day + 96, "info", "update", "Updated engineering-skills from 2.14.3 to 2.14.5"],
+    [day + 97, "error", "update", "media-use: git fetch failed: Could not resolve host: github.com"],
+    [day + 98, "info", "update", "Updating 2 items"],
+    [day + 160, "info", "usage", "Read 1,240 sessions in 58 s"],
+    [2 * day + 30, "info", "install", "Installed always-skill from local-mods"],
+    [2 * day + 31, "info", "install", "$ claude plugin install always-skill@local-mods --json -s user"],
+  ];
+  return rows.map(([m, level, area, message]) => ({ time: at(m), level, area, message }));
+}
+
+let logEntries: LogEntry[] | null = null;
+const logListeners = new Set<(e: LogEntry) => void>();
+function addLog(level: LogLevel, area: LogArea, message: string) {
+  const e = { time: new Date().toISOString(), level, area, message };
+  logEntries = [e, ...(logEntries ?? mockLogs())];
+  for (const f of logListeners) f(e);
+}
+
 export const mockApi = {
   scan: async (): Promise<ScanResult> => {
     await wait(400);
@@ -431,13 +465,36 @@ export const mockApi = {
           blocked: null,
         }
       : null,
+  // Fails the way a locked node_modules does on Windows (EPERM), to preview the error banner.
   cloneUpdate: async (onLine: (line: string) => void) => {
-    for (const l of ["$ git pull --ff-only", "Fast-forward", "$ npm ci --no-audit --no-fund", "added 312 packages in 9s", "$ npm run tauri build -- --no-bundle"]) {
-      await new Promise((r) => setTimeout(r, 600));
+    const nm = "C:\\Dev\\AI\\skillshelf\\node_modules\\@rollup\\rollup-win32-x64-msvc\\rollup.win32-x64-msvc.node";
+    for (const l of [
+      "$ git pull --ff-only",
+      "Already up to date.",
+      "$ npm ci --no-audit --no-fund",
+      "npm error code EPERM",
+      "npm error syscall unlink",
+      `npm error path ${nm}`,
+      "npm error errno -4048",
+      "npm error The operation was rejected by your operating system.",
+      "npm error It's possible that the file was already in use (by a text editor or antivirus),",
+      "npm error or that you lack permissions to access it.",
+    ]) {
+      await new Promise((r) => setTimeout(r, 150));
       onLine(l);
     }
-    throw new Error("Mock: the build can't run in the browser preview");
+    const error =
+      "`npm ci --no-audit --no-fund` couldn't replace files in C:\\Dev\\AI\\skillshelf because another program is using them. Close anything running from that folder (a dev server, a terminal or an editor), then retry.";
+    addLog("error", "appUpdate", error);
+    throw new Error(error);
   },
+  logs: async () => (logEntries ??= mockLogs()),
+  onLog: async (cb: (e: LogEntry) => void) => {
+    logListeners.add(cb);
+    return () => void logListeners.delete(cb);
+  },
+  writeLog: async (level: LogLevel, area: LogArea, message: string) => addLog(level, area, message),
+  openLogDir: async () => {},
   stopActions: async () => {
     stopped = true;
   },

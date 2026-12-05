@@ -2,6 +2,7 @@ mod actions;
 mod catalog;
 mod cost;
 mod health;
+mod logs;
 mod mcp;
 mod model;
 mod paths;
@@ -18,7 +19,7 @@ use std::io::Read;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 #[cfg(target_os = "macos")]
@@ -28,7 +29,8 @@ use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_opener::OpenerExt;
 
 use actions::{ActionRequest, Finished, JobEvent, JobState, LastRun};
-use model::{CheckInfo, CheckResult, Item, Kind, ScanResult, now_ms};
+use logs::Area;
+use model::{CheckInfo, CheckResult, Item, Kind, ScanResult, Status, now_ms};
 use settings::Settings;
 
 struct AppState {
@@ -76,6 +78,15 @@ impl AppState {
 async fn scan(state: State<'_, AppState>) -> Result<ScanResult, String> {
     let settings = state.settings.lock().unwrap().clone();
     let mut result = scan::scan_all(&settings).await;
+    // Every refresh scans again: log only warnings that weren't there last time.
+    {
+        static LAST: Mutex<Vec<String>> = Mutex::new(Vec::new());
+        let mut last = LAST.lock().unwrap();
+        for w in result.warnings.iter().filter(|w| !last.contains(w)) {
+            logs::warn(Area::Scan, w);
+        }
+        last.clone_from(&result.warnings);
+    }
     let mut items = state.items.lock().unwrap();
     scan::keep_verdicts(&items, &mut result.items);
     *items = result.items.clone();
@@ -92,7 +103,24 @@ async fn check_updates(app: AppHandle, state: State<'_, AppState>) -> Result<Che
         .try_lock()
         .map_err(|_| "Actions are running. Check for updates again once they finish.".to_string())?;
     let items = state.items.lock().unwrap().clone();
+    let started = Instant::now();
     let result = updates::check_all(items).await;
+    let updates = result
+        .items
+        .iter()
+        .filter(|i| i.status == Status::UpdateAvailable)
+        .count();
+    logs::info(
+        Area::Check,
+        format!(
+            "Checked {} items in {:.1} s: {updates} with updates",
+            result.items.len(),
+            started.elapsed().as_secs_f64()
+        ),
+    );
+    for w in &result.warnings {
+        logs::warn(Area::Check, w);
+    }
     *state.items.lock().unwrap() = result.items.clone();
     state.last_check.store(now_ms(), Ordering::Relaxed);
     let text = state.tray_text.lock().unwrap().clone();
@@ -115,15 +143,59 @@ async fn clone_status() -> Result<Option<selfupdate::CloneStatus>, String> {
 #[tauri::command]
 async fn clone_update(app: AppHandle) -> Result<(), String> {
     let dir = selfupdate::clone_dir().ok_or("Kitkeeper isn't running from a git clone")?;
-    let built = selfupdate::update(&dir, |l| {
+    logs::info(Area::AppUpdate, format!("Updating from the clone in {}", dir.display()));
+    // Commands go to the log as they run; the output only when a step fails (a build prints hundreds of lines).
+    let mut tail = Vec::new();
+    let result = selfupdate::update(&dir, |l| {
         let _ = app.emit("clone-update-log", l);
+        if l.starts_with("$ ") {
+            logs::info(Area::AppUpdate, l);
+            tail.clear();
+        } else {
+            tail.push(l.to_string());
+            tail.drain(..tail.len().saturating_sub(TAIL));
+        }
     })
-    .await?;
-    std::process::Command::new(&built)
-        .spawn()
-        .map_err(|e| format!("The update was built, but the new version didn't start: {e}"))?;
+    .await;
+    let built = result.inspect_err(|e| {
+        for l in &tail {
+            logs::info(Area::AppUpdate, l);
+        }
+        logs::error(Area::AppUpdate, e);
+    })?;
+    if let Err(e) = std::process::Command::new(&built).spawn() {
+        let e = format!("The update was built, but the new version didn't start: {e}");
+        logs::error(Area::AppUpdate, &e);
+        return Err(e);
+    }
+    logs::info(Area::AppUpdate, "Built the update; starting it");
     app.exit(0);
     Ok(())
+}
+
+/// Output lines logged before a failure.
+const TAIL: usize = 20;
+
+/// The last 7 days of the log, newest first.
+#[tauri::command]
+async fn recent_logs() -> Vec<logs::Entry> {
+    tauri::async_runtime::spawn_blocking(logs::recent)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn open_log_dir(app: AppHandle) -> Result<(), String> {
+    let dir = logs::dir().ok_or("The log isn't open")?;
+    app.opener()
+        .open_path(dir.display().to_string(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+/// For what only the UI sees, such as the release updater.
+#[tauri::command]
+fn write_log(level: logs::Level, area: Area, message: String) {
+    logs::write(level, area, &message);
 }
 
 /// Cancels the running job and skips every job queued so far.
@@ -180,6 +252,8 @@ async fn run_actions(app: AppHandle, state: State<'_, AppState>, requests: Vec<A
                 item.data_bytes = paths::plugin_data_size(plugin_id);
             }
             let plan = actions::plan(&item, &req);
+            let area = Area::from(event.action);
+            let name = &event.item_name;
             let emit = |state: JobState, line: Option<String>, message: Option<String>, confirm| {
                 let _ = app.emit(
                     "job",
@@ -196,6 +270,15 @@ async fn run_actions(app: AppHandle, state: State<'_, AppState>, requests: Vec<A
             let finished = match plan {
                 _ if *stop.borrow() != generation => None,
                 Ok(plan) => {
+                    logs::info(
+                        area,
+                        match &plan {
+                            actions::Plan::Cli { program, args, .. } => {
+                                format!("{name}: $ {program} {}", args.join(" "))
+                            }
+                            actions::Plan::Trash(path) => format!("{name}: moving {} to the trash", path.display()),
+                        },
+                    );
                     emit(JobState::Running, None, None, None);
                     let run = actions::execute(plan, |l| {
                         lines.push(l.to_string());
@@ -215,6 +298,17 @@ async fn run_actions(app: AppHandle, state: State<'_, AppState>, requests: Vec<A
                 Some(Finished::NeedsConfirmation(c, m)) => (JobState::NeedsConfirmation, m, Some(c)),
                 None => (JobState::Cancelled, Some("Stopped".to_string()), None),
             };
+            let said = message.as_deref().unwrap_or("done");
+            match job_state {
+                JobState::Failed => {
+                    for l in &lines[lines.len().saturating_sub(TAIL)..] {
+                        logs::info(area, format!("{name}: {l}"));
+                    }
+                    logs::error(area, format!("{name}: {said}"));
+                }
+                JobState::Success => logs::info(area, format!("{name}: {said}")),
+                _ => logs::warn(area, format!("{name}: {said}")),
+            }
             lines.drain(..lines.len().saturating_sub(actions::MAX_LOG_LINES));
             state.remember_run(
                 &event.item_id,
@@ -395,13 +489,29 @@ async fn usage(app: AppHandle, state: State<'_, AppState>) -> Result<usage::Usag
         .app_data_dir()
         .map_err(|e| e.to_string())?
         .join("usage-index.json");
-    tauri::async_runtime::spawn_blocking(move || {
+    let started = Instant::now();
+    let report = tauri::async_runtime::spawn_blocking(move || {
         usage::report(&items, &cache, |read, total| {
             let _ = app.emit("usage-progress", UsageProgress { read, total });
         })
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+    .flatten();
+    match &report {
+        // Most runs read only what was appended since the last; a slow one is worth a line.
+        Ok(r) if started.elapsed() >= Duration::from_secs(5) => logs::info(
+            Area::Usage,
+            format!(
+                "Read {} session files in {:.1} s",
+                r.files,
+                started.elapsed().as_secs_f64()
+            ),
+        ),
+        Ok(_) => {}
+        Err(e) => logs::error(Area::Usage, e),
+    }
+    report
 }
 
 /// The plugins your marketplaces list, from their catalogs on disk.
@@ -596,7 +706,23 @@ pub fn run() {
                 announced_file,
                 tray_text: Mutex::new(HashMap::new()),
             });
-            if selfupdate::clone_dir().is_some() {
+            logs::init(app.handle().clone(), app.path().app_log_dir()?);
+            let from_clone = selfupdate::clone_dir().is_some();
+            logs::info(
+                Area::App,
+                format!(
+                    "Version {} started on {}{}",
+                    env!("CARGO_PKG_VERSION"),
+                    match std::env::consts::OS {
+                        "windows" => "Windows",
+                        "macos" => "macOS",
+                        "linux" => "Linux",
+                        os => os,
+                    },
+                    if from_clone { ", from its git clone" } else { "" }
+                ),
+            );
+            if from_clone {
                 selfupdate::remove_old_binary();
             }
             if let Err(e) = tray::create(app.handle()) {
@@ -628,6 +754,9 @@ pub fn run() {
             stop_actions,
             clone_status,
             clone_update,
+            recent_logs,
+            open_log_dir,
+            write_log,
             update_tray,
             set_autostart,
             get_settings,
