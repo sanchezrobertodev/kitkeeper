@@ -268,7 +268,7 @@ function StarButton({ item, shown }: { item: Item; shown: boolean }) {
         setFavorite([item.id], !starred);
       }}
       className={cx(
-        "ml-auto inline-flex size-6 shrink-0 items-center justify-center rounded transition-[color,opacity] duration-150 hover:text-accent",
+        "-ml-1 inline-flex size-6 shrink-0 items-center justify-center rounded transition-[color,opacity] duration-150 hover:text-accent",
         starred ? "text-accent" : cx("text-muted", !shown && "opacity-0 group-hover:opacity-100"),
       )}
     >
