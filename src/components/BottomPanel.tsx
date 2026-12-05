@@ -15,6 +15,7 @@ import { Button, card, IconButton } from "./ui";
 const STRIP = 36;
 /** The tallest the panel may be: the window less the toolbar and a few rows of the list. */
 const maxHeight = () => Math.max(panelHeights.min, window.innerHeight - 220);
+const logKey = (e: LogEntry) => `${e.time} ${e.level} ${e.area} ${e.message}`;
 
 const tabs: { id: PanelTab; label: TKey }[] = [
   { id: "activity", label: "queue.activity" },
@@ -107,9 +108,23 @@ export function BottomPanel() {
   }, []);
 
   useEffect(() => {
-    void api.logs().then(setLogs, () => setLogs([]));
-    const off = api.onLog((e) => setLogs((l) => [e, ...l]));
-    return () => void off.then((f) => f());
+    // Listen before reading the history, so entries written meanwhile aren't lost; drop the ones it also has.
+    let early: LogEntry[] | null = [];
+    let mounted = true;
+    const off = api.onLog((e) => (early ? early.push(e) : setLogs((l) => [e, ...l])));
+    void off
+      .then(() => api.logs())
+      .catch(() => [] as LogEntry[])
+      .then((past) => {
+        if (!mounted) return;
+        const seen = new Set(past.map(logKey));
+        setLogs([...(early ?? []).filter((e) => !seen.has(logKey(e))).reverse(), ...past]);
+        early = null;
+      });
+    return () => {
+      mounted = false;
+      void off.then((f) => f());
+    };
   }, []);
 
   const reading = open && tab === "log";

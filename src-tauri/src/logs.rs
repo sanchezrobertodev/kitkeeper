@@ -69,22 +69,21 @@ struct Log {
     app: AppHandle,
     dir: PathBuf,
     home: String,
-    /// One writer at a time, so lines never interleave.
-    file: Mutex<()>,
+    /// The file being written. One writer at a time, so lines never interleave.
+    day: Mutex<String>,
 }
 
 static LOG: OnceLock<Log> = OnceLock::new();
 
-/// Opens the log in `dir` and removes files older than 7 days. Entries also go to the UI as `log` events.
+/// Opens the log in `dir`. Entries also go to the UI as `log` events.
 pub fn init(app: AppHandle, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
-    prune(&dir, now_ms());
     let home = crate::paths::home().display().to_string();
     let _ = LOG.set(Log {
         app,
         dir,
         home,
-        file: Mutex::new(()),
+        day: Mutex::new(String::new()),
     });
 }
 
@@ -106,21 +105,34 @@ pub fn error(area: Area, message: impl AsRef<str>) {
 
 pub fn write(level: Level, area: Area, message: &str) {
     let Some(log) = LOG.get() else { return };
+    let now = now_ms();
     let entry = Entry {
-        time: utc(now_ms()),
+        time: utc(now),
         level,
         area,
         message: clean(message, &log.home),
     };
-    if let Ok(mut line) = serde_json::to_string(&entry) {
-        line.push('\n');
-        let _guard = log.file.lock().unwrap();
-        let path = log.dir.join(file_name(&entry.time));
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-            let _ = f.write_all(line.as_bytes());
-        }
+    if let Ok(line) = serde_json::to_string(&entry) {
+        append(&log.dir, &mut log.day.lock().unwrap(), now, &line);
     }
     let _ = log.app.emit("log", &entry);
+}
+
+/// Adds `line` to the file for `now`. The first line of a run and of each new day first removes
+/// files older than 7 days, so a Kitkeeper left running in the tray still keeps only a week.
+fn append(dir: &Path, day: &mut String, now: u64, line: &str) {
+    let name = file_name(&utc(now));
+    if *day != name {
+        prune(dir, now);
+        *day = name;
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join(&*day))
+    {
+        let _ = f.write_all(format!("{line}\n").as_bytes());
+    }
 }
 
 /// The last 7 days, newest first.
@@ -257,5 +269,21 @@ mod tests {
         assert!(!tmp.path().join("kitkeeper-2024-11-28.log").exists());
         assert!(tmp.path().join("kitkeeper-2024-11-29.log").exists());
         assert!(tmp.path().join("other.txt").exists());
+    }
+
+    #[test]
+    fn a_run_past_a_week_still_prunes_on_the_new_day() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut day = String::new();
+        let now = 1_733_389_398_777; // 2024-12-05
+        append(tmp.path(), &mut day, now, "a");
+        append(tmp.path(), &mut day, now + 1000, "b");
+        let first = tmp.path().join("kitkeeper-2024-12-05.log");
+        assert_eq!(std::fs::read_to_string(&first).unwrap(), "a\nb\n");
+
+        append(tmp.path(), &mut day, now + DAYS * DAY_MS, "c"); // 2024-12-12, same run
+        assert!(!first.exists());
+        let last = tmp.path().join("kitkeeper-2024-12-12.log");
+        assert_eq!(std::fs::read_to_string(last).unwrap(), "c\n");
     }
 }
