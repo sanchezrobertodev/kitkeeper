@@ -14,7 +14,7 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ### Changed
 
-- Discover has a filter column like the Library's: pick one or more categories or marketplaces, each with how many plugins it has, biggest first. Each plugin takes one line, so far more fit on the screen.
+- Discover has a filter column like the Library's: pick one or more categories or marketplaces, each with how many plugins it has, biggest first. Each plugin takes one line, so far more fit on the screen, and its category shows as a chip with an icon, the same icon as in the filter column.
 - Searching in Discover also finds plugins by their keywords, and lists the ones whose name matches first.
 
 ### Fixed

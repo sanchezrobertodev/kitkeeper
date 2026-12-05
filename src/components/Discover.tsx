@@ -1,4 +1,37 @@
-import { CircleAlert, CircleHelp, Compass, Eye, EyeOff, LoaderCircle, Plus, Puzzle, Sparkles } from "lucide-react";
+import {
+  Activity,
+  ArrowRightLeft,
+  CircleAlert,
+  CircleDashed,
+  CircleHelp,
+  Code,
+  Compass,
+  Database,
+  Eye,
+  EyeOff,
+  FlaskConical,
+  GraduationCap,
+  Landmark,
+  ListChecks,
+  LoaderCircle,
+  MapPin,
+  Megaphone,
+  Package,
+  Palette,
+  Plus,
+  Puzzle,
+  Rocket,
+  Scale,
+  Shield,
+  Sigma,
+  Sparkles,
+  Tag,
+  TestTube,
+  TrendingUp,
+  Users,
+  Workflow,
+  type LucideIcon,
+} from "lucide-react";
 import { useDeferredValue, useEffect, useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { cx } from "../lib/cx";
@@ -16,6 +49,30 @@ const NONE = "-";
 const categoryKey = (e: CatalogEntry) => e.category?.trim().toLowerCase() || NONE;
 /** "business-growth" → "Business growth"; catalogs spell categories their own way. */
 const categoryLabel = (key: string) => key.charAt(0).toUpperCase() + key.slice(1).replace(/[-_]+/g, " ");
+/** Icons for the categories the common marketplaces use; any other gets a tag, and "No category" a dashed circle. */
+const categoryIcons: Record<string, LucideIcon> = {
+  development: Code,
+  productivity: ListChecks,
+  database: Database,
+  monitoring: Activity,
+  security: Shield,
+  design: Palette,
+  compliance: Scale,
+  research: FlaskConical,
+  deployment: Rocket,
+  leadership: Users,
+  marketing: Megaphone,
+  automation: Workflow,
+  learning: GraduationCap,
+  finance: Landmark,
+  product: Package,
+  testing: TestTube,
+  location: MapPin,
+  math: Sigma,
+  migration: ArrowRightLeft,
+  "business-growth": TrendingUp,
+};
+const categoryIcon = (key: string) => (key === NONE ? CircleDashed : (categoryIcons[key] ?? Tag));
 
 const words = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean);
 
@@ -54,7 +111,9 @@ function Row({ entry, installing, fresh, hidden, showCategory }: { entry: Catalo
   const review = () => confirm({ type: "install", entry });
   const cost = entry.contents?.cost?.total;
   const risks = entry.contents?.risks ?? [];
-  const category = entry.category ? categoryLabel(categoryKey(entry)) : null;
+  const key = categoryKey(entry);
+  const category = key === NONE ? null : categoryLabel(key);
+  const CategoryIcon = categoryIcon(key);
   const about = [entry.marketplace, category, entry.author && t("discover.by", { author: entry.author })].filter(Boolean).join(" · ");
   return (
     // content-visibility skips laying out rows scrolled out of view; there can be hundreds.
@@ -68,8 +127,13 @@ function Row({ entry, installing, fresh, hidden, showCategory }: { entry: Catalo
           {t("discover.new")}
         </span>
       )}
+      {showCategory && category && (
+        <span className="flex h-5 max-w-[10rem] shrink-0 items-center gap-1 rounded-full border border-border-strong px-2 text-[11px] text-muted">
+          <CategoryIcon aria-hidden className="size-3 shrink-0" />
+          <span className="truncate">{category}</span>
+        </span>
+      )}
       <p className="min-w-0 flex-1 truncate text-xs text-muted" title={entry.description ?? undefined}>
-        {showCategory && category && `${category} · `}
         {entry.description}
       </p>
       {cost ? <span className="shrink-0 font-mono text-[11px] text-muted">{t("cleanup.tokens", { tokens: shortCount(cost) })}</span> : null}
@@ -143,7 +207,7 @@ export function Discover() {
   const categorySizes = tally(available, categoryKey);
   const categoryOpts = [...categorySizes.keys()]
     .sort((a, b) => Number(a === NONE) - Number(b === NONE) || (categorySizes.get(b) ?? 0) - (categorySizes.get(a) ?? 0) || a.localeCompare(b))
-    .map((k) => ({ value: k, label: k === NONE ? t("discover.noCategory") : categoryLabel(k), count: categoryCounts.get(k) ?? 0 }));
+    .map((k) => ({ value: k, label: k === NONE ? t("discover.noCategory") : categoryLabel(k), count: categoryCounts.get(k) ?? 0, icon: categoryIcon(k) }));
   const marketplaceCounts = tally(available.filter((e) => keep(e, "marketplace")), (e) => e.marketplace);
   const marketplaceSizes = tally(available, (e) => e.marketplace);
   const marketplaceOpts = [...marketplaceSizes.keys()]

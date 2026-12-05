@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, type LucideIcon } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
@@ -15,6 +15,7 @@ interface Option<T extends string> {
   label: string;
   count: number;
   hint?: string;
+  icon?: LucideIcon;
 }
 
 /** A column section of checkboxes with counts; `limit` folds the rest behind "Show all". Discover uses it too. */
@@ -41,6 +42,7 @@ export function Group<T extends string>({
       <ul>
         {shown.map((o) => {
           const on = selected.includes(o.value);
+          const Icon = o.icon;
           return (
             <li key={o.value}>
               <label
@@ -56,6 +58,7 @@ export function Group<T extends string>({
                   onChange={() => onToggle(o.value)}
                   className="size-3.5 accent-[var(--accent)]"
                 />
+                {Icon && <Icon aria-hidden className="size-3.5 shrink-0 text-muted" />}
                 <span className="min-w-0 flex-1 truncate">{o.label}</span>
                 <span className="font-mono text-xs text-muted tabular-nums">
                   {o.count}
