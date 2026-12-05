@@ -136,10 +136,16 @@ fn server_name(name: &str) -> bool {
     !name.is_empty() && !name.starts_with('-') && name.chars().all(|c| c.is_alphanumeric() || " .:_-".contains(c))
 }
 
-/// The `Status: <icon> <status>[ — <reason>]` line of `claude mcp get`.
+/// The `Status: <icon> <status>` line of `claude mcp get`, and its `Issue:` line, where `get` puts
+/// the failure detail that `list` appends to the status.
 pub fn parse_get(out: &str) -> Option<McpCheck> {
-    let rest = out.lines().find_map(|l| l.trim().strip_prefix("Status:"))?.trim();
-    Some(status_of(rest.split_once(' ').map_or(rest, |(_, s)| s)))
+    let field = |name: &str| out.lines().find_map(|l| l.trim().strip_prefix(name)).map(str::trim);
+    let rest = field("Status:")?;
+    let mut check = status_of(rest.split_once(' ').map_or(rest, |(_, s)| s));
+    if check.reason.is_none() {
+        check.reason = field("Issue:").filter(|s| !s.is_empty()).map(hosts_only);
+    }
+    Some(check)
 }
 
 /// `Connected`, `Failed to connect — <reason>`…; URLs in the reason are cut to their host.
@@ -269,6 +275,15 @@ blender: uvx blender-mcp - ⏸ Pending approval
             Some(McpCheck {
                 state: McpState::Failed,
                 reason: Some("Not found at api.definite.app".into())
+            })
+        );
+        // The documented form: the detail on its own `Issue:` line.
+        let issue = "x:\n  Status: ✘ Failed to connect\n  Type: http\n  URL: https://api.definite.app/mcp?k=secret\n  Issue: HTTP 404 from https://api.definite.app/mcp?k=secret\n";
+        assert_eq!(
+            parse_get(issue),
+            Some(McpCheck {
+                state: McpState::Failed,
+                reason: Some("HTTP 404 from api.definite.app".into())
             })
         );
         assert_eq!(parse_get("No MCP server named \"x\". Configured servers: rea"), None);
