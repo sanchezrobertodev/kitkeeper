@@ -17,7 +17,10 @@ export type SortKey = "name" | "kind" | "source" | "version" | "status" | "updat
 export const listColumns = ["type", "source", "version", "cost", "uses", "lastUsed", "updated", "installed"] as const;
 export type ListColumn = (typeof listColumns)[number];
 /** "Show only" filters that cut across type and source. */
-export type Flag = "mod" | "issues" | "unused" | "hooks";
+export type Flag = "favorite" | "mod" | "issues" | "unused" | "hooks";
+/** Where the Library's filters sit: a bar above the list, or a column beside it. */
+export type FilterPlacement = "top" | "side";
+export const detailWidths = { min: 320, max: 720, initial: 380 };
 
 export interface Filters {
   kinds: Kind[];
@@ -36,6 +39,10 @@ export interface Prefs {
   sort: { key: SortKey; desc: boolean };
   filters: Filters;
   columns: ListColumn[];
+  /** Ids of starred items. */
+  favorites: string[];
+  filterPlacement: FilterPlacement;
+  detailWidth: number;
 }
 
 export const emptyFilters: Filters = { kinds: [], statuses: [], sources: [], origins: [], enabled: "all", flags: [] };
@@ -48,6 +55,9 @@ const defaults: Prefs = {
   sort: { key: "status", desc: false },
   filters: emptyFilters,
   columns: ["type", "version", "uses", "lastUsed", "updated"],
+  favorites: [],
+  filterPlacement: "top",
+  detailWidth: detailWidths.initial,
 };
 
 const KEY = "skillshelf.prefs.v1";

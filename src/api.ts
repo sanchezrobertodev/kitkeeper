@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { relaunch } from "@tauri-apps/plugin-process";
@@ -46,6 +46,8 @@ const tauriApi = {
   onUsageProgress: (cb: (p: UsageProgress) => void): Promise<UnlistenFn> =>
     listen<UsageProgress>("usage-progress", (e) => cb(e.payload)),
   readme: (itemId: string) => invoke<Readme | null>("item_readme", { itemId }),
+  /** Opens an https link that this item's README contains. */
+  openReadmeLink: (itemId: string, url: string) => invoke<void>("open_readme_link", { itemId, url }),
   lastRuns: () => invoke<Record<string, LastRun>>("last_runs"),
   /** Null unless Kitkeeper runs from its git clone. */
   cloneStatus: () => invoke<CloneStatus | null>("clone_status"),
@@ -103,6 +105,9 @@ export const api: Api = mock
       Object.keys(tauriApi).map((k) => [k, async (...args: unknown[]) => ((await mock) as any)[k](...args)]),
     ) as Api)
   : tauriApi;
+
+/** A URL the webview can load a local file from; only folders the backend allowed (an opened README's) work. The browser mock has none. */
+export const fileSrc = (path: string) => ("__TAURI_INTERNALS__" in window ? convertFileSrc(path) : path);
 
 /** Kitkeeper's own pages on GitHub (see `open_project_page`). */
 export type ProjectPage = "repo" | "issues" | "changelog" | "license" | "translate";

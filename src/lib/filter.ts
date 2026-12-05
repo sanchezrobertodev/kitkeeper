@@ -5,11 +5,17 @@ import type { Filters, Flag, SortKey } from "./prefs";
 
 export type Facet = "kinds" | "statuses" | "sources" | "origins" | "enabled" | "flags";
 type UsageMap = Record<string, Usage> | null;
+/** What the filters need besides the item itself. */
+export interface FilterContext {
+  usage: UsageMap;
+  favorites: string[];
+}
 
-export const flagTest: Record<Flag, (i: Item, usage: UsageMap) => boolean> = {
+export const flagTest: Record<Flag, (i: Item, c: FilterContext) => boolean> = {
+  favorite: (i, c) => c.favorites.includes(i.id),
   mod: (i) => i.isMod,
   issues: (i) => i.issues.length > 0,
-  unused: isUnused,
+  unused: (i, c) => isUnused(i, c.usage),
   hooks: hasHooks,
 };
 
@@ -26,8 +32,8 @@ function matchesQuery(i: Item, q: string) {
     .every((term) => hay.includes(term));
 }
 
-/** `except` skips one facet so the sidebar can show how many items each option would add. */
-export function matches(i: Item, f: Filters, q: string, usage: UsageMap, except?: Facet) {
+/** `except` skips one facet so the filters can show how many items each option would add. */
+export function matches(i: Item, f: Filters, q: string, c: FilterContext, except?: Facet) {
   if (except !== "kinds" && f.kinds.length && !f.kinds.includes(i.kind)) return false;
   if (except !== "statuses" && f.statuses.length && !f.statuses.includes(i.status)) return false;
   if (except !== "sources" && f.sources.length && !f.sources.includes(i.source)) return false;
@@ -36,7 +42,7 @@ export function matches(i: Item, f: Filters, q: string, usage: UsageMap, except?
     if (i.enabled === null) return false;
     if (f.enabled === "enabled" !== i.enabled) return false;
   }
-  if (except !== "flags" && f.flags.length && !f.flags.some((k) => flagTest[k](i, usage))) return false;
+  if (except !== "flags" && f.flags.length && !f.flags.some((k) => flagTest[k](i, c))) return false;
   return matchesQuery(i, q);
 }
 

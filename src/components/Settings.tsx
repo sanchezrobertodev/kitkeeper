@@ -6,6 +6,8 @@ import {
   Info,
   Monitor,
   Moon,
+  PanelLeft,
+  PanelTop,
   Palette as PaletteIcon,
   RefreshCw,
   SlidersHorizontal,
@@ -16,7 +18,7 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import { api, errorText, type ProjectPage } from "../api";
 import { type LanguagePref, languages, resolveLanguage, type TKey, tx, useT } from "../i18n";
 import { cx } from "../lib/cx";
-import { accentAttr, accents, ownAccent, type Palette, palettes, type Theme } from "../lib/prefs";
+import { accentAttr, accents, type FilterPlacement, ownAccent, type Palette, palettes, type Theme } from "../lib/prefs";
 import { type SettingsSection, useStore } from "../store";
 import type { Environment, Settings as SettingsData } from "../types";
 import { AppUpdateSettings } from "./AppUpdate";
@@ -65,6 +67,38 @@ function Row({ label, help, htmlFor, children }: { label: string; help?: ReactNo
   );
 }
 
+/** A row of radio buttons drawn as one segmented control. */
+function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: [T, string, typeof Sun][];
+  onChange: (v: T) => void;
+}) {
+  const name = useId();
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg border border-border-strong p-0.5">
+      {options.map(([v, text, Icon]) => (
+        <label
+          key={v}
+          className={cx(
+            "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-[13px] transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring",
+            value === v ? "bg-nav-active font-medium text-nav-active-fg" : "text-muted hover:text-fg",
+          )}
+        >
+          <input type="radio" name={name} className="sr-only" checked={value === v} onChange={() => onChange(v)} />
+          <Icon aria-hidden className="size-3.5" />
+          {text}
+        </label>
+      ))}
+    </div>
+  );
+}
+
 const modeIcon: Record<Theme, typeof Sun> = { system: Monitor, light: Sun, dark: Moon };
 
 function ModePicker() {
@@ -72,25 +106,24 @@ function ModePicker() {
   const theme = useStore((s) => s.theme);
   const setTheme = useStore((s) => s.setTheme);
   return (
-    <div role="radiogroup" aria-label={t("settings.mode")} className="inline-flex rounded-lg border border-border-strong p-0.5">
-      {(["system", "light", "dark"] as const).map((m) => {
-        const Icon = modeIcon[m];
-        return (
-          <label
-            key={m}
-            className={cx(
-              "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-[13px] transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring",
-              theme === m ? "bg-nav-active font-medium text-nav-active-fg" : "text-muted hover:text-fg",
-            )}
-          >
-            <input type="radio" name="mode" className="sr-only" checked={theme === m} onChange={() => setTheme(m)} />
-            <Icon aria-hidden className="size-3.5" />
-            {t(`mode.${m}`)}
-          </label>
-        );
-      })}
-    </div>
+    <Segmented
+      label={t("settings.mode")}
+      value={theme}
+      options={(["system", "light", "dark"] as const).map((m) => [m, t(`mode.${m}`), modeIcon[m]])}
+      onChange={setTheme}
+    />
   );
+}
+
+function FilterPlacementPicker() {
+  const t = useT();
+  const placement = useStore((s) => s.filterPlacement);
+  const setFilterPlacement = useStore((s) => s.setFilterPlacement);
+  const options: [FilterPlacement, string, typeof Sun][] = [
+    ["top", t("settings.filtersTop"), PanelTop],
+    ["side", t("settings.filtersSide"), PanelLeft],
+  ];
+  return <Segmented label={t("settings.filters")} value={placement} options={options} onChange={setFilterPlacement} />;
 }
 
 /** A palette preview: the theme's own tokens apply inside an element carrying its data attributes. */
@@ -282,6 +315,9 @@ export function Settings() {
       <>
         <Row label={t("settings.mode")}>
           <ModePicker />
+        </Row>
+        <Row label={t("settings.filters")} help={t("settings.filtersHelp")}>
+          <FilterPlacementPicker />
         </Row>
         <div className="py-3">
           <p className="text-[13px] font-medium">{t("settings.theme")}</p>

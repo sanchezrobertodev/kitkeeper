@@ -257,6 +257,8 @@ export interface UsageProgress {
 
 export interface Readme {
   file: string;
+  /** The folder it's in: relative images and videos resolve against it. */
+  dir: string;
   /** Markdown, without front matter. */
   text: string;
   truncated: boolean;

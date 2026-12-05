@@ -478,6 +478,115 @@ label[for] {
   backdrop-filter: blur(20px) saturate(1.4);
 }
 
+/* A rendered README (ReadmeView): GitHub's layout in the app's tokens, so it follows the palette and mode. */
+.readme {
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.readme > :first-child {
+  margin-top: 0;
+}
+.readme > :last-child {
+  margin-bottom: 0;
+}
+.readme :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.1em 0 0.4em;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.readme h1 {
+  font-size: 1.45em;
+}
+.readme h2 {
+  font-size: 1.25em;
+}
+.readme h3 {
+  font-size: 1.1em;
+}
+.readme :is(h1, h2) {
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid var(--border);
+}
+.readme :is(p, ul, ol, pre, table, blockquote, video) {
+  margin: 0.6em 0;
+}
+.readme :is(ul, ol) {
+  padding-left: 1.4em;
+}
+.readme ul {
+  list-style: disc;
+}
+.readme ol {
+  list-style: decimal;
+}
+.readme li + li {
+  margin-top: 0.2em;
+}
+.readme a {
+  color: var(--info);
+  cursor: pointer;
+  text-underline-offset: 2px;
+}
+.readme a:hover {
+  text-decoration: underline;
+}
+.readme code {
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+.readme pre {
+  overflow-x: auto;
+  padding: 0.75em;
+  border-radius: 8px;
+  background: var(--surface-2);
+  line-height: 1.45;
+}
+.readme pre code {
+  padding: 0;
+  background: none;
+}
+.readme table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.readme :is(th, td) {
+  padding: 0.35em 0.7em;
+  border: 1px solid var(--border);
+  text-align: left;
+}
+.readme th {
+  background: var(--surface-2);
+  font-weight: 600;
+}
+.readme blockquote {
+  padding-left: 0.9em;
+  border-left: 3px solid var(--border-strong);
+  color: var(--muted);
+}
+.readme hr {
+  margin: 1em 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.readme :is(img, video) {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  vertical-align: middle;
+}
+.readme video {
+  display: block;
+  width: 100%;
+  background: var(--surface-2);
+}
+
 ::selection {
   background: color-mix(in srgb, var(--accent) 30%, transparent);
 }

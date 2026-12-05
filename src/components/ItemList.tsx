@@ -1,6 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, CircleAlert, Columns3, Download, FilterX, Power, PowerOff, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, CircleAlert, Columns3, Download, FilterX, Power, PowerOff, Star, Trash2, X } from "lucide-react";
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { t, type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
 import { canToggle, canUninstall, fullDate, issueText, kindLabel, modKey, relativeTime, sourceLabel } from "../lib/format";
@@ -16,8 +16,6 @@ import { Button, card, Checkbox, IconButton, KindIcon, StatusBadge, Switch } fro
 const before: ListColumn[] = ["type", "source", "version"];
 const after: ListColumn[] = ["cost", "uses", "lastUsed", "updated", "installed"];
 const width: Record<ListColumn, number> = { type: 80, source: 136, version: 172, cost: 72, uses: 112, lastUsed: 96, updated: 104, installed: 96 };
-/** When the columns you picked don't all fit, they drop from the end of this list. */
-const priority: ListColumn[] = ["version", "uses", "type", "lastUsed", "source", "cost", "updated", "installed"];
 const colLabel: Record<ListColumn, TKey> = {
   type: "list.colType",
   source: "list.colSource",
@@ -40,33 +38,15 @@ const colSort: Record<ListColumn, SortKey> = {
 };
 const GAP = 12;
 const ROW_HEIGHT = 52;
-// Checkbox, name at its minimum, status and actions, plus the row's side padding.
-const BASE = 40 + 190 + 152 + 76 + 3 * GAP + 32;
+const HEADER_HEIGHT = 40;
 
-/** The picked columns that fit the list's width. */
-function useColumns(ref: React.RefObject<HTMLElement | null>, picked: ListColumn[]): Set<ListColumn> {
-  const [cols, setCols] = useState<Set<ListColumn>>(() => new Set(picked));
-  useEffect(() => {
-    if (!ref.current) return;
-    const ro = new ResizeObserver(([e]) => {
-      let used = BASE;
-      const next: ListColumn[] = [];
-      for (const c of priority.filter((c) => picked.includes(c))) {
-        if (used + width[c] + GAP > e.contentRect.width) break;
-        used += width[c] + GAP;
-        next.push(c);
-      }
-      setCols((prev) => (prev.size === next.length && next.every((c) => prev.has(c)) ? prev : new Set(next)));
-    });
-    ro.observe(ref.current);
-    return () => ro.disconnect();
-  }, [ref, picked]);
-  return cols;
-}
-
-function template(cols: Set<ListColumn>) {
-  const px = (list: ListColumn[]) => list.filter((c) => cols.has(c)).map((c) => `${width[c]}px`);
-  return ["40px", "minmax(190px,1fr)", ...px(before), "152px", ...px(after), "76px"].join(" ");
+/** The grid columns and the width they need: past that the list scrolls sideways instead of dropping columns. */
+function layout(cols: Set<ListColumn>, selecting: boolean) {
+  const px = (list: ListColumn[]) => list.filter((c) => cols.has(c)).map((c) => width[c]);
+  // Checkbox (only while selecting), name (190px at least, then the rest of the room), status and actions.
+  const fixed = [...(selecting ? [40] : []), ...px(before), 152, ...px(after), 76];
+  const tracks = [...(selecting ? ["40px"] : []), "minmax(190px,1fr)", ...[...px(before), 152, ...px(after), 76].map((w) => `${w}px`)];
+  return { grid: tracks.join(" "), minWidth: 190 + fixed.reduce((a, b) => a + b, 0) + GAP * (tracks.length - 1) + 32 };
 }
 
 function costTitle(item: Item) {
@@ -184,8 +164,8 @@ function ColumnCell({ col, item, usage }: { col: ListColumn; item: Item; usage: 
   }
 }
 
-/** Ticks which columns the list shows; a ticked one the list has no room for says so. */
-function ColumnsButton({ shown }: { shown: Set<ListColumn> }) {
+/** Ticks which columns the list shows. */
+function ColumnsButton() {
   const t = useT();
   const columns = useStore((s) => s.columns);
   const toggleColumn = useStore((s) => s.toggleColumn);
@@ -221,7 +201,6 @@ function ColumnsButton({ shown }: { shown: Set<ListColumn> }) {
               >
                 <Check aria-hidden className={cx("size-4 shrink-0 text-accent", !on && "invisible")} />
                 {t(colLabel[c])}
-                {on && !shown.has(c) && <span className="ml-auto pl-3 text-xs text-muted">{t("list.columnNoRoom")}</span>}
               </button>
             );
           })}
@@ -269,6 +248,32 @@ function RowActions({ item, busy }: { item: Item; busy: boolean }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** A star by the name: always shown on favorites, on hover or the current row for the rest. */
+function StarButton({ item, shown }: { item: Item; shown: boolean }) {
+  const t = useT();
+  const starred = useStore((s) => s.favorites.includes(item.id));
+  const setFavorite = useStore((s) => s.setFavorite);
+  const label = t(starred ? "menu.unfavorite" : "menu.favorite");
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={label}
+      title={label}
+      onClick={(e) => {
+        e.stopPropagation();
+        setFavorite([item.id], !starred);
+      }}
+      className={cx(
+        "-ml-1 inline-flex size-6 shrink-0 items-center justify-center rounded transition-[color,opacity] duration-150 hover:text-accent",
+        starred ? "text-accent" : cx("text-muted", !shown && "opacity-0 group-hover:opacity-100"),
+      )}
+    >
+      <Star aria-hidden className={cx("size-3.5", starred && "fill-current")} />
+    </button>
   );
 }
 
@@ -359,6 +364,8 @@ export function ItemList({ rows }: { rows: Item[] }) {
   const clearFilters = useStore((s) => s.clearFilters);
   const closeDetail = useStore((s) => s.closeDetail);
   const jobs = useStore((s) => s.jobs);
+  const filters = useStore((s) => s.filters);
+  const noFavorites = useStore((s) => !s.favorites.length);
   const busyIds = useMemo(
     () => new Set(Object.values(jobs).filter(isActive).map((j) => j.itemId)),
     [jobs],
@@ -366,22 +373,39 @@ export function ItemList({ rows }: { rows: Item[] }) {
   const [menu, setMenu] = useState<MenuTarget | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
 
-  const wrap = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const usage = useStore((s) => s.usage);
-  const cols = useColumns(wrap, useStore((s) => s.columns));
-  const grid = template(cols);
+  const columns = useStore((s) => s.columns);
+  const cols = useMemo(() => new Set(columns), [columns]);
 
+  // The header sits inside the scroller (sticky), so it scrolls sideways with the rows.
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroller.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 10,
+    scrollMargin: HEADER_HEIGHT,
+    scrollPaddingStart: HEADER_HEIGHT,
   });
 
   const activeIndex = rows.findIndex((r) => r.id === activeId);
   const selectedRows = rows.filter((r) => selected.has(r.id));
   const allSelected = rows.length > 0 && selectedRows.length === rows.length;
+  // Checkboxes show only once something is selected (Ctrl- or Shift-click, Space, Ctrl+A or the row menu).
+  const selecting = selectedRows.length > 0;
+  const { grid, minWidth } = layout(cols, selecting);
+  const favoritesOnly = filters.flags.length === 1 && filters.flags[0] === "favorite";
+
+  const clickRow = (e: React.MouseEvent, item: Item, index: number) => {
+    if (e.ctrlKey || e.metaKey) {
+      toggleSelected(item.id);
+      setActive(item.id, false);
+    } else if (e.shiftKey) {
+      const from = activeIndex < 0 ? index : activeIndex;
+      const range = rows.slice(Math.min(from, index), Math.max(from, index) + 1).map((r) => r.id);
+      setSelected([...selected, ...range]);
+    } else setActive(item.id, true);
+  };
 
   const openMenu = (item: Item, x: number, y: number) => {
     setActive(item.id, false);
@@ -457,7 +481,7 @@ export function ItemList({ rows }: { rows: Item[] }) {
   };
 
   return (
-    <section ref={wrap} aria-label={t("list.installed")} className={cx("flex min-w-0 flex-1 flex-col overflow-hidden", card)}>
+    <section aria-label={t("list.installed")} className={cx("flex min-w-0 flex-1 flex-col overflow-hidden", card)}>
       {selectedRows.length > 0 && <BulkBar items={selectedRows} />}
 
       <div
@@ -470,20 +494,23 @@ export function ItemList({ rows }: { rows: Item[] }) {
         onKeyDown={onKeyDown}
         className="flex min-h-0 flex-1 flex-col focus-visible:outline-offset-[-2px]"
       >
+        <div ref={scroller} className="relative min-h-0 flex-1 overflow-auto">
         <div
           role="row"
           aria-rowindex={1}
-          className="grid h-10 shrink-0 items-center gap-3 border-b border-border bg-surface px-4"
-          style={{ gridTemplateColumns: grid }}
+          className="sticky top-0 z-10 grid h-10 items-center gap-3 border-b border-border bg-surface px-4"
+          style={{ gridTemplateColumns: grid, minWidth }}
         >
-          <div role="columnheader" className="flex items-center">
-            <Checkbox
-              label={allSelected ? t("list.deselectAll") : t("list.selectAll")}
-              checked={allSelected}
-              indeterminate={selectedRows.length > 0 && !allSelected}
-              onChange={() => setSelected(allSelected ? [] : rows.map((r) => r.id))}
-            />
-          </div>
+          {selecting && (
+            <div role="columnheader" className="flex items-center">
+              <Checkbox
+                label={allSelected ? t("list.deselectAll") : t("list.selectAll")}
+                checked={allSelected}
+                indeterminate={!allSelected}
+                onChange={() => setSelected(allSelected ? [] : rows.map((r) => r.id))}
+              />
+            </div>
+          )}
           <SortHeader label={t("list.colName")} k="name" />
           {before
             .filter((c) => cols.has(c))
@@ -498,15 +525,21 @@ export function ItemList({ rows }: { rows: Item[] }) {
             ))}
           <div role="columnheader" className="flex justify-end">
             <span className="sr-only">{t("list.colActions")}</span>
-            <ColumnsButton shown={cols} />
+            <ColumnsButton />
           </div>
         </div>
 
-        <div ref={scroller} role="rowgroup" className="relative min-h-0 flex-1 overflow-y-auto">
+        <div role="rowgroup">
           {busy === "scanning" && total === 0 ? (
             <SkeletonRows />
+          ) : rows.length === 0 && favoritesOnly && noFavorites ? (
+            <div className="flex flex-col items-center justify-center gap-3 p-8 pt-16 text-center">
+              <Star aria-hidden className="size-8 text-muted" />
+              <p className="font-medium">{t("list.noFavorites")}</p>
+              <p className="max-w-sm text-[13px] text-muted">{t("list.noFavoritesHint")}</p>
+            </div>
           ) : rows.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
+            <div className="flex flex-col items-center justify-center gap-3 p-8 pt-16 text-center">
               <FilterX aria-hidden className="size-8 text-muted" />
               <p className="font-medium">{total ? t("list.noMatch") : t("list.empty")}</p>
               <p className="max-w-sm text-[13px] text-muted">
@@ -519,7 +552,7 @@ export function ItemList({ rows }: { rows: Item[] }) {
               )}
             </div>
           ) : (
-            <div style={{ height: virtualizer.getTotalSize() }} className="relative">
+            <div style={{ height: virtualizer.getTotalSize(), minWidth }} className="relative">
               {virtualizer.getVirtualItems().map((v) => {
                 const item = rows[v.index];
                 const isSelected = selected.has(item.id);
@@ -531,20 +564,24 @@ export function ItemList({ rows }: { rows: Item[] }) {
                     role="row"
                     aria-rowindex={v.index + 2}
                     aria-selected={isSelected}
-                    onClick={() => setActive(item.id, true)}
+                    onClick={(e) => clickRow(e, item, v.index)}
+                    // Shift-click selects a range, not the text on the way.
+                    onMouseDown={(e) => e.shiftKey && e.preventDefault()}
                     onContextMenu={(e) => {
                       e.preventDefault();
                       openMenu(item, e.clientX, e.clientY);
                     }}
                     className={cx(
-                      "absolute inset-x-0 grid cursor-pointer items-center gap-3 border-b border-border px-4 transition-colors duration-100",
+                      "group absolute inset-x-0 grid cursor-pointer items-center gap-3 border-b border-border px-4 transition-colors duration-100",
                       isCurrent ? "bg-surface-2 shadow-[inset_3px_0_0_var(--accent)]" : isSelected ? "bg-accent/6" : "hover:bg-surface-hover",
                     )}
-                    style={{ height: ROW_HEIGHT, transform: `translateY(${v.start}px)`, gridTemplateColumns: grid }}
+                    style={{ height: ROW_HEIGHT, transform: `translateY(${v.start - HEADER_HEIGHT}px)`, gridTemplateColumns: grid }}
                   >
-                    <div role="gridcell" className="flex items-center">
-                      <Checkbox label={t("list.select", { name: item.name })} checked={isSelected} onChange={() => toggleSelected(item.id)} />
-                    </div>
+                    {selecting && (
+                      <div role="gridcell" className="flex items-center" onClick={(e) => e.stopPropagation()}>
+                        <Checkbox label={t("list.select", { name: item.name })} checked={isSelected} onChange={() => toggleSelected(item.id)} />
+                      </div>
+                    )}
                     <div role="gridcell" className="min-w-0">
                       <div className="flex items-center gap-2">
                         <KindIcon kind={item.kind} className="size-4" />
@@ -570,6 +607,7 @@ export function ItemList({ rows }: { rows: Item[] }) {
                           </span>
                         )}
                         {!cols.has("type") && <span className="sr-only">{kindLabel[item.kind]}</span>}
+                        <StarButton item={item} shown={isCurrent} />
                       </div>
                       <p className="truncate pl-6 text-xs text-muted">{item.description ?? t("list.noDescription")}</p>
                     </div>
@@ -594,6 +632,7 @@ export function ItemList({ rows }: { rows: Item[] }) {
               })}
             </div>
           )}
+        </div>
         </div>
       </div>
 

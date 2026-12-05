@@ -336,6 +336,9 @@ export const mockApi = {
   openChangelogLink: async (_itemId: string, url: string) => {
     window.open(url, "_blank", "noopener");
   },
+  openReadmeLink: async (_itemId: string, url: string) => {
+    window.open(url, "_blank", "noopener");
+  },
   mcpStatus: async (): Promise<McpReport> => {
     await wait(1500);
     const s = (plugin: string | null, name: string, target: string | null, transport: string | null, state: McpReport["servers"][number]["state"], reason: string | null = null) => ({
@@ -392,16 +395,28 @@ export const mockApi = {
       "",
       item.description ?? "No description.",
       "",
+      "![License: MIT](https://img.shields.io/badge/license-MIT-blue)",
+      "",
       "## Usage",
       "",
       `- Run \`/${item.name}\` or ask Claude to use it.`,
       "- Works offline once installed.",
       "",
+      "| Command | What it does |",
+      "| --- | --- |",
+      `| \`/${item.name}\` | Runs it |`,
+      "| `/help` | Lists commands |",
+      "",
+      "> **Note:** a [link](https://github.com/sanchezrobertodev/kitkeeper) opens in your browser.",
+      "",
       "```bash",
       `claude plugin install ${item.name}`,
       "```",
+      "",
+      "<script>alert('never runs')</script>",
+      "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     ].join("\n");
-    return { file: item.kind === "skill" ? "SKILL.md" : "README.md", text: body, truncated: false };
+    return { file: item.kind === "skill" ? "SKILL.md" : "README.md", dir: item.path, text: body, truncated: false };
   },
   lastRuns: async () => lastRuns,
   // Add ?clone to the URL to preview clone mode.

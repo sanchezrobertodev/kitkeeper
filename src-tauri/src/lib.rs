@@ -291,16 +291,61 @@ fn open_changelog_link(app: AppHandle, state: State<'_, AppState>, item_id: Stri
 #[serde(rename_all = "camelCase")]
 struct Readme {
     file: String,
+    /// The folder it's in, for relative images and videos.
+    dir: String,
     /// Markdown, without the front matter block.
     text: String,
     truncated: bool,
 }
 
 /// SKILL.md for skills, README.md for plugins, from the item's own folder. At most 200 KB.
+/// Lets the webview load files from that folder (the asset protocol), so the README's own images show.
 #[tauri::command]
-fn item_readme(state: State<'_, AppState>, item_id: String) -> Result<Option<Readme>, String> {
+fn item_readme(app: AppHandle, state: State<'_, AppState>, item_id: String) -> Result<Option<Readme>, String> {
+    let readme = read_readme(&state, &item_id)?;
+    if let Some(r) = &readme {
+        app.asset_protocol_scope()
+            .allow_directory(&r.dir, true)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(readme)
+}
+
+/// Opens a link from the item's README in the browser: https only, and only one the README contains.
+#[tauri::command]
+fn open_readme_link(app: AppHandle, state: State<'_, AppState>, item_id: String, url: String) -> Result<(), String> {
+    let known = read_readme(&state, &item_id)?.is_some_and(|r| readme_has_link(&r.text, &url));
+    if !url.starts_with("https://") || !known {
+        return Err("Only links from this item's README can be opened".into());
+    }
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Whether the Markdown contains the link the webview rendered. Both sides are compared unescaped:
+/// the webview sees `&` where the README wrote `&amp;`, and `%C3%BC` where it wrote `ü`.
+fn readme_has_link(text: &str, url: &str) -> bool {
+    // shortcut: only the & entities are decoded; other entities in a link URL would still be refused.
+    let plain = |s: &str| {
+        let s = s.replace("&amp;", "&").replace("&#38;", "&").replace("&#x26;", "&");
+        percent_encoding::percent_decode_str(&s)
+            .decode_utf8_lossy()
+            .into_owned()
+    };
+    plain(text).contains(&plain(url))
+}
+
+#[cfg(test)]
+#[test]
+fn readme_links_match_unescaped() {
+    let text = r#"<a href="https://example.com/search?a=1&amp;b=2">Search</a> and [docs](https://example.com/über)"#;
+    assert!(readme_has_link(text, "https://example.com/search?a=1&b=2"));
+    assert!(readme_has_link(text, "https://example.com/%C3%BCber"));
+    assert!(!readme_has_link(text, "https://evil.example/"));
+}
+
+fn read_readme(state: &AppState, item_id: &str) -> Result<Option<Readme>, String> {
     const MAX: usize = 200 * 1024;
-    let item = state.item(&item_id)?;
+    let item = state.item(item_id)?;
     let Some(dir) = item.path.map(PathBuf::from) else {
         return Ok(None);
     };
@@ -320,6 +365,7 @@ fn item_readme(state: State<'_, AppState>, item_id: String) -> Result<Option<Rea
     let text = String::from_utf8_lossy(&bytes);
     Ok(Some(Readme {
         file: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+        dir: dir.to_string_lossy().into_owned(),
         text: scan::without_front_matter(&text).to_string(),
         truncated,
     }))
@@ -577,6 +623,7 @@ pub fn run() {
             open_catalog_page,
             usage,
             item_readme,
+            open_readme_link,
             last_runs,
             stop_actions,
             clone_status,

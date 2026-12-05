@@ -7,6 +7,7 @@ import { CleanUp } from "./components/CleanUp";
 import { DetailPanel } from "./components/DetailPanel";
 import { ConfirmDialogs } from "./components/Dialogs";
 import { Discover } from "./components/Discover";
+import { FilterBar } from "./components/FilterBar";
 import { FilterSidebar } from "./components/FilterSidebar";
 import { ItemList } from "./components/ItemList";
 import { McpServers } from "./components/McpServers";
@@ -17,6 +18,7 @@ import { Settings } from "./components/Settings";
 import { Toolbar } from "./components/Toolbar";
 import { IconButton } from "./components/ui";
 import { useT } from "./i18n";
+import { cx } from "./lib/cx";
 import { matches, sortItems } from "./lib/filter";
 import { applyTheme, onSystemThemeChange } from "./lib/prefs";
 import { useStore } from "./store";
@@ -73,6 +75,8 @@ export default function App() {
   const t = useT();
   const screen = useStore((s) => s.screen);
   const usage = useStore((s) => s.usage);
+  const favorites = useStore((s) => s.favorites);
+  const top = useStore((s) => s.filterPlacement) === "top";
   const wide = useWide(1240);
 
   useEffect(() => {
@@ -91,8 +95,8 @@ export default function App() {
   );
 
   const rows = useMemo(
-    () => sortItems(items.filter((i) => matches(i, filters, query, usage)), sort.key, sort.desc, usage),
-    [items, filters, query, sort, usage],
+    () => sortItems(items.filter((i) => matches(i, filters, query, { usage, favorites })), sort.key, sort.desc, usage),
+    [items, filters, query, sort, usage, favorites],
   );
   const active = detailOpen ? items.find((i) => i.id === activeId) : undefined;
 
@@ -120,10 +124,12 @@ export default function App() {
           </Banner>
         )}
         {screen === "library" ? (
-          <div className="relative flex min-h-0 flex-1 gap-3 pr-5 pb-4">
-            <FilterSidebar />
-            <ItemList rows={rows} />
-            {active && <DetailPanel key={active.id} item={active} overlay={!wide} />}
+          <div className={cx("flex min-h-0 flex-1 gap-3 pb-4", top ? "flex-col px-5" : "pr-5")}>
+            {top ? <FilterBar /> : <FilterSidebar />}
+            <div className="relative flex min-h-0 min-w-0 flex-1 gap-3">
+              <ItemList rows={rows} />
+              {active && <DetailPanel key={active.id} item={active} overlay={!wide} />}
+            </div>
           </div>
         ) : screen === "overview" ? (
           <Overview />
