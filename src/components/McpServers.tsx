@@ -1,11 +1,91 @@
-import { CircleAlert, CircleCheck, CircleDashed, CircleHelp, Clock, KeyRound, LoaderCircle, Puzzle, RefreshCw, Server } from "lucide-react";
-import { useEffect } from "react";
+import { Check, CircleAlert, CircleCheck, CircleDashed, CircleHelp, Clock, Copy, KeyRound, LoaderCircle, Puzzle, RefreshCw, Server } from "lucide-react";
+import { useEffect, useState } from "react";
+import { api, errorText } from "../api";
 import { t, type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
 import { relativeTime } from "../lib/format";
 import { useStore } from "../store";
 import type { McpServer, McpState } from "../types";
 import { Button, card } from "./ui";
+
+/** The name `claude mcp list` shows, which `claude mcp get` and `login` take. */
+const fullName = (s: McpServer) => (s.plugin ? `plugin:${s.plugin}:${s.name}` : s.claudeAi ? `claude.ai ${s.name}` : s.name);
+const sameServer = (a: McpServer, b: McpServer) => fullName(a) === fullName(b);
+/** The name its tools carry in transcripts (`mcp__<name>__tool`); connectors' don't match what the list shows. */
+const usageKey = (s: McpServer) => (s.claudeAi ? null : (s.plugin ? `plugin_${s.plugin}_${s.name}` : s.name).replace(/[^A-Za-z0-9_-]/g, "_"));
+const recheckable: McpState[] = ["failed", "needsAuth", "notConfigured", "unknown"];
+
+function ServerRow({ server: s }: { server: McpServer }) {
+  const t = useT();
+  const usage = useStore((st) => st.mcpUsage);
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const name = fullName(s);
+  const login = `claude mcp login ${/\s/.test(name) ? `"${name}"` : name}`;
+  const key = usageKey(s);
+  const u = key && usage ? usage[key] : undefined;
+  const used = !key || !usage ? null : u?.lastUsed ? `${t("detail.uses", { count: u.uses, uses: u.uses })} · ${t("cleanup.lastUsed", { time: relativeTime(u.lastUsed) })}` : t("detail.noUses");
+
+  const checkAgain = async () => {
+    setChecking(true);
+    setError(null);
+    try {
+      const r = await api.mcpCheck(name);
+      useStore.setState((st) => (st.mcp ? { mcp: { ...st.mcp, servers: st.mcp.servers.map((x) => (sameServer(x, s) ? { ...x, ...r } : x)) } } : {}));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setChecking(false);
+    }
+  };
+  const copy = () =>
+    navigator.clipboard.writeText(login).then(
+      () => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      },
+      () => setError(t("detail.copyFailed")),
+    );
+
+  const hint = s.state === "pending" ? t("mcp.pendingHint") : s.state === "notConfigured" ? t("mcp.notConfiguredHint") : null;
+  const next = s.state === "needsAuth" || hint || s.reason || error || recheckable.includes(s.state);
+  return (
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 px-4 py-2.5">
+      <div className="min-w-0">
+        <p className="truncate font-mono text-xs font-medium">{s.name}</p>
+        <p className="truncate text-[11px] text-muted">
+          <span className="font-mono">{[s.target, s.transport?.toUpperCase()].filter(Boolean).join(" · ") || "—"}</span>
+          {used && ` · ${used}`}
+        </p>
+      </div>
+      <Chip state={s.state} />
+      {next && (
+        <div className="col-span-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+          {s.state === "needsAuth" && (
+            <>
+              <span>{t("mcp.signIn")}</span>
+              <code className="rounded-md border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-fg">{login}</code>
+              <Button size="sm" onClick={() => void copy()} aria-label={t("mcp.copyLogin", { name: s.name })}>
+                {copied ? <Check aria-hidden className="size-3.5" /> : <Copy aria-hidden className="size-3.5" />}
+                {copied ? t("detail.copied") : t("mcp.copy")}
+              </Button>
+            </>
+          )}
+          {hint && <span>{hint}</span>}
+          {s.reason && <span>{s.reason}</span>}
+          {error && <span className="text-danger">{t("mcp.checkFailed", { error })}</span>}
+          {recheckable.includes(s.state) && (
+            <Button size="sm" disabled={checking} onClick={() => void checkAgain()} aria-label={t("mcp.checkAgainName", { name: s.name })}>
+              {checking ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : <RefreshCw aria-hidden className="size-3.5" />}
+              {checking ? t("mcp.checking") : t("mcp.checkAgain")}
+            </Button>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
 
 export const mcpMeta: Record<McpState, { label: TKey; icon: typeof CircleCheck; cls: string; order: number }> = {
   failed: { label: "mcp.state.failed", icon: CircleAlert, cls: "text-danger bg-danger/10 border-danger/35", order: 0 },
@@ -130,16 +210,7 @@ export function McpServers() {
               </header>
               <ul className="divide-y divide-border">
                 {g.servers.map((s) => (
-                  <li key={s.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 px-4 py-2.5">
-                    <div className="min-w-0">
-                      <p className="truncate font-mono text-xs font-medium">{s.name}</p>
-                      <p className="truncate font-mono text-[11px] text-muted">
-                        {[s.target, s.transport?.toUpperCase()].filter(Boolean).join(" · ") || "—"}
-                      </p>
-                    </div>
-                    <Chip state={s.state} />
-                    {s.reason && <p className="col-span-2 text-xs text-muted">{s.reason}</p>}
-                  </li>
+                  <ServerRow key={s.name} server={s} />
                 ))}
               </ul>
             </section>

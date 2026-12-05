@@ -47,6 +47,8 @@ interface State extends Prefs {
   batchFrom: number;
   /** Uses per item id from local transcripts; null until the first count finishes. */
   usage: Record<string, Usage> | null;
+  /** Uses of each MCP server, by the name its tools carry. */
+  mcpUsage: Record<string, Usage> | null;
   usageProgress: UsageProgress | null;
   mcp: McpReport | null;
   mcpBusy: boolean;
@@ -164,6 +166,7 @@ export const useStore = create<State>((set, get) => {
     jobs: {},
     batchFrom: 0,
     usage: null,
+    mcpUsage: null,
     usageProgress: null,
     mcp: null,
     mcpBusy: false,
@@ -281,7 +284,7 @@ export const useStore = create<State>((set, get) => {
       set({ usageProgress: { read: 0, total: 0 } });
       try {
         const r = await api.usage();
-        set({ usage: r.byItem });
+        set({ usage: r.byItem, mcpUsage: r.byMcp });
       } catch (e) {
         set((s) => ({ warnings: [...s.warnings, t("app.usageFailed", { error: errorText(e) })] }));
       } finally {
