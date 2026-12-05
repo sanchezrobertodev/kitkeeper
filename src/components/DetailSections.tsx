@@ -7,7 +7,7 @@ import { issueText, relativeTime } from "../lib/format";
 import { hasHooks, loadsEverywhere } from "../lib/insights";
 import { useStore } from "../store";
 import type { Item, LastRun, Readme } from "../types";
-import { Markdown } from "./Markdown";
+import { ReadmeView } from "./ReadmeView";
 import { Sparkline } from "./Sparkline";
 
 const heading = "mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-muted uppercase";
@@ -174,7 +174,7 @@ export function ReadmeSection({ item }: { item: Item }) {
         {name}
       </button>
       {open && (
-        <div className="max-h-96 overflow-y-auto rounded-md border border-border bg-bg p-3">
+        <div className="rounded-md border border-border bg-bg p-3">
           {doc === "loading" || doc === null ? (
             <p className="flex items-center gap-1.5 text-xs text-muted">
               <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
@@ -184,7 +184,7 @@ export function ReadmeSection({ item }: { item: Item }) {
             <p className="text-xs text-muted">{doc.error}</p>
           ) : (
             <>
-              <Markdown text={doc.text} className="text-[13px]" />
+              <ReadmeView itemId={item.id} text={doc.text} dir={doc.dir} />
               {doc.truncated && <p className="mt-2 text-xs text-muted">{t("detail.readmeTruncated")}</p>}
             </>
           )}

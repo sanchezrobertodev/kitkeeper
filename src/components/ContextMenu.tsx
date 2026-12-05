@@ -1,4 +1,4 @@
-import { Download, ExternalLink, FolderOpen, Power, PowerOff, RotateCcw, Trash2 } from "lucide-react";
+import { Download, ExternalLink, FolderOpen, Power, PowerOff, RotateCcw, SquareCheck, Star, StarOff, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, errorText } from "../api";
@@ -27,7 +27,12 @@ export function ContextMenu({ target, onClose }: { target: MenuTarget; onClose: 
   const t = useT();
   const run = useStore((s) => s.run);
   const confirm = useStore((s) => s.confirm);
+  const favorites = useStore((s) => s.favorites);
+  const setFavorite = useStore((s) => s.setFavorite);
+  const selected = useStore((s) => s.selected);
+  const toggleSelected = useStore((s) => s.toggleSelected);
   const { items } = target;
+  const starred = items.every((i) => favorites.includes(i.id));
   const one = items.length === 1 ? items[0] : null;
   const label = (key: TKey, many: TKey, n: number) => (items.length > 1 ? t(many, { count: n }) : t(key));
   const toUpdate = updatable(items);
@@ -42,6 +47,13 @@ export function ContextMenu({ target, onClose }: { target: MenuTarget; onClose: 
     movable.length && { label: label("menu.reinstall", "menu.reinstallMany", movable.length), icon: RotateCcw, act: () => void run(movable.map((i) => ({ itemId: i.id, action: "reinstall" as const }))) },
     off.length && { label: label("menu.turnOn", "menu.turnOnMany", off.length), icon: Power, act: () => void run(off.map((i) => ({ itemId: i.id, action: "enable" as const }))) },
     on.length && { label: label("menu.turnOff", "menu.turnOffMany", on.length), icon: PowerOff, act: () => void run(on.map((i) => ({ itemId: i.id, action: "disable" as const }))) },
+    {
+      label: t(starred ? "menu.unfavorite" : "menu.favorite"),
+      icon: starred ? StarOff : Star,
+      act: () => setFavorite(items.map((i) => i.id), !starred),
+    },
+    // The way into multi-select for the mouse, besides Ctrl- and Shift-click.
+    one && !selected.has(one.id) && { label: t("menu.select"), icon: SquareCheck, act: () => toggleSelected(one.id) },
     one?.path && { label: t("menu.openFolder"), icon: FolderOpen, act: () => attempt(() => api.openFolder(one.id)) },
     one?.repoUrl && { label: t("menu.openRepo"), icon: ExternalLink, act: () => attempt(() => api.openRepo(one.id)) },
     removable.length && { label: label("menu.uninstall", "menu.uninstallMany", removable.length), icon: Trash2, danger: true, act: () => confirm({ type: "uninstall", items: removable }) },
@@ -132,7 +144,7 @@ export function Menu({ x, y, label, onClose, children }: { x: number; y: number;
       onKeyDown={onKeyDown}
       onContextMenu={(e) => e.preventDefault()}
       style={pos}
-      className="fixed z-40 min-w-48 rounded-lg border border-card-border bg-surface p-1 shadow-2xl"
+      className="fixed z-40 max-h-[70vh] min-w-48 overflow-y-auto rounded-lg border border-card-border bg-surface p-1 shadow-2xl"
     >
       {children}
     </div>,

@@ -1,10 +1,11 @@
-import { Bot, Copy, Download, ExternalLink, FolderOpen, Hammer, Info, Plug, Power, PowerOff, RotateCcw, ScrollText, SquareTerminal, Trash2, X } from "lucide-react";
+import { Bot, Copy, Download, ExternalLink, FolderOpen, Hammer, Info, Plug, Power, PowerOff, RotateCcw, ScrollText, SquareTerminal, Star, Trash2, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { api, errorText } from "../api";
 import { type TKey, useT } from "../i18n";
 import { showsChangelog } from "../lib/changelog";
 import { cx } from "../lib/cx";
 import { canReinstall, canToggle, canUninstall, canUpdate, fullDate, kindLabel, sourceHelp, sourceLabel } from "../lib/format";
+import { detailWidths } from "../lib/prefs";
 import { isActive, useStore } from "../store";
 import type { Child, Item } from "../types";
 import { ChangelogPanel } from "./Changelog";
@@ -52,6 +53,46 @@ function Description({ text }: { text: string }) {
   );
 }
 
+/** The panel's left edge: drag it, or focus it and use the arrow keys, to make the panel wider or narrower. */
+function ResizeHandle() {
+  const t = useT();
+  const width = useStore((s) => s.detailWidth);
+  const setDetailWidth = useStore((s) => s.setDetailWidth);
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={t("detail.resize")}
+      aria-valuemin={detailWidths.min}
+      aria-valuemax={detailWidths.max}
+      aria-valuenow={width}
+      tabIndex={0}
+      onPointerDown={(e) => {
+        const el = e.currentTarget;
+        el.setPointerCapture(e.pointerId);
+        const x0 = e.clientX;
+        // The panel grows leftwards; it saves once, on release.
+        const at = (ev: PointerEvent) => width + x0 - ev.clientX;
+        const move = (ev: PointerEvent) => useStore.setState({ detailWidth: Math.max(detailWidths.min, Math.min(detailWidths.max, at(ev))) });
+        const up = (ev: PointerEvent) => {
+          el.removeEventListener("pointermove", move);
+          setDetailWidth(at(ev));
+        };
+        el.addEventListener("pointermove", move);
+        el.addEventListener("pointerup", up, { once: true });
+      }}
+      onKeyDown={(e) => {
+        const step = e.shiftKey ? 64 : 16;
+        const next = { ArrowLeft: width + step, ArrowRight: width - step, Home: detailWidths.min, End: detailWidths.max }[e.key];
+        if (next === undefined) return;
+        e.preventDefault();
+        setDetailWidth(next);
+      }}
+      className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize touch-none transition-colors duration-150 hover:bg-accent/40 focus-visible:bg-accent/60 focus-visible:outline-none"
+    />
+  );
+}
+
 export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean }) {
   const t = useT();
   const busy = useStore((s) => s.busy);
@@ -59,6 +100,9 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
   const confirm = useStore((s) => s.confirm);
   const closeDetail = useStore((s) => s.closeDetail);
   const jobs = useStore((s) => s.jobs);
+  const width = useStore((s) => s.detailWidth);
+  const starred = useStore((s) => s.favorites.includes(item.id));
+  const setFavorite = useStore((s) => s.setFavorite);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -85,12 +129,10 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
   return (
     <aside
       aria-label={t("detail.label", { name: item.name })}
-      className={cx(
-        "flex w-[380px] shrink-0 flex-col overflow-hidden",
-        card,
-        overlay && "absolute top-0 right-5 bottom-4 z-30 shadow-2xl",
-      )}
+      style={{ width }}
+      className={cx("flex max-w-full shrink-0 flex-col overflow-hidden", card, overlay ? "absolute inset-y-0 right-0 z-30 shadow-2xl" : "relative")}
     >
+      <ResizeHandle />
       <div className="flex items-start gap-3 border-b border-border px-5 py-4">
         <KindIcon kind={item.kind} className="mt-1 size-5" />
         <div className="min-w-0 flex-1">
@@ -102,6 +144,14 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
             {item.enabled === false && <span className="text-xs text-muted">{t("detail.disabled")}</span>}
           </div>
         </div>
+        <IconButton
+          label={t(starred ? "menu.unfavorite" : "menu.favorite")}
+          onClick={() => setFavorite([item.id], !starred)}
+          className="-mt-1"
+        >
+          {/* On the icon: IconButton's own text-muted would win over a text-accent on the button. */}
+          <Star className={cx("size-4", starred && "fill-current text-accent")} />
+        </IconButton>
         <IconButton label={t("detail.close")} onClick={closeDetail} className="-mt-1 -mr-2">
           <X className="size-4" />
         </IconButton>

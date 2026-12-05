@@ -48,9 +48,9 @@ function Inline({ text, onOpen }: { text: string; onOpen?: OpenLink }) {
 }
 
 /**
- * Just enough Markdown for changelogs, release notes and SKILL.md/README previews:
- * headings, bullet lists (with wrapped lines), paragraphs and fenced code blocks.
- * shortcut: tables, images and nested lists show as plain lines; switch to a real parser if previews need them.
+ * Just enough Markdown for changelogs and release notes: headings, bullet lists (with wrapped lines),
+ * paragraphs and fenced code blocks. READMEs use ReadmeView, a full GFM renderer.
+ * shortcut: tables, images and nested lists show as plain lines; switch to ReadmeView if notes need them.
  */
 export function Markdown({ text, onOpen, className }: { text: string; onOpen?: OpenLink; className?: string }) {
   const blocks: ReactNode[] = [];

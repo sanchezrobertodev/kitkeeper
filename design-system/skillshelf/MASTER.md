@@ -77,7 +77,7 @@ Workbench-only style tokens, read by the `[data-palette="workbench"]` rules in `
 
 - Radius: cards 16px (`rounded-2xl`), controls 8px (`rounded-lg`), chips fully rounded.
 - Page gutter 20px. Gaps between cards 12px. Card padding 16px (lists use 16px side padding per row).
-- Rail 80px: icon (20px) above an 11px label. The active item uses the nav-active fill. The bottom group is the app version (click to check for app updates; an accent "Update" when one is found), the mode toggle and Settings.
+- Rail 80px: icon (20px) above an 11px label. The active item uses the nav-active fill. Favorites sits under Library: it opens the Library filtered to starred items, and is the active item while that is the only filter. The bottom group is the app version (click to check for app updates; an accent "Update" when one is found), the mode toggle and Settings.
 
 ## Layout
 
@@ -85,18 +85,21 @@ Workbench-only style tokens, read by the `[data-palette="workbench"]` rules in `
 ┌────┬──────────────────────────────────────────────────────────────┐
 │Rail│ Page title · status            [search]  [Check now] [Review]│
 │    │ (banners: rounded strips, 20px gutter)                       │
-│ OV │ ┌filters┐ ┌──────── list card ───────┐ ┌── details card ──┐ │
-│ LIB│ │ on bg │ │ header row               │ │                  │ │
-│ DIS│ │       │ │ rows…                    │ │                  │ │
-│ CU │ │       │ │                          │ │                  │ │
-│ MCP│ └───────┘ └──────────────────────────┘ └──────────────────┘ │
+│ OV │ [All|Plugins|Skills] [Status▾] [Source▾] [More filters▾]     │
+│ LIB│ ┌────────────── list card ───────────┐ ┌── details card ──┐ │
+│ FAV│ │ header row (sticky)                │ │ ┃ drag edge      │ │
+│ DIS│ │ rows…                  ⇆ scrolls   │ │                  │ │
+│ CU │ │                                    │ │                  │ │
+│ MCP│ └────────────────────────────────────┘ └──────────────────┘ │
 │ ☾ ⚙│ ┌──────────────── queue card (when jobs exist) ───────────┐ │
 └────┴──────────────────────────────────────────────────────────────┘
 ```
 
+- Filters sit in a bar of pills and menus above the list by default (`FilterBar.tsx`). **Settings → Appearance → Filters** moves them to a 216px column of checkboxes on the canvas beside the list (`FilterSidebar.tsx`). Both read the same filters.
+- The details card is 380px by default. Its left edge is a separator: drag it, or focus it and use the arrow keys (Shift for bigger steps), Home and End. It stays between 320 and 720px and is remembered.
 - Below 1240px wide, the details card overlays the list instead of sitting beside it.
 - Settings: a 176px section nav on the canvas (General, Appearance, Updates, Project folders, About; the current one uses the nav-active fill) beside one section at a time, as a 15px title over one card of rows.
-- Library list: Name, Status and the row actions always show. The Columns button at the end of the header picks the rest (Type, Source, Version, Cost, Uses, Last used, Updated, Installed; default Type, Version, Uses, Last used, Updated). Picked columns that don't fit drop in a fixed order (`priority` in `ItemList.tsx`) and the menu marks them "No room".
+- Library list: Name, Status and the row actions always show. The Columns button at the end of the header picks the rest (Type, Source, Version, Cost, Uses, Last used, Updated, Installed; default Type, Version, Uses, Last used, Updated). Picked columns always show: when they don't fit, the list scrolls sideways under a sticky header. The checkbox column appears only while something is selected (Ctrl/⌘-click, Shift-click for a range, Space, Ctrl+A or **Select** in the right-click menu). A star after the name stars the item: always shown (accent, filled) when starred, otherwise on row hover or for the current row. The details header and the right-click menu star it too.
 - Discover: one header card (the count, a hint, and Marketplace and Category selects), then one list card. Each row has the name (opens the review), marketplace · category, a two-line description, the token estimate and risk chips, and a secondary Install button that also opens the review. The review dialog lists what runs without asking, the context cost and the contents; the Install button in it is `primary`. The toolbar search filters Discover while it is open.
 - Overview: a grid of 300px-minimum tiles. The chart tiles (Context per session, Most used) span two columns once the grid has three (a container query), with dense packing filling the gaps.
 - Minimum window 960×600.
@@ -106,6 +109,7 @@ Workbench-only style tokens, read by the `[data-palette="workbench"]` rules in `
 - **Buttons:** `primary` (accent; the violet-to-teal gradient on Workbench), `update` (orange, for update actions only), `secondary` (white with an outline), `ghost`, `danger` (outline). Heights 36 and 32.
 - **Status chip:** icon + label, tinted background, 1px tinted border.
 - **Charts:** inline SVG sparklines and bars in `--accent`. Each has a text alternative such as "41 uses in the last 30 days". Ranked bars (`RankedBars` in `Overview.tsx`): one series, so no legend; largest first; 10px bars, square at the baseline and 4px-rounded at the tip; the value at the tip in muted text, never the accent; hover or focus shows a small card with the value first and the detail after, which is also the row's description. A name that appears twice in one chart (a plugin and a skill) gets its type after it in muted text. A row opens its item.
+- **README:** the details panel renders SKILL.md and README.md as GitHub-flavoured Markdown (`ReadmeView.tsx`, `.readme` in `index.css`): headings, tables, code, quotes, images and videos, all in the theme's tokens. DOMPurify strips scripts, handlers, forms and iframes. Links never navigate the window; https links open in the browser. Relative images load from the README's own folder.
 - **Dialogs:** a card on a tinted scrim. Focus is trapped and returns to where it was. Escape closes.
 
 ## Motion

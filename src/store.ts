@@ -7,7 +7,9 @@ import { isUnused, sessionTokens } from "./lib/insights";
 import {
   type Accent,
   applyTheme,
+  detailWidths,
   emptyFilters,
+  type FilterPlacement,
   type Filters,
   loadPrefs,
   type Palette,
@@ -88,6 +90,10 @@ interface State extends Prefs {
   closeDetail: () => void;
   toggleSelected: (id: string) => void;
   setSelected: (ids: string[]) => void;
+  /** Stars or unstars these items. */
+  setFavorite: (ids: string[], on: boolean) => void;
+  setFilterPlacement: (p: FilterPlacement) => void;
+  setDetailWidth: (w: number) => void;
   setQueueOpen: (open: boolean) => void;
   clearFinishedJobs: () => void;
   confirm: (c: Confirmation | null) => void;
@@ -128,8 +134,8 @@ let pending: { check?: boolean } | null = null;
 
 export const useStore = create<State>((set, get) => {
   const persist = () => {
-    const { theme, palette, accent, language, sort, filters, columns } = get();
-    savePrefs({ theme, palette, accent, language, sort, filters, columns });
+    const { theme, palette, accent, language, sort, filters, columns, favorites, filterPlacement, detailWidth } = get();
+    savePrefs({ theme, palette, accent, language, sort, filters, columns, favorites, filterPlacement, detailWidth });
   };
   const runPending = () => {
     const s = get();
@@ -394,6 +400,18 @@ export const useStore = create<State>((set, get) => {
         return { selected };
       }),
     setSelected: (ids) => set({ selected: new Set(ids) }),
+    setFavorite: (ids, on) => {
+      set((s) => ({ favorites: on ? [...new Set([...s.favorites, ...ids])] : s.favorites.filter((id) => !ids.includes(id)) }));
+      persist();
+    },
+    setFilterPlacement: (filterPlacement) => {
+      set({ filterPlacement });
+      persist();
+    },
+    setDetailWidth: (w) => {
+      set({ detailWidth: Math.round(Math.max(detailWidths.min, Math.min(detailWidths.max, w))) });
+      persist();
+    },
     setQueueOpen: (queueOpen) => set({ queueOpen }),
     clearFinishedJobs: () =>
       set((s) => ({

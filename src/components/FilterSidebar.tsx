@@ -91,9 +91,11 @@ export function FilterSidebar() {
   const clearFilters = useStore((s) => s.clearFilters);
   const query = useDeferredValue(useStore((s) => s.query));
   const usage = useStore((s) => s.usage);
+  const favorites = useStore((s) => s.favorites);
 
   const facets = useMemo(() => {
-    const pool = (f: Facet) => items.filter((i) => matches(i, filters, query, usage, f));
+    const ctx = { usage, favorites };
+    const pool = (f: Facet) => items.filter((i) => matches(i, filters, query, ctx, f));
     const kinds = countBy(pool("kinds"), (i) => i.kind);
     const statuses = countBy(pool("statuses"), (i) => i.status);
     const sources = countBy(pool("sources"), (i) => i.source);
@@ -102,9 +104,9 @@ export function FilterSidebar() {
     const allOrigins = [...new Set(items.map((i) => i.origin).filter((o): o is string => !!o))];
     const enabledPool = pool("enabled");
     const flagPool = pool("flags");
-    const flags = new Map((Object.keys(flagTest) as Flag[]).map((k) => [k, flagPool.filter((i) => flagTest[k](i, usage)).length]));
+    const flags = new Map((Object.keys(flagTest) as Flag[]).map((k) => [k, flagPool.filter((i) => flagTest[k](i, ctx)).length]));
     return { kinds, statuses, sources, origins, allOrigins, enabledPool, flags };
-  }, [items, filters, query, usage]);
+  }, [items, filters, query, usage, favorites]);
 
   const kindOpts: Option<Kind>[] = (["plugin", "skill"] as Kind[]).map((k) => ({
     value: k,
@@ -132,6 +134,7 @@ export function FilterSidebar() {
 
   const flagOpts: Option<Flag>[] = (
     [
+      ["favorite", t("filters.favorites"), t("filters.favoritesHint")],
       ["unused", t("filters.unused"), t("filters.unusedHint")],
       ["issues", t("filters.issues"), t("filters.issuesHint")],
       ["hooks", t("filters.hooks"), t("filters.hooksHint")],
