@@ -25,6 +25,8 @@ pub struct Entry {
     pub version: Option<String>,
     pub category: Option<String>,
     pub author: Option<String>,
+    /// Its keywords and tags, for search.
+    pub keywords: Vec<String>,
     /// Its homepage or repository (https). Shown only: `open_catalog_page` looks it up again.
     pub page: Option<String>,
     /// local | github | url | git-subdir | npm | command, as the catalog names it.
@@ -84,6 +86,13 @@ fn entry(marketplace: &str, location: &Path, e: &Value) -> Option<Entry> {
             .or_else(|| e.get("author"))
             .and_then(Value::as_str)
             .map(str::to_string),
+        keywords: ["keywords", "tags"]
+            .iter()
+            .filter_map(|k| e.get(k).and_then(Value::as_array))
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect(),
         page: page(e),
         marketplace: marketplace.to_string(),
         name,
@@ -207,7 +216,8 @@ mod tests {
         write("plugins/a/hooks/hooks.json", "{\"hooks\":{\"SessionStart\":[]}}");
         write("secret/notes.sh", "echo");
         let catalog = json!({ "plugins": [
-            { "name": "a", "source": "./plugins/a", "author": { "name": "Ann" }, "homepage": "http://insecure.example" },
+            { "name": "a", "source": "./plugins/a", "author": { "name": "Ann" }, "homepage": "http://insecure.example",
+              "keywords": ["db", 3], "tags": ["sql"] },
             { "name": "b", "source": { "source": "git-subdir", "url": "https://github.com/o/r.git", "path": "plugins/b" } },
             { "name": "c", "source": { "source": "github", "repo": "o/c" } },
             { "name": "escape", "source": "../secret" },
@@ -226,6 +236,7 @@ mod tests {
 
         let a = &entries[0];
         assert_eq!(a.author.as_deref(), Some("Ann"));
+        assert_eq!(a.keywords, ["db", "sql"], "keywords and tags, text only");
         let contents = a.contents.as_ref().unwrap();
         let kinds: Vec<&str> = contents.children.iter().map(|c| c.kind.as_str()).collect();
         assert_eq!(kinds, ["skill", "hook"]);
