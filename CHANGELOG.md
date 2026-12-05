@@ -6,6 +6,8 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-05
+
 ### Added
 
 - **Favorites.** Star a skill or plugin from its row, the details panel or the right-click menu. The **Favorites** button in the Library's filter bar shows only them (with the filters at the side, it's under **Show only**).
@@ -18,6 +20,10 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 - The Library's filters are in a bar above the list. To keep them in the column at the side, pick **At the side** in **Settings → Appearance → Filters**.
 - The checkboxes in the Library only show while something is selected. Ctrl-click (⌘-click on macOS) a row to select it, Shift-click to select a range, or pick **Select** in the right-click menu.
 - Columns you pick always show. When they don't fit, the list scrolls sideways instead of hiding them as **No room**.
+
+### Notes
+
+- 0.8.0 was not released on its own, so this update also brings **Discover**: browse the plugins your marketplaces offer and review what each would run before installing it. See [0.8.0 in the changelog](https://github.com/sanchezrobertodev/kitkeeper/blob/master/CHANGELOG.md#080---2026-11-23).
 
 ## [0.8.0] - 2026-11-23
 
@@ -190,8 +196,9 @@ First release of Skillshelf, a desktop app for the skills and plugins you've ins
 - Filter, sort and search by type, status, source, marketplace/repo and on/off state.
 - Enable/disable plugins, uninstall items (always with a confirmation), and open an item's folder or source repo.
 
-[Unreleased]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.8.0...HEAD
-[0.8.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.7.0...v0.8.0
+[Unreleased]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/e5afe13...v0.9.0
+[0.8.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.7.0...e5afe13
 [0.7.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.4.0...v0.5.0
