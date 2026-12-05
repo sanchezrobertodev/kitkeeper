@@ -314,11 +314,33 @@ fn item_readme(app: AppHandle, state: State<'_, AppState>, item_id: String) -> R
 /// Opens a link from the item's README in the browser: https only, and only one the README contains.
 #[tauri::command]
 fn open_readme_link(app: AppHandle, state: State<'_, AppState>, item_id: String, url: String) -> Result<(), String> {
-    let known = read_readme(&state, &item_id)?.is_some_and(|r| r.text.contains(&url));
+    let known = read_readme(&state, &item_id)?.is_some_and(|r| readme_has_link(&r.text, &url));
     if !url.starts_with("https://") || !known {
         return Err("Only links from this item's README can be opened".into());
     }
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Whether the Markdown contains the link the webview rendered. Both sides are compared unescaped:
+/// the webview sees `&` where the README wrote `&amp;`, and `%C3%BC` where it wrote `ü`.
+fn readme_has_link(text: &str, url: &str) -> bool {
+    // shortcut: only the & entities are decoded; other entities in a link URL would still be refused.
+    let plain = |s: &str| {
+        let s = s.replace("&amp;", "&").replace("&#38;", "&").replace("&#x26;", "&");
+        percent_encoding::percent_decode_str(&s)
+            .decode_utf8_lossy()
+            .into_owned()
+    };
+    plain(text).contains(&plain(url))
+}
+
+#[cfg(test)]
+#[test]
+fn readme_links_match_unescaped() {
+    let text = r#"<a href="https://example.com/search?a=1&amp;b=2">Search</a> and [docs](https://example.com/über)"#;
+    assert!(readme_has_link(text, "https://example.com/search?a=1&b=2"));
+    assert!(readme_has_link(text, "https://example.com/%C3%BCber"));
+    assert!(!readme_has_link(text, "https://evil.example/"));
 }
 
 fn read_readme(state: &AppState, item_id: &str) -> Result<Option<Readme>, String> {
