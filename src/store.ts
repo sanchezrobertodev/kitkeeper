@@ -19,7 +19,7 @@ import {
   type SortKey,
   type Theme,
 } from "./lib/prefs";
-import type { ActionRequest, CatalogEntry, Item, Job, JobEvent, McpReport, Settings, TraySummary, Usage, UsageProgress } from "./types";
+import type { ActionRequest, CatalogEntry, Item, Job, JobEvent, McpReport, McpServer, Settings, TraySummary, Usage, UsageProgress } from "./types";
 
 export type Busy = "idle" | "scanning" | "checking";
 export type Screen = "overview" | "library" | "discover" | "cleanup" | "mcp" | "settings";
@@ -51,6 +51,8 @@ interface State extends Prefs {
   mcpUsage: Record<string, Usage> | null;
   usageProgress: UsageProgress | null;
   mcp: McpReport | null;
+  /** Servers read from the config, shown until the first check returns. */
+  mcpConfigured: McpServer[] | null;
   mcpBusy: boolean;
   mcpError: string | null;
   /** Plugins your marketplaces list; null until Discover first opens. */
@@ -169,6 +171,7 @@ export const useStore = create<State>((set, get) => {
     mcpUsage: null,
     usageProgress: null,
     mcp: null,
+    mcpConfigured: null,
     mcpBusy: false,
     mcpError: null,
     catalog: null,
@@ -247,6 +250,8 @@ export const useStore = create<State>((set, get) => {
     loadMcp: async () => {
       if (get().mcpBusy) return;
       set({ mcpBusy: true, mcpError: null });
+      // Best effort: the check below lists every server anyway, and reports its own errors.
+      if (!get().mcp) api.mcpConfigured().then((servers) => set({ mcpConfigured: servers }), () => {});
       try {
         set({ mcp: await api.mcpStatus() });
       } catch (e) {

@@ -18,6 +18,7 @@ import type {
   LogLevel,
   McpCheck,
   McpReport,
+  McpServer,
   Readme,
   ScanResult,
   CloneStatus,
@@ -40,8 +41,10 @@ const tauriApi = {
   changelog: (itemId: string) => invoke<Changelog>("item_changelog", { itemId }),
   openChangelogLink: (itemId: string, url: string) => invoke<void>("open_changelog_link", { itemId, url }),
   openProjectPage: (page: ProjectPage) => invoke<void>("open_project_page", { page }),
-  /** Connects to every MCP server through `claude mcp list`; takes 30–60 s. */
+  /** Connects to every MCP server through `claude mcp list`; as slow as the slowest server. */
   mcpStatus: () => invoke<McpReport>("mcp_status"),
+  /** The servers in `.claude.json`, unchecked; milliseconds. */
+  mcpConfigured: () => invoke<McpServer[]>("mcp_configured"),
   mcpCheck: (name: string) => invoke<McpCheck>("mcp_check", { name }),
   /** Plugins your marketplaces list, from their catalogs on disk. */
   catalog: () => invoke<CatalogEntry[]>("catalog"),

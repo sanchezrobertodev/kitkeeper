@@ -530,10 +530,18 @@ fn open_catalog_page(app: AppHandle, id: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// Connects to every MCP server through `claude mcp list` (30–60 seconds).
+/// Connects to every MCP server through `claude mcp list` (as slow as the slowest server).
 #[tauri::command]
 async fn mcp_status() -> Result<mcp::McpReport, String> {
     mcp::status().await
+}
+
+/// The servers in `.claude.json`, unchecked, to list before `mcp_status` returns.
+#[tauri::command]
+async fn mcp_configured() -> Result<Vec<mcp::McpServer>, String> {
+    tauri::async_runtime::spawn_blocking(mcp::configured)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Checks one MCP server through `claude mcp get` (about a second).
@@ -751,6 +759,7 @@ pub fn run() {
             item_changelog,
             open_changelog_link,
             mcp_status,
+            mcp_configured,
             mcp_check,
             catalog,
             open_catalog_page,

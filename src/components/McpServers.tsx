@@ -50,13 +50,16 @@ function ServerRow({ server: s }: { server: McpServer }) {
 
   const hint = s.state === "pending" ? t("mcp.pendingHint") : s.state === "notConfigured" ? t("mcp.notConfiguredHint") : null;
   const next = s.state === "needsAuth" || hint || s.reason || error || recheckable.includes(s.state);
+  // A plugin's server shows its host only once checked.
+  const where = [s.target, s.transport?.toUpperCase()].filter(Boolean).join(" · ");
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 px-4 py-2.5">
       <div className="min-w-0">
         <p className="truncate font-mono text-xs font-medium">{s.name}</p>
         <p className="truncate text-[11px] text-muted">
-          <span className="font-mono">{[s.target, s.transport?.toUpperCase()].filter(Boolean).join(" · ") || "—"}</span>
-          {used && ` · ${used}`}
+          {(where || !used) && <span className="font-mono">{where || "—"}</span>}
+          {where && used && " · "}
+          {used}
         </p>
       </div>
       <Chip state={s.state} />
@@ -94,6 +97,7 @@ export const mcpMeta: Record<McpState, { label: TKey; icon: typeof CircleCheck; 
   notConfigured: { label: "mcp.state.notConfigured", icon: CircleDashed, cls: "text-muted bg-surface-2 border-border", order: 3 },
   unknown: { label: "mcp.state.unknown", icon: CircleHelp, cls: "text-muted bg-surface-2 border-border", order: 4 },
   connected: { label: "mcp.state.connected", icon: CircleCheck, cls: "text-accent bg-accent/10 border-accent/30", order: 5 },
+  checking: { label: "mcp.state.checking", icon: LoaderCircle, cls: "text-muted bg-surface-2 border-border", order: 6 },
 };
 
 function Chip({ state }: { state: McpState }) {
@@ -101,7 +105,7 @@ function Chip({ state }: { state: McpState }) {
   const { label, icon: Icon, cls } = mcpMeta[state];
   return (
     <span className={cx("inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs font-medium whitespace-nowrap", cls)}>
-      <Icon aria-hidden className="size-3.5" />
+      <Icon aria-hidden className={cx("size-3.5", state === "checking" && "animate-spin")} />
       {t(label)}
     </span>
   );
@@ -137,6 +141,7 @@ function groups(servers: McpServer[]): Group[] {
 export function McpServers() {
   const t = useT();
   const mcp = useStore((s) => s.mcp);
+  const configured = useStore((s) => s.mcpConfigured);
   const busy = useStore((s) => s.mcpBusy);
   const error = useStore((s) => s.mcpError);
   const load = useStore((s) => s.loadMcp);
@@ -149,9 +154,25 @@ export function McpServers() {
     if (!s.mcp && !s.mcpBusy && !s.mcpError) void s.loadMcp();
   }, []);
 
-  const counts = new Map<McpState, number>();
-  for (const s of mcp?.servers ?? []) counts.set(s.state, (counts.get(s.state) ?? 0) + 1);
+  // A check's results are never "checking".
+  const counts = new Map<Exclude<McpState, "checking">, number>();
+  for (const { state } of mcp?.servers ?? []) if (state !== "checking") counts.set(state, (counts.get(state) ?? 0) + 1);
   const pluginItem = (name: string) => items.find((i) => i.kind === "plugin" && i.name === name);
+  // While the first check runs: the servers in .claude.json, and the scan's for enabled user-scope plugins.
+  const servers =
+    mcp?.servers ??
+    (busy && configured
+      ? [
+          ...configured,
+          ...items
+            .filter((i) => i.kind === "plugin" && i.enabled && i.scope === "user")
+            .flatMap((i) =>
+              i.children
+                .filter((c) => c.kind === "mcp")
+                .map((c): McpServer => ({ plugin: i.name, claudeAi: false, name: c.name, target: null, transport: null, state: "checking", reason: null })),
+            ),
+        ]
+      : null);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pb-4">
@@ -192,8 +213,8 @@ export function McpServers() {
         </div>
       )}
 
-      {mcp &&
-        groups(mcp.servers).map((g) => {
+      {servers &&
+        groups(servers).map((g) => {
           const item = g.plugin ? pluginItem(g.plugin) : undefined;
           return (
             <section key={g.key} aria-label={g.title} className={cx(card, "shrink-0 overflow-hidden")}>
