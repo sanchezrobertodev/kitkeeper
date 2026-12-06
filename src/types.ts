@@ -232,7 +232,8 @@ export interface CatalogEntry {
 
 // Mirrors src-tauri/src/mcp.rs.
 
-export type McpState = "connected" | "needsAuth" | "failed" | "notConfigured" | "pending" | "unknown";
+/** `checking`: read from the config, not checked yet. */
+export type McpState = "connected" | "needsAuth" | "failed" | "notConfigured" | "pending" | "unknown" | "checking";
 
 export interface McpServer {
   /** The plugin that ships it. */

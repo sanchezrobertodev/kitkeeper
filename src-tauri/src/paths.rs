@@ -14,6 +14,17 @@ pub fn claude_dir() -> PathBuf {
         .unwrap_or_else(|| home().join(".claude"))
 }
 
+/// `~/.claude.json`, where Claude Code keeps MCP servers added with `claude mcp add`; inside
+/// `$CLAUDE_CONFIG_DIR` when that is set.
+pub fn claude_json() -> PathBuf {
+    std::env::var_os("CLAUDE_CONFIG_DIR")
+        .filter(|v| !v.is_empty())
+        .map_or_else(
+            || home().join(".claude.json"),
+            |d| PathBuf::from(d).join(".claude.json"),
+        )
+}
+
 pub fn plugins_dir() -> PathBuf {
     claude_dir().join("plugins")
 }

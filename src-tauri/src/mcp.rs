@@ -2,13 +2,16 @@
 //! URLs are cut down to their host and commands to their program name here, before anything
 //! reaches the UI, so tokens in paths, queries or arguments never leave this module.
 
+use std::path::Path;
 use std::sync::OnceLock;
 use std::time::Duration;
 
 use regex::Regex;
 use serde::Serialize;
+use serde_json::Value;
 
 use crate::model::now_ms;
+use crate::scan::read_json;
 use crate::{paths, proc};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -20,6 +23,8 @@ pub enum McpState {
     NotConfigured,
     Pending,
     Unknown,
+    /// Read from the config, not checked yet.
+    Checking,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -45,7 +50,7 @@ pub struct McpReport {
     pub checked_at: u64,
 }
 
-/// The CLI connects to every server, so this takes 30–60 seconds.
+/// The CLI connects to every server, so this takes as long as the slowest one.
 pub async fn status() -> Result<McpReport, String> {
     let out = proc::run(
         "claude",
@@ -93,6 +98,50 @@ pub fn parse(out: &str) -> Vec<McpServer> {
             }
         })
         .collect()
+}
+
+/// The servers added with `claude mcp add` that `status` will find: user scope, and local scope for
+/// the home folder, where it runs. Read from `.claude.json` in milliseconds, so the screen can list
+/// them before the check. Plugins' servers come from the scan; connectors and `.mcp.json` servers
+/// show once checked.
+pub fn configured() -> Vec<McpServer> {
+    read_json(&paths::claude_json()).map_or_else(Vec::new, |c| from_config(&c, &paths::home()))
+}
+
+fn from_config(config: &Value, home: &Path) -> Vec<McpServer> {
+    let norm = |p: &str| {
+        let p = p.replace('\\', "/").trim_end_matches('/').to_string();
+        if cfg!(windows) { p.to_lowercase() } else { p }
+    };
+    let home = norm(&home.to_string_lossy());
+    let local = config
+        .get("projects")
+        .and_then(Value::as_object)
+        .and_then(|p| p.iter().find(|(dir, _)| norm(dir) == home))
+        .and_then(|(_, p)| p.get("mcpServers"));
+    let mut out: Vec<McpServer> = Vec::new();
+    // Local scope wins over user scope for the same name, as in `claude mcp list`.
+    for (name, c) in [local, config.get("mcpServers")]
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object)
+        .flatten()
+    {
+        if out.iter().any(|s| &s.name == name) {
+            continue;
+        }
+        let text = |key: &str| c.get(key).and_then(Value::as_str);
+        out.push(McpServer {
+            plugin: None,
+            claude_ai: false,
+            name: name.clone(),
+            target: text("url").or(text("command")).and_then(target),
+            transport: text("type").filter(|t| *t != "stdio").map(str::to_uppercase),
+            state: McpState::Checking,
+            reason: None,
+        });
+    }
+    out
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -287,6 +336,45 @@ blender: uvx blender-mcp - ⏸ Pending approval
             })
         );
         assert_eq!(parse_get("No MCP server named \"x\". Configured servers: rea"), None);
+    }
+
+    #[test]
+    fn lists_configured_servers_before_the_check() {
+        let config = serde_json::json!({
+            "mcpServers": {
+                "rea": { "command": "C:\\Program Files\\nodejs\\node.exe", "args": ["C:\\Users\\me\\rea.mjs"], "env": { "KEY": "secret" } },
+                "docs": { "type": "http", "url": "https://mcp.example.com/v1?token=secret", "headers": { "Authorization": "secret" } },
+                "blender": { "type": "stdio", "command": "npx" }
+            },
+            "projects": {
+                "C:/Users/me": { "mcpServers": { "blender": { "type": "stdio", "command": "uvx", "args": ["blender-mcp"] } } },
+                "C:/Users/me/other": { "mcpServers": { "elsewhere": { "command": "x" } } }
+            }
+        });
+        let home = if cfg!(windows) {
+            "C:\\Users\\Me\\"
+        } else {
+            "C:/Users/me"
+        };
+        let s = from_config(&config, Path::new(home));
+        let got: Vec<_> = s
+            .iter()
+            .map(|s| (s.name.as_str(), s.target.as_deref(), s.transport.as_deref()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("blender", Some("uvx"), None),
+                ("docs", Some("mcp.example.com"), Some("HTTP")),
+                ("rea", Some("node"), None)
+            ]
+        );
+        assert!(s.iter().all(|s| s.state == McpState::Checking && s.plugin.is_none()));
+        let json = serde_json::to_string(&s).unwrap();
+        for leak in ["secret", "rea.mjs", "/v1", "Program Files"] {
+            assert!(!json.contains(leak), "{leak} leaked: {json}");
+        }
+        assert!(from_config(&serde_json::json!({}), Path::new(home)).is_empty());
     }
 
     #[test]

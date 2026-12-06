@@ -12,6 +12,7 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 - **A bottom panel** with two tabs, **Activity** (the actions running now, which used to be a separate card) and **Log**, as in VS Code. It floats over the screen, so it doesn't make the Library shorter. Drag its top edge to make it taller, or down to close it, or press Ctrl+J (⌘J on macOS). A red count on **Log** shows errors you haven't seen.
 - **Discover: New and Hidden.** Plugins added to your marketplaces since you last opened Discover get a **New** label, and **New** in the filter column shows only them. Hide a plugin you're not interested in to keep it out of the list; **Hidden** shows them again.
 - **MCP: what to do next, and how much each server is used.** A server that needs sign-in shows the command to sign in from a terminal, with a **Copy** button. Failed and other problem servers get **Check again**, which checks just that one in about a second instead of starting them all. Each server shows how often it was used in the last 30 days and when it was last used, now also for servers you added yourself (not for claude.ai connectors).
+- **MCP: the list shows up at once.** The servers you added and those of your enabled plugins are listed as soon as you open the screen, marked **Checking**, with their uses. Each state fills in when the check finishes. claude.ai connectors appear then.
 
 ### Changed
 

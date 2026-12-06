@@ -17,6 +17,7 @@ import type {
   LogLevel,
   McpCheck,
   McpReport,
+  McpServer,
   Readme,
   Risk,
   ScanResult,
@@ -431,6 +432,11 @@ export const mockApi = {
       ],
     };
   },
+  mcpConfigured: async (): Promise<McpServer[]> =>
+    [
+      ["rea", "node"],
+      ["blender", "uvx"],
+    ].map(([name, target]) => ({ plugin: null, claudeAi: false, name, target, transport: null, state: "checking", reason: null })),
   mcpCheck: async (name: string): Promise<McpCheck> => {
     await wait(800);
     if (name === "plugin:data:definite") return { state: "failed", reason: "MCP endpoint not found at api.definite.app. Check the URL in your MCP config." };
