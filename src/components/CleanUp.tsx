@@ -22,7 +22,7 @@ import { api, errorText } from "../api";
 import { t, tx, useT } from "../i18n";
 import { cx } from "../lib/cx";
 import { relativeTime, statusLabel } from "../lib/format";
-import { hasHooks, isNew, shortCount, unusedPlugin, unusedSkill } from "../lib/insights";
+import { hasHooks, isNew, loadsEverywhere, shortCount, unusedPlugin, unusedSkill } from "../lib/insights";
 import { isActive, useStore } from "../store";
 import type { Item, McpServer } from "../types";
 import { CopyButton, loginCommand, pluginItem, usageKey } from "./McpServers";
@@ -434,6 +434,8 @@ function Summary({ jumps, free, counting }: { jumps: { anchor: string; title: st
 function Clear({ lines, managed }: { lines: string[]; managed: Item[] }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  // Only the ones that are on load in every session.
+  const load = costOf(managed.filter(loadsEverywhere));
   if (!lines.length && !managed.length) return null;
   return (
     <section aria-label={t("cleanup.allClear")} className={cx(card, "shrink-0 overflow-hidden")}>
@@ -450,7 +452,7 @@ function Clear({ lines, managed }: { lines: string[]; managed: Item[] }) {
               <Building2 aria-hidden className="size-4 shrink-0 text-muted" />
               <p className="min-w-0 flex-1 truncate">
                 {t("cleanup.managedLine", { count: managed.length })}
-                <span className="text-xs text-muted"> · {t("cleanup.tokens", { tokens: shortCount(costOf(managed)) })}</span>
+                {load > 0 && <span className="text-xs text-muted"> · {t("cleanup.tokens", { tokens: shortCount(load) })}</span>}
               </p>
               <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
                 {open ? <ChevronDown aria-hidden className="size-3.5" /> : <ChevronRight aria-hidden className="size-3.5" />}
