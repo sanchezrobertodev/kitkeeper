@@ -57,8 +57,11 @@ const scopes: McpScope[] = ["user", "local", "project"];
 export const folderName = (f: string) => (f === "~" ? t("mcp.homeFolder") : (f.split("/").filter(Boolean).pop() ?? f));
 export const scopeText = (s: McpServer) =>
   !s.scope ? null : s.folder ? t("mcp.inFolder", { scope: t(`mcp.scope.${s.scope}`), folder: folderName(s.folder) }) : t(`mcp.scope.${s.scope}`);
-/** The enabled plugin item a server comes from. */
-export const pluginItem = (items: Item[], s: McpServer) => (s.plugin ? items.find((i) => i.kind === "plugin" && i.name === s.plugin && i.enabled !== false) : undefined);
+/** A plugin's installs that apply in the home folder, where the check runs: not those of one project, which may be elsewhere. */
+const homeInstalls = (items: Item[], s: McpServer) =>
+  s.plugin ? items.filter((i) => i.kind === "plugin" && i.name === s.plugin && !i.meta.Project) : [];
+/** The enabled plugin item a server comes from; none when only a project's install has that name, so no action hits the wrong one. */
+export const pluginItem = (items: Item[], s: McpServer) => homeInstalls(items, s).find((i) => i.enabled !== false);
 
 /** Copies `text`, and says so for a moment. */
 export function CopyButton({ text, label, name }: { text: string; label: string; name: string }) {
@@ -263,7 +266,7 @@ export function McpServers() {
     : [];
   const base = mcp?.servers ?? [];
   // A plugin turned off since the last check no longer starts its servers.
-  const off = (s: McpServer) => !!s.plugin && items.some((i) => i.kind === "plugin" && i.name === s.plugin) && !pluginItem(items, s);
+  const off = (s: McpServer) => homeInstalls(items, s).length > 0 && !pluginItem(items, s);
   const servers =
     mcp || busy
       ? [...base, ...pending.filter((p) => !base.some((b) => sameServer(b, p)))]
