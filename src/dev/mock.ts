@@ -17,6 +17,7 @@ import type {
   LogLevel,
   McpCheck,
   McpReport,
+  McpScope,
   McpServer,
   Readme,
   Risk,
@@ -37,6 +38,8 @@ let items: Item[] = [];
 let settings: Settings = { projects: [], autoCheck: true, checkInterval: "daily", closeToTray: true, notifications: true };
 let autostart = false;
 let job = 1;
+/** MCP servers removed in this mock session, as `name|folder`. */
+const mockRemoved = new Set<string>();
 /** Set by Stop; jobs that haven't finished yet end as cancelled. */
 let stopped = false;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -414,6 +417,8 @@ export const mockApi = {
       transport,
       state,
       reason,
+      scope: null,
+      folder: null,
     });
     return {
       checkedAt: Date.now(),
@@ -427,16 +432,29 @@ export const mockApi = {
         s("vgv-ai-flutter-plugin", "very-good-cli", "very_good", null, "failed", "CONNECTION_CLOSED: Connection closed"),
         s("data", "definite", "api.definite.app", "HTTP", "failed", "MCP endpoint not found at api.definite.app. Check the URL in your MCP config."),
         s("pdf-viewer", "pdf", "npx", null, "connected"),
-        s(null, "rea", "node", null, "connected"),
-        s(null, "blender", "uvx", null, "pending"),
-      ],
+        { ...s(null, "rea", "node", null, "connected"), scope: "user" as const },
+        { ...s(null, "blender", "uvx", null, "pending"), scope: "local" as const, folder: "~" },
+        { ...s(null, "notes-db", "node", null, "connected"), scope: "local" as const, folder: "~/Dev/my-app" },
+        { ...s(null, "tracker", "tracker.example.com", "SSE", "needsAuth"), scope: "project" as const, folder: "D:/work/shop" },
+      ].filter((x) => !mockRemoved.has(`${x.name}|${x.folder ?? ""}`)),
     };
   },
   mcpConfigured: async (): Promise<McpServer[]> =>
-    [
-      ["rea", "node"],
-      ["blender", "uvx"],
-    ].map(([name, target]) => ({ plugin: null, claudeAi: false, name, target, transport: null, state: "checking", reason: null })),
+    (
+      [
+        ["rea", "node", "user", null],
+        ["blender", "uvx", "local", "~"],
+        ["notes-db", "node", "local", "~/Dev/my-app"],
+        ["tracker", "tracker.example.com", "project", "D:/work/shop"],
+      ] as const
+    )
+      .filter(([name, , , folder]) => !mockRemoved.has(`${name}|${folder ?? ""}`))
+      .map(([name, target, scope, folder]) => ({ plugin: null, claudeAi: false, name, target, transport: null, state: "checking", reason: null, scope, folder })),
+  mcpRemove: async (name: string, _scope: McpScope, folder: string | null) => {
+    await wait(600);
+    if (name === "tracker") throw "Couldn't write .mcp.json: the file is read-only";
+    mockRemoved.add(`${name}|${folder ?? ""}`);
+  },
   mcpCheck: async (name: string): Promise<McpCheck> => {
     await wait(800);
     if (name === "plugin:data:definite") return { state: "failed", reason: "MCP endpoint not found at api.definite.app. Check the URL in your MCP config." };
@@ -456,7 +474,8 @@ export const mockApi = {
       usageListeners.forEach((l) => l({ read, total: 100 }));
       await wait(150);
     }
-    const servers = ["plugin_runpod_runpod", "plugin_pm-skills_atlassian", "plugin_design_figma", "plugin_pdf-viewer_pdf", "rea", "blender"];
+    // atlassian has never been used, so Clean Up lists it.
+    const servers = ["plugin_runpod_runpod", "plugin_design_figma", "plugin_pdf-viewer_pdf", "rea", "blender"];
     return {
       byItem: Object.fromEntries(items.map((i) => [i.id, mockUsage(i.id)])),
       byMcp: Object.fromEntries(servers.map((s) => [s, mockUsage(s)])),

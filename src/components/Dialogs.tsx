@@ -1,11 +1,12 @@
-import { ExternalLink, Gauge, Plus, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
+import { ExternalLink, Gauge, LoaderCircle, Plus, PowerOff, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { api, errorText } from "../api";
 import { locale, tx, useT } from "../i18n";
 import { formatBytes, sourceLabel, uninstallEffect } from "../lib/format";
 import { useStore } from "../store";
-import type { CatalogEntry, Item, Job } from "../types";
+import type { CatalogEntry, Item, Job, McpServer } from "../types";
 import { ChildGroups } from "./DetailPanel";
+import { folderName, sameServer } from "./McpServers";
 import { ReviewSheet, RiskChip } from "./ReviewSheet";
 import { Button, KindIcon, Modal } from "./ui";
 
@@ -209,6 +210,97 @@ function CommandDialog({ job }: { job: Job }) {
   );
 }
 
+/** `claude mcp remove` for a server you added; it says what that changes for its scope. */
+function McpRemoveDialog({ server: s }: { server: McpServer }) {
+  const t = useT();
+  const confirm = useStore((st) => st.confirm);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const close = () => confirm(null);
+  const folder = s.folder ? folderName(s.folder) : "";
+  const remove = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.mcpRemove(s.name, s.scope!, s.folder);
+      const { mcp, setMcp } = useStore.getState();
+      if (mcp) setMcp({ ...mcp, servers: mcp.servers.filter((x) => !sameServer(x, s)) });
+      useStore.setState((st) => ({ mcpConfigured: st.mcpConfigured?.filter((x) => !sameServer(x, s)) ?? null }));
+      close();
+    } catch (e) {
+      setError(errorText(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title={t("mcp.removeTitle", { name: s.name })}
+      onClose={close}
+      footer={
+        <>
+          <Button data-autofocus onClick={close}>
+            {t("common.cancel")}
+          </Button>
+          <Button variant="danger" disabled={busy} onClick={() => void remove()}>
+            {busy ? <LoaderCircle aria-hidden className="size-4 animate-spin" /> : <Trash2 aria-hidden className="size-4" />}
+            {busy ? t("mcp.removing") : t("mcp.removeButton")}
+          </Button>
+        </>
+      }
+    >
+      <p className="text-[13px]">
+        {s.scope === "project" ? t("mcp.removeProject", { folder }) : s.scope === "local" ? t("mcp.removeLocal", { folder }) : t("mcp.removeUser")}
+      </p>
+      <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+        {t("mcp.removeRuns")}
+        <code className="rounded-md border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-fg">
+          claude mcp remove {/\s/.test(s.name) ? `"${s.name}"` : s.name} -s {s.scope}
+        </code>
+      </p>
+      <p className="mt-2 text-xs text-muted">{t("mcp.removeRestart")}</p>
+      {error && (
+        <p role="alert" className="mt-2 text-xs text-danger">
+          {t("mcp.removeFailed", { error })}
+        </p>
+      )}
+    </Modal>
+  );
+}
+
+/** A plugin's server can't be turned off alone, so this turns off its plugin. */
+function PluginOffDialog({ item, server }: { item: Item; server: McpServer }) {
+  const t = useT();
+  const confirm = useStore((s) => s.confirm);
+  const run = useStore((s) => s.run);
+  const close = () => confirm(null);
+  return (
+    <Modal
+      title={t("mcp.pluginOffTitle", { name: item.name })}
+      onClose={close}
+      footer={
+        <>
+          <Button data-autofocus onClick={close}>
+            {t("common.cancel")}
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => {
+              close();
+              void run([{ itemId: item.id, action: "disable" }]);
+            }}
+          >
+            <PowerOff aria-hidden className="size-4" />
+            {t("menu.turnOff")}
+          </Button>
+        </>
+      }
+    >
+      <p className="text-[13px]">{t("mcp.pluginOffBody", { server: server.name })}</p>
+      <p className="mt-2 text-xs text-muted">{t("app.restartNeeded")}</p>
+    </Modal>
+  );
+}
+
 export function ConfirmDialogs() {
   const confirmation = useStore((s) => s.confirmation);
   if (!confirmation) return null;
@@ -221,5 +313,9 @@ export function ConfirmDialogs() {
       return <InstallDialog entry={confirmation.entry} />;
     case "command":
       return <CommandDialog job={confirmation.job} />;
+    case "mcpRemove":
+      return <McpRemoveDialog server={confirmation.server} />;
+    case "pluginOff":
+      return <PluginOffDialog item={confirmation.item} server={confirmation.server} />;
   }
 }

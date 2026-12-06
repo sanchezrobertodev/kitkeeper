@@ -153,7 +153,7 @@ export type LogLevel = "info" | "warn" | "error";
 
 /** "app": starting; "appUpdate": Kitkeeper updating itself; "scan", "check"; "usage": reading session
  * transcripts; the rest are jobs, by action. */
-export type LogArea = "app" | "appUpdate" | "scan" | "check" | "usage" | Action;
+export type LogArea = "app" | "appUpdate" | "scan" | "check" | "usage" | "mcp" | Action;
 
 export interface LogEntry {
   /** UTC, ISO 8601. */
@@ -246,7 +246,13 @@ export interface McpServer {
   transport: string | null;
   state: McpState;
   reason: string | null;
+  /** Where a server you added is configured; null for plugins' servers and connectors. */
+  scope: McpScope | null;
+  /** The folder a local or project server belongs to; `~` is the home folder. */
+  folder: string | null;
 }
+
+export type McpScope = "user" | "local" | "project";
 
 export interface McpReport {
   servers: McpServer[];

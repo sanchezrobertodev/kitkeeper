@@ -13,10 +13,14 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 - **Discover: New and Hidden.** Plugins added to your marketplaces since you last opened Discover get a **New** label, and **New** in the filter column shows only them. Hide a plugin you're not interested in to keep it out of the list; **Hidden** shows them again.
 - **MCP: what to do next, and how much each server is used.** A server that needs sign-in shows the command to sign in from a terminal, with a **Copy** button. Failed and other problem servers get **Check again**, which checks just that one in about a second instead of starting them all. Each server shows how often it was used in the last 30 days and when it was last used, now also for servers you added yourself (not for claude.ai connectors).
 - **MCP: the list shows up at once.** The servers you added and those of your enabled plugins are listed as soon as you open the screen, marked **Checking**, with their uses. Each state fills in when the check finishes. claude.ai connectors appear then.
+- **MCP: servers of every folder.** The list now has the servers you added in other project folders too, with their scope (user, local or project) and folder, and checks each one in its folder. A filter column like Discover's shows all servers or only the ones with problems, and narrows them by status, source and scope.
+- **MCP: remove a server or turn off its plugin.** A row's **…** menu (or right-click) removes a server you added, with `claude mcp remove`. For a plugin's server it shows the plugin in the Library or turns it off. Remove and Turn off ask first.
+- **Clean Up: MCP servers waiting for sign-in.** Servers of enabled plugins that need sign-in and weren't used in the last 30 days are listed with the sign-in command to copy, so you can sign in or turn their plugins off in one go.
 
 ### Changed
 
-- On the MCP screen, the toolbar search now finds servers by name, plugin or host, instead of jumping to the Library.
+- On the MCP screen, the toolbar search now finds servers by name, plugin, host or folder, instead of jumping to the Library.
+- The MCP screen is one list instead of a card per plugin. It keeps the last check's result, so the states show as soon as you open it while it checks again.
 - The toolbar's **Check now** is now **Check updates**, so it isn't mistaken for **Check servers** on the MCP screen.
 - Discover has a filter column like the Library's: pick one or more categories or marketplaces, each with how many plugins it has, biggest first. Each plugin takes one line, so far more fit on the screen, and its category shows as a chip with an icon, the same icon as in the filter column.
 - Searching in Discover also finds plugins by their keywords, and lists the ones whose name matches first.

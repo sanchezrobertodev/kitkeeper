@@ -1,78 +1,174 @@
-import { Check, CircleAlert, CircleCheck, CircleDashed, CircleHelp, Clock, Copy, KeyRound, LoaderCircle, Puzzle, RefreshCw, Search, Server } from "lucide-react";
-import { useDeferredValue, useEffect, useState } from "react";
+import {
+  Check,
+  CircleAlert,
+  CircleCheck,
+  CircleDashed,
+  CircleHelp,
+  Clock,
+  Cloud,
+  Copy,
+  Ellipsis,
+  KeyRound,
+  ListFilter,
+  LoaderCircle,
+  PowerOff,
+  Puzzle,
+  RefreshCw,
+  Search,
+  Server,
+  Trash2,
+  TriangleAlert,
+  User,
+} from "lucide-react";
+import { type ReactNode, useDeferredValue, useEffect, useState } from "react";
 import { api, errorText } from "../api";
 import { t, type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
-import { relativeTime } from "../lib/format";
-import { useStore } from "../store";
-import type { McpServer, McpState } from "../types";
-import { Button, card } from "./ui";
+import { canToggle, relativeTime } from "../lib/format";
+import { launchedAt, useStore } from "../store";
+import type { Item, McpScope, McpServer, McpState } from "../types";
+import { Menu } from "./ContextMenu";
+import { Group, toggle } from "./FilterSidebar";
+import { Button, card, IconButton } from "./ui";
 
 /** The name `claude mcp list` shows, which `claude mcp get` and `login` take. */
 const fullName = (s: McpServer) => (s.plugin ? `plugin:${s.plugin}:${s.name}` : s.claudeAi ? `claude.ai ${s.name}` : s.name);
-const sameServer = (a: McpServer, b: McpServer) => fullName(a) === fullName(b);
+/** Servers you added can share a name across scopes and folders. */
+const rowKey = (s: McpServer) => `${fullName(s)}|${s.scope ?? ""}|${s.folder ?? ""}`;
+export const sameServer = (a: McpServer, b: McpServer) => rowKey(a) === rowKey(b);
 /** The name its tools carry in transcripts (`mcp__<name>__tool`); connectors' don't match what the list shows. */
-const usageKey = (s: McpServer) => (s.claudeAi ? null : (s.plugin ? `plugin_${s.plugin}_${s.name}` : s.name).replace(/[^A-Za-z0-9_-]/g, "_"));
+export const usageKey = (s: McpServer) => (s.claudeAi ? null : (s.plugin ? `plugin_${s.plugin}_${s.name}` : s.name).replace(/[^A-Za-z0-9_-]/g, "_"));
+export const loginCommand = (s: McpServer) => {
+  const name = fullName(s);
+  return `claude mcp login ${/\s/.test(name) ? `"${name}"` : name}`;
+};
 const recheckable: McpState[] = ["failed", "needsAuth", "notConfigured", "unknown"];
+const isProblem = (s: McpServer) => s.state !== "connected" && s.state !== "checking";
 
-function ServerRow({ server: s }: { server: McpServer }) {
+type Source = "plugin" | "own" | "claudeAi";
+const sourceOf = (s: McpServer): Source => (s.plugin ? "plugin" : s.claudeAi ? "claudeAi" : "own");
+const sources: { value: Source; label: TKey; icon: typeof Puzzle }[] = [
+  { value: "plugin", label: "mcp.source.plugin", icon: Puzzle },
+  { value: "own", label: "mcp.source.own", icon: User },
+  { value: "claudeAi", label: "mcp.source.claudeAi", icon: Cloud },
+];
+const scopes: McpScope[] = ["user", "local", "project"];
+/** `~/Dev/app` → "app"; the home folder by name. */
+export const folderName = (f: string) => (f === "~" ? t("mcp.homeFolder") : (f.split("/").filter(Boolean).pop() ?? f));
+export const scopeText = (s: McpServer) =>
+  !s.scope ? null : s.folder ? t("mcp.inFolder", { scope: t(`mcp.scope.${s.scope}`), folder: folderName(s.folder) }) : t(`mcp.scope.${s.scope}`);
+/** The enabled plugin item a server comes from. */
+export const pluginItem = (items: Item[], s: McpServer) => (s.plugin ? items.find((i) => i.kind === "plugin" && i.name === s.plugin && i.enabled !== false) : undefined);
+
+/** Copies `text`, and says so for a moment. */
+export function CopyButton({ text, label, name }: { text: string; label: string; name: string }) {
+  const t = useT();
+  const [done, setDone] = useState<"copied" | "failed" | null>(null);
+  const copy = () =>
+    navigator.clipboard.writeText(text).then(
+      () => setDone("copied"),
+      () => setDone("failed"),
+    ).finally(() => setTimeout(() => setDone(null), 1500));
+  return (
+    <Button size="sm" onClick={() => void copy()} aria-label={t("mcp.copyLogin", { name })} title={done === "failed" ? t("detail.copyFailed") : undefined}>
+      {done === "copied" ? <Check aria-hidden className="size-3.5" /> : <Copy aria-hidden className="size-3.5" />}
+      {done === "copied" ? t("detail.copied") : done === "failed" ? t("detail.copyFailed") : label}
+    </Button>
+  );
+}
+
+function ServerRow({ server: s, onMenu }: { server: McpServer; onMenu: ((x: number, y: number) => void) | null }) {
   const t = useT();
   const usage = useStore((st) => st.mcpUsage);
+  const items = useStore((st) => st.items);
+  const reveal = useStore((st) => st.reveal);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const name = fullName(s);
-  const login = `claude mcp login ${/\s/.test(name) ? `"${name}"` : name}`;
   const key = usageKey(s);
   const u = key && usage ? usage[key] : undefined;
   const used = !key || !usage ? null : u?.lastUsed ? `${t("detail.uses", { count: u.uses, uses: u.uses })} · ${t("cleanup.lastUsed", { time: relativeTime(u.lastUsed) })}` : t("detail.noUses");
+  const plugin = pluginItem(items, s);
 
   const checkAgain = async () => {
     setChecking(true);
     setError(null);
     try {
-      const r = await api.mcpCheck(name);
-      useStore.setState((st) => (st.mcp ? { mcp: { ...st.mcp, servers: st.mcp.servers.map((x) => (sameServer(x, s) ? { ...x, ...r } : x)) } } : {}));
+      const r = await api.mcpCheck(fullName(s), s.scope ?? null, s.folder ?? null);
+      const { mcp, setMcp } = useStore.getState();
+      if (mcp) setMcp({ ...mcp, servers: mcp.servers.map((x) => (sameServer(x, s) ? { ...x, ...r } : x)) });
     } catch (e) {
       setError(errorText(e));
     } finally {
       setChecking(false);
     }
   };
-  const copy = () =>
-    navigator.clipboard.writeText(login).then(
-      () => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      },
-      () => setError(t("detail.copyFailed")),
-    );
 
   const hint = s.state === "pending" ? t("mcp.pendingHint") : s.state === "notConfigured" ? t("mcp.notConfiguredHint") : null;
   const next = s.state === "needsAuth" || hint || s.reason || error || recheckable.includes(s.state);
   // A plugin's server shows its host only once checked.
   const where = [s.target, s.transport?.toUpperCase()].filter(Boolean).join(" · ");
+  const from: ReactNode = s.plugin ? (
+    plugin ? (
+      <button type="button" onClick={() => reveal(plugin.id)} className="rounded hover:underline">
+        {t("mcp.plugin", { name: s.plugin })}
+      </button>
+    ) : (
+      t("mcp.plugin", { name: s.plugin })
+    )
+  ) : s.claudeAi ? (
+    t("mcp.connector")
+  ) : (
+    <span title={s.folder && s.folder !== "~" ? s.folder : undefined}>{[t("mcp.source.own"), scopeText(s)].filter(Boolean).join(" · ")}</span>
+  );
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 px-4 py-2.5">
+    <li
+      onContextMenu={
+        onMenu
+          ? (e) => {
+              e.preventDefault();
+              onMenu(e.clientX, e.clientY);
+            }
+          : undefined
+      }
+      className="grid grid-cols-[minmax(0,1fr)_auto_2rem] items-center gap-x-3 gap-y-1.5 px-4 py-2.5"
+    >
       <div className="min-w-0">
         <p className="truncate font-mono text-xs font-medium">{s.name}</p>
         <p className="truncate text-[11px] text-muted">
-          {(where || !used) && <span className="font-mono">{where || "—"}</span>}
-          {where && used && " · "}
-          {used}
+          {from}
+          {where && (
+            <>
+              {" · "}
+              <span className="font-mono">{where}</span>
+            </>
+          )}
+          {used && ` · ${used}`}
         </p>
       </div>
       <Chip state={s.state} />
+      {onMenu ? (
+        <IconButton
+          label={t("menu.itemActions", { name: s.name })}
+          aria-haspopup="menu"
+          className="size-8"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            // The menu clamps itself into the window; this lines its right edge up with the button.
+            onMenu(r.right - 192, r.bottom + 4);
+          }}
+        >
+          <Ellipsis aria-hidden className="size-4" />
+        </IconButton>
+      ) : (
+        <span />
+      )}
       {next && (
-        <div className="col-span-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+        <div className="col-span-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
           {s.state === "needsAuth" && (
             <>
               <span>{t("mcp.signIn")}</span>
-              <code className="rounded-md border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-fg">{login}</code>
-              <Button size="sm" onClick={() => void copy()} aria-label={t("mcp.copyLogin", { name: s.name })}>
-                {copied ? <Check aria-hidden className="size-3.5" /> : <Copy aria-hidden className="size-3.5" />}
-                {copied ? t("detail.copied") : t("mcp.copy")}
-              </Button>
+              <code className="rounded-md border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-fg">{loginCommand(s)}</code>
+              <CopyButton text={loginCommand(s)} label={t("mcp.copy")} name={s.name} />
             </>
           )}
           {hint && <span>{hint}</span>}
@@ -111,149 +207,238 @@ function Chip({ state }: { state: McpState }) {
   );
 }
 
-interface Group {
-  key: string;
-  title: string;
-  hint: string;
-  plugin: string | null;
-  servers: McpServer[];
+function Empty({ icon: Icon, title, hint, children }: { icon: typeof Server; title: string; hint?: string; children?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-2 p-8 text-center">
+      <Icon aria-hidden className="size-8 text-muted" />
+      <p className="font-medium">{title}</p>
+      {hint && <p className="max-w-sm text-[13px] text-muted">{hint}</p>}
+      {children}
+    </div>
+  );
 }
 
-function groups(servers: McpServer[]): Group[] {
-  const map = new Map<string, Group>();
-  for (const s of servers) {
-    const key = s.plugin ? `plugin:${s.plugin}` : s.claudeAi ? "claude.ai" : "own";
-    if (!map.has(key))
-      map.set(key, {
-        key,
-        plugin: s.plugin,
-        title: s.plugin ?? (s.claudeAi ? t("mcp.claudeAi") : t("mcp.own")),
-        hint: s.plugin ? t("mcp.fromPlugin") : s.claudeAi ? t("mcp.claudeAiHint") : t("mcp.ownHint"),
-        servers: [],
-      });
-    map.get(key)!.servers.push(s);
-  }
-  const worst = (g: Group) => Math.min(...g.servers.map((s) => mcpMeta[s.state].order));
-  for (const g of map.values()) g.servers.sort((a, b) => mcpMeta[a.state].order - mcpMeta[b.state].order || a.name.localeCompare(b.name));
-  return [...map.values()].sort((a, b) => worst(a) - worst(b) || a.title.localeCompare(b.title));
-}
+type View = "all" | "problems";
+type MenuEntry = { label: string; icon: typeof Puzzle; danger?: boolean; act: () => void };
+type Skip = "view" | "state" | "source" | "scope";
 
 export function McpServers() {
   const t = useT();
   const mcp = useStore((s) => s.mcp);
   const configured = useStore((s) => s.mcpConfigured);
-  const query = useDeferredValue(useStore((s) => s.mcpQuery)).trim().toLowerCase();
+  const rawQuery = useDeferredValue(useStore((s) => s.mcpQuery));
+  const query = rawQuery.trim().toLowerCase();
   const setQuery = useStore((s) => s.setMcpQuery);
   const busy = useStore((s) => s.mcpBusy);
   const error = useStore((s) => s.mcpError);
   const load = useStore((s) => s.loadMcp);
   const items = useStore((s) => s.items);
   const reveal = useStore((s) => s.reveal);
+  const confirm = useStore((s) => s.confirm);
+  const [view, setView] = useState<View>("all");
+  const [states, setStates] = useState<McpState[]>([]);
+  const [sourcesOn, setSourcesOn] = useState<Source[]>([]);
+  const [scopesOn, setScopesOn] = useState<McpScope[]>([]);
+  const [menu, setMenu] = useState<{ x: number; y: number; server: McpServer } | null>(null);
 
   // Checking starts every server, so it runs when this screen is first opened rather than at launch.
+  // Until it returns, the last launch's result shows.
   useEffect(() => {
     const s = useStore.getState();
-    if (!s.mcp && !s.mcpBusy && !s.mcpError) void s.loadMcp();
+    if ((!s.mcp || s.mcp.checkedAt < launchedAt) && !s.mcpBusy && !s.mcpError) void s.loadMcp();
   }, []);
 
-  // A check's results are never "checking".
-  const counts = new Map<Exclude<McpState, "checking">, number>();
-  for (const { state } of mcp?.servers ?? []) if (state !== "checking") counts.set(state, (counts.get(state) ?? 0) + 1);
-  const pluginItem = (name: string) => items.find((i) => i.kind === "plugin" && i.name === name);
-  // While the first check runs: the servers in .claude.json, and the scan's for enabled user-scope plugins.
+  // While a check runs: what the config and the scan list that the last check didn't.
+  const pending = busy
+    ? [
+        ...(configured ?? []),
+        ...items
+          .filter((i) => i.kind === "plugin" && i.enabled && i.scope === "user")
+          .flatMap((i) =>
+            i.children
+              .filter((c) => c.kind === "mcp")
+              .map((c): McpServer => ({ plugin: i.name, claudeAi: false, name: c.name, target: null, transport: null, state: "checking", reason: null, scope: null, folder: null })),
+          ),
+      ]
+    : [];
+  const base = mcp?.servers ?? [];
+  // A plugin turned off since the last check no longer starts its servers.
+  const off = (s: McpServer) => !!s.plugin && items.some((i) => i.kind === "plugin" && i.name === s.plugin) && !pluginItem(items, s);
   const servers =
-    mcp?.servers ??
-    (busy && configured
-      ? [
-          ...configured,
-          ...items
-            .filter((i) => i.kind === "plugin" && i.enabled && i.scope === "user")
-            .flatMap((i) =>
-              i.children
-                .filter((c) => c.kind === "mcp")
-                .map((c): McpServer => ({ plugin: i.name, claudeAi: false, name: c.name, target: null, transport: null, state: "checking", reason: null })),
-            ),
-        ]
-      : null);
-  // The toolbar search: name, plugin, host or program, and claude.ai for connectors.
-  const shown =
-    query && servers
-      ? servers.filter((s) => [s.name, s.plugin, s.target, s.claudeAi ? "claude.ai" : null].some((v) => v?.toLowerCase().includes(query)))
-      : servers;
+    mcp || busy
+      ? [...base, ...pending.filter((p) => !base.some((b) => sameServer(b, p)))]
+          .filter((s) => !off(s))
+          .sort((a, b) => mcpMeta[a.state].order - mcpMeta[b.state].order || a.name.localeCompare(b.name) || (a.folder ?? "").localeCompare(b.folder ?? ""))
+      : null;
+
+  // The toolbar search: name, plugin, host or program, folder, and claude.ai for connectors.
+  const matches = (s: McpServer) => !query || [s.name, s.plugin, s.target, s.folder, s.claudeAi ? "claude.ai" : null].some((v) => v?.toLowerCase().includes(query));
+  // Each column section counts what the others (and the search) leave, as in Discover.
+  const keep = (s: McpServer, skip?: Skip) =>
+    (skip === "view" || view === "all" || isProblem(s)) &&
+    (skip === "state" || !states.length || states.includes(s.state)) &&
+    (skip === "source" || !sourcesOn.length || sourcesOn.includes(sourceOf(s))) &&
+    (skip === "scope" || !scopesOn.length || (!!s.scope && scopesOn.includes(s.scope))) &&
+    matches(s);
+  const all = servers ?? [];
+  const count = (skip: Skip, test: (s: McpServer) => boolean) => all.filter((s) => keep(s, skip) && test(s)).length;
+  const stateOpts = [...new Set(all.map((s) => s.state).filter((s) => s !== "checking"))]
+    .sort((a, b) => mcpMeta[a].order - mcpMeta[b].order)
+    .map((st) => ({ value: st, label: t(mcpMeta[st].label), icon: mcpMeta[st].icon, count: count("state", (s) => s.state === st) }));
+  const sourceOpts = sources
+    .filter((o) => all.some((s) => sourceOf(s) === o.value))
+    .map((o) => ({ value: o.value, label: t(o.label), icon: o.icon, count: count("source", (s) => sourceOf(s) === o.value) }));
+  const scopeOpts = scopes
+    .filter((sc) => all.some((s) => s.scope === sc))
+    .map((sc) => ({ value: sc, label: t(`mcp.scope.${sc}`), hint: t(`mcp.scope.${sc}Hint`), count: count("scope", (s) => s.scope === sc) }));
+  const rows = all.filter((s) => keep(s));
+
+  const active = states.length + sourcesOn.length + scopesOn.length + (view !== "all" ? 1 : 0);
+  const clearFilters = () => {
+    setView("all");
+    setStates([]);
+    setSourcesOn([]);
+    setScopesOn([]);
+  };
+  const filtered = active > 0 || !!query;
+
+  const counts = new Map<Exclude<McpState, "checking">, number>();
+  for (const { state } of base) if (state !== "checking") counts.set(state, (counts.get(state) ?? 0) + 1);
+  const summary = busy
+    ? t("mcp.connecting")
+    : filtered && servers
+      ? t("mcp.matching", { count: rows.length })
+      : mcp
+        ? [...counts]
+            .sort(([a], [b]) => mcpMeta[a].order - mcpMeta[b].order)
+            .map(([s, n]) => t(`mcp.count.${s}`, { count: n }))
+            .join(" · ") || t("mcp.none")
+        : t("mcp.notChecked");
+
+  const menuItems = (s: McpServer): MenuEntry[] => {
+    const plugin = pluginItem(items, s);
+    return [
+      plugin && { label: t("mcp.showPlugin"), icon: Puzzle, act: () => reveal(plugin.id) },
+      plugin && canToggle(plugin) && { label: t("mcp.turnOffPlugin", { name: plugin.name }), icon: PowerOff, act: () => confirm({ type: "pluginOff", item: plugin, server: s }) },
+      s.scope && { label: t("mcp.remove"), icon: Trash2, danger: true, act: () => confirm({ type: "mcpRemove", server: s }) },
+    ].filter((e): e is MenuEntry => !!e);
+  };
+
+  const views = [
+    ["all", Server, t("filters.all"), undefined],
+    ["problems", TriangleAlert, t("mcp.problems"), t("mcp.problemsHint")],
+  ] as const;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pb-4">
-      <div className={cx(card, "flex shrink-0 flex-wrap items-center gap-3 px-4 py-3")}>
-        <div className="min-w-0 flex-1">
-          <p className="text-[13px]" aria-live="polite">
-            {busy
-              ? t("mcp.connecting")
-              : mcp
-                ? [...counts]
-                    .sort(([a], [b]) => mcpMeta[a].order - mcpMeta[b].order)
-                    .map(([s, n]) => t(`mcp.count.${s}`, { count: n }))
-                    .join(" · ") || t("mcp.none")
-                : t("mcp.notChecked")}
-          </p>
-          <p className="text-xs text-muted">
-            {mcp && `${t("mcp.checked", { time: relativeTime(mcp.checkedAt) })} `}{t("mcp.runsList")}
-          </p>
+    <div className="flex min-h-0 flex-1 gap-3 pr-5 pb-4">
+      <aside aria-label={t("filters.title")} className="flex w-[216px] shrink-0 flex-col pl-3">
+        <div className="flex h-11 items-center justify-between px-4">
+          <h2 className="text-[13px] font-semibold">{t("filters.title")}</h2>
+          {active > 0 && (
+            <button type="button" onClick={clearFilters} className="rounded px-1.5 py-0.5 text-xs text-accent hover:underline">
+              {t("filters.clear", { count: active })}
+            </button>
+          )}
         </div>
-        <Button size="sm" disabled={busy} onClick={() => void load()}>
-          {busy ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : <RefreshCw aria-hidden className="size-3.5" />}
-          {busy ? t("mcp.checking") : t("mcp.check")}
-        </Button>
-      </div>
-
-      {error && (
-        <div role="alert" className="flex shrink-0 items-start gap-2 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-[13px]">
-          <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />
-          <p className="min-w-0 flex-1">{t("mcp.listFailed", { error })}</p>
-        </div>
-      )}
-
-      {mcp && mcp.servers.length === 0 && (
-        <div className={cx(card, "flex shrink-0 flex-col items-center gap-2 p-8 text-center")}>
-          <Server aria-hidden className="size-8 text-muted" />
-          <p className="font-medium">{t("mcp.empty")}</p>
-          <p className="max-w-sm text-[13px] text-muted">{t("mcp.emptyHint")}</p>
-        </div>
-      )}
-
-      {servers && servers.length > 0 && shown?.length === 0 && (
-        <div className={cx(card, "flex shrink-0 flex-col items-center gap-2 p-8 text-center")}>
-          <Search aria-hidden className="size-8 text-muted" />
-          <p className="font-medium">{t("mcp.noMatch")}</p>
-          <Button size="sm" onClick={() => setQuery("")}>
-            {t("toolbar.clearSearch")}
-          </Button>
-        </div>
-      )}
-
-      {shown &&
-        groups(shown).map((g) => {
-          const item = g.plugin ? pluginItem(g.plugin) : undefined;
-          return (
-            <section key={g.key} aria-label={g.title} className={cx(card, "shrink-0 overflow-hidden")}>
-              <header className="flex items-baseline gap-2 border-b border-border px-4 py-2.5">
-                {g.plugin && <Puzzle aria-hidden className="size-4 shrink-0 self-center text-info" />}
-                {item ? (
-                  <button type="button" onClick={() => reveal(item.id)} className="truncate rounded text-[13px] font-semibold hover:underline">
-                    {g.title}
-                  </button>
-                ) : (
-                  <h2 className="truncate text-[13px] font-semibold">{g.title}</h2>
+        <div className="flex-1 overflow-x-hidden overflow-y-auto px-2 pb-4">
+          <div role="radiogroup" aria-label={t("mcp.show")} className="mb-5">
+            {views.map(([v, Icon, label, hint]) => (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={view === v}
+                title={hint}
+                onClick={() => setView(v)}
+                className={cx(
+                  "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] transition-colors duration-150 hover:bg-surface-hover",
+                  view === v && "bg-surface-2 font-medium",
                 )}
-                <span className="truncate text-xs text-muted">{g.hint}</span>
-              </header>
-              <ul className="divide-y divide-border">
-                {g.servers.map((s) => (
-                  <ServerRow key={s.name} server={s} />
+              >
+                <Icon aria-hidden className="size-3.5 shrink-0 text-muted" />
+                <span className="min-w-0 flex-1 truncate">{label}</span>
+                <span className="font-mono text-xs text-muted tabular-nums">{count("view", (s) => v === "all" || isProblem(s))}</span>
+              </button>
+            ))}
+          </div>
+          <Group title={t("mcp.status")} options={stateOpts} selected={states} onToggle={(v) => setStates(toggle(states, v))} />
+          <Group title={t("mcp.source")} options={sourceOpts} selected={sourcesOn} onToggle={(v) => setSourcesOn(toggle(sourcesOn, v))} />
+          <Group title={t("mcp.scope")} options={scopeOpts} selected={scopesOn} onToggle={(v) => setScopesOn(toggle(scopesOn, v))} />
+        </div>
+      </aside>
+
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+        {error && (
+          <div role="alert" className="flex shrink-0 items-start gap-2 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-[13px]">
+            <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />
+            <p className="min-w-0 flex-1">{t("mcp.listFailed", { error })}</p>
+          </div>
+        )}
+        <section aria-label={t("rail.mcp")} className={cx(card, "flex min-h-0 flex-1 flex-col overflow-hidden")}>
+          <div className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-2.5">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13px] font-medium" aria-live="polite">
+                {summary}
+              </p>
+              <p className="truncate text-xs text-muted" title={t("mcp.runsList")}>
+                {mcp && `${t("mcp.checked", { time: relativeTime(mcp.checkedAt) })} `}
+                {t("mcp.runsList")}
+              </p>
+            </div>
+            <Button size="sm" disabled={busy} onClick={() => void load()}>
+              {busy ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : <RefreshCw aria-hidden className="size-3.5" />}
+              {busy ? t("mcp.checking") : t("mcp.check")}
+            </Button>
+          </div>
+          {servers && servers.length === 0 && !busy ? (
+            <Empty icon={Server} title={t("mcp.empty")} hint={t("mcp.emptyHint")} />
+          ) : servers && rows.length === 0 && filtered ? (
+            <Empty icon={query ? Search : ListFilter} title={t("mcp.noMatch")}>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setQuery("");
+                  clearFilters();
+                }}
+              >
+                {t("discover.clear")}
+              </Button>
+            </Empty>
+          ) : (
+            rows.length > 0 && (
+              <ul className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">
+                {rows.map((s) => (
+                  <ServerRow key={rowKey(s)} server={s} onMenu={menuItems(s).length ? (x, y) => setMenu({ x, y, server: s }) : null} />
                 ))}
               </ul>
-            </section>
-          );
-        })}
+            )
+          )}
+        </section>
+      </div>
+
+      {menu && (
+        <Menu x={menu.x} y={menu.y} label={t("menu.itemActions", { name: menu.server.name })} onClose={() => setMenu(null)}>
+          {menuItems(menu.server).map((e) => (
+            <button
+              key={e.label}
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              onClick={() => {
+                setMenu(null);
+                e.act();
+              }}
+              className={cx(
+                "flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] transition-colors duration-100 hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none",
+                e.danger && "text-danger",
+              )}
+            >
+              <e.icon aria-hidden className="size-4 shrink-0" />
+              {e.label}
+            </button>
+          ))}
+        </Menu>
+      )}
     </div>
   );
 }

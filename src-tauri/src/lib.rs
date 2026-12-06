@@ -544,10 +544,29 @@ async fn mcp_configured() -> Result<Vec<mcp::McpServer>, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Checks one MCP server through `claude mcp get` (about a second).
+/// Checks one MCP server through `claude mcp get` (about a second); one you added, in its folder.
 #[tauri::command]
-async fn mcp_check(name: String) -> Result<mcp::McpCheck, String> {
-    mcp::check(&name).await
+async fn mcp_check(
+    name: String,
+    scope: Option<mcp::McpScope>,
+    folder: Option<String>,
+) -> Result<mcp::McpCheck, String> {
+    mcp::check(&name, scope, folder.as_deref()).await
+}
+
+/// Removes a server you added, with `claude mcp remove` in its folder.
+#[tauri::command]
+async fn mcp_remove(name: String, scope: mcp::McpScope, folder: Option<String>) -> Result<(), String> {
+    let r = mcp::remove(&name, scope, folder.as_deref()).await;
+    let place = folder.as_deref().map_or(String::new(), |f| format!(" in {f}"));
+    match &r {
+        Ok(()) => logs::info(
+            logs::Area::Mcp,
+            format!("Removed MCP server {name} ({} scope{place})", scope.flag()),
+        ),
+        Err(e) => logs::error(logs::Area::Mcp, format!("Couldn't remove MCP server {name}: {e}")),
+    }
+    r
 }
 
 #[tauri::command]
@@ -761,6 +780,7 @@ pub fn run() {
             mcp_status,
             mcp_configured,
             mcp_check,
+            mcp_remove,
             catalog,
             open_catalog_page,
             usage,

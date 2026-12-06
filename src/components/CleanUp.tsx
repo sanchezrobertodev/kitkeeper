@@ -1,4 +1,4 @@
-import { Building2, FolderSymlink, Hammer, Lock, LoaderCircle, PowerOff, RotateCcw, Trash2, CircleMinus, BrushCleaning } from "lucide-react";
+import { Building2, FolderSymlink, Hammer, KeyRound, Lock, LoaderCircle, PowerOff, RefreshCw, RotateCcw, Trash2, CircleMinus, BrushCleaning } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { api, errorText } from "../api";
 import { t, tx, useT } from "../i18n";
@@ -7,6 +7,7 @@ import { relativeTime, statusLabel } from "../lib/format";
 import { hasHooks, isUnused, shortCount } from "../lib/insights";
 import { isActive, useStore } from "../store";
 import type { Item } from "../types";
+import { CopyButton, loginCommand, pluginItem, usageKey } from "./McpServers";
 import { Button, card, KindIcon, Switch } from "./ui";
 
 const byCost = (a: Item, b: Item) => (b.cost?.total ?? 0) - (a.cost?.total ?? 0);
@@ -162,6 +163,118 @@ function UnusedPlugins({ items }: { items: Item[] }) {
   );
 }
 
+/** Plugins' MCP servers that wait for sign-in and weren't used, from the last MCP check. */
+function McpWaiting({ items }: { items: Item[] }) {
+  const t = useT();
+  const mcp = useStore((s) => s.mcp);
+  const busy = useStore((s) => s.mcpBusy);
+  const loadMcp = useStore((s) => s.loadMcp);
+  const mcpUsage = useStore((s) => s.mcpUsage);
+  const usage = useStore((s) => s.usage);
+  const run = useStore((s) => s.run);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const rows =
+    mcp && mcpUsage
+      ? mcp.servers.flatMap((s) => {
+          const item = pluginItem(items, s);
+          const key = usageKey(s);
+          return s.state === "needsAuth" && item?.enabled && key && !mcpUsage[key]?.uses ? [{ server: s, item }] : [];
+        })
+      : null;
+  const ids = [...new Set(rows?.map((r) => r.item.id))];
+  const chosen = ids.filter((id) => picked.has(id));
+  const all = ids.length > 0 && chosen.length === ids.length;
+  const toggle = (id: string) =>
+    setPicked((p) => {
+      const next = new Set(p);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const check = (
+    <Button size="sm" disabled={busy} onClick={() => void loadMcp()}>
+      {busy ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : <RefreshCw aria-hidden className="size-3.5" />}
+      {busy ? t("mcp.checking") : t("mcp.check")}
+    </Button>
+  );
+
+  return (
+    <Section
+      title={t("cleanup.mcpWaiting")}
+      icon={KeyRound}
+      count={rows?.length}
+      description={!mcp ? t("cleanup.mcpNotChecked") : `${t("cleanup.mcpWaitingHelp")} ${t("mcp.checked", { time: relativeTime(mcp.checkedAt) })}`}
+      actions={
+        rows?.length ? (
+          <Button
+            size="sm"
+            disabled={!chosen.length}
+            onClick={() => {
+              void run(chosen.map((itemId) => ({ itemId, action: "disable" as const })));
+              setPicked(new Set());
+            }}
+          >
+            <PowerOff aria-hidden className="size-3.5" />
+            {chosen.length ? t("cleanup.turnOffCount", { count: chosen.length }) : t("cleanup.turnOff")}
+          </Button>
+        ) : (
+          check
+        )
+      }
+    >
+      {!mcp ? null : !rows ? (
+        <p className="flex items-center gap-1.5 px-4 py-4 text-[13px] text-muted">
+          <LoaderCircle aria-hidden className="size-4 animate-spin" />
+          {t("cleanup.counting")}
+        </p>
+      ) : rows.length === 0 ? (
+        <Empty>{t("cleanup.mcpNone")}</Empty>
+      ) : (
+        <>
+          <label className="flex h-9 items-center gap-3 border-b border-border px-4 text-xs text-muted">
+            <input
+              type="checkbox"
+              checked={all}
+              onChange={() => setPicked(all ? new Set() : new Set(ids))}
+              className="size-4 cursor-pointer accent-[var(--accent)]"
+            />
+            {t("cleanup.selectAll")}
+          </label>
+          <ul className="divide-y divide-border">
+            {rows.map(({ server: s, item }) => {
+              const uses = usage?.[item.id]?.uses;
+              return (
+                <li key={`${s.plugin}:${s.name}`} className="flex min-h-12 items-center gap-3 px-4 py-2">
+                  <input
+                    type="checkbox"
+                    aria-label={t("cleanup.select", { name: item.name })}
+                    checked={picked.has(item.id)}
+                    onChange={() => toggle(item.id)}
+                    className="size-4 shrink-0 cursor-pointer accent-[var(--accent)]"
+                  />
+                  <KeyRound aria-hidden className="size-4 shrink-0 text-info" />
+                  <div className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => useStore.setState({ screen: "mcp", mcpQuery: s.name })}
+                      className="max-w-full truncate rounded text-left font-mono text-xs font-medium hover:underline"
+                    >
+                      {s.name}
+                    </button>
+                    <p className="truncate text-xs text-muted">
+                      {t("mcp.plugin", { name: item.name })} · {uses ? t("cleanup.pluginUsed", { count: uses }) : t("cleanup.pluginUnused")}
+                    </p>
+                  </div>
+                  <CopyButton text={loginCommand(s)} label={t("cleanup.copySignIn")} name={s.name} />
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </Section>
+  );
+}
+
 export function CleanUp() {
   const t = useT();
   const items = useStore((s) => s.items);
@@ -185,6 +298,7 @@ export function CleanUp() {
       )}
 
       <UnusedPlugins items={items} />
+      <McpWaiting items={items} />
 
       <Section
         title={t("cleanup.hooks")}
