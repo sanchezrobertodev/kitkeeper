@@ -17,10 +17,11 @@ const titles: Record<Screen, TKey> = {
 export function Toolbar() {
   const t = useT();
   const screen = useStore((s) => s.screen);
-  // Discover searches the plugins you can install; everywhere else searches the Library.
+  // Discover searches the plugins you can install, MCP its servers; everywhere else searches the Library.
   const discover = screen === "discover";
-  const query = useStore((s) => (discover ? s.discoverQuery : s.query));
-  const setQuery = useStore((s) => (discover ? s.setDiscoverQuery : s.setQuery));
+  const mcp = screen === "mcp";
+  const query = useStore((s) => (discover ? s.discoverQuery : mcp ? s.mcpQuery : s.query));
+  const setQuery = useStore((s) => (discover ? s.setDiscoverQuery : mcp ? s.setMcpQuery : s.setQuery));
   const busy = useStore((s) => s.busy);
   const checkedAt = useStore((s) => s.checkedAt);
   const items = useStore((s) => s.items);
@@ -73,7 +74,7 @@ export function Toolbar() {
           onKeyDown={(e) => {
             if (e.key === "Escape") setQuery("");
           }}
-          placeholder={t(discover ? "toolbar.searchDiscover" : "toolbar.searchPlaceholder")}
+          placeholder={t(discover ? "toolbar.searchDiscover" : mcp ? "toolbar.searchMcp" : "toolbar.searchPlaceholder")}
           aria-label={t("toolbar.search")}
           className="h-9 w-full rounded-lg border border-border bg-surface pr-16 pl-9 text-sm shadow-card placeholder:text-muted focus-visible:outline-2 [&::-webkit-search-cancel-button]:appearance-none"
         />

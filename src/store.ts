@@ -60,6 +60,7 @@ interface State extends Prefs {
   catalogError: string | null;
   /** Discover's search, apart from the Library's. */
   discoverQuery: string;
+  mcpQuery: string;
   /** Plugins that appeared in a marketplace since Discover last read them; marked New until Kitkeeper restarts. */
   catalogNew: string[];
   restartNeeded: boolean;
@@ -77,6 +78,7 @@ interface State extends Prefs {
   loadMcp: () => Promise<void>;
   loadCatalog: () => Promise<void>;
   setDiscoverQuery: (q: string) => void;
+  setMcpQuery: (q: string) => void;
   /** Hides plugins from Discover, or shows them again. */
   setHidden: (ids: string[], on: boolean) => void;
   /** Opens the Library with only these filters. */
@@ -177,6 +179,7 @@ export const useStore = create<State>((set, get) => {
     catalog: null,
     catalogError: null,
     discoverQuery: "",
+    mcpQuery: "",
     catalogNew: [],
     restartNeeded: false,
     confirmation: null,
@@ -279,6 +282,7 @@ export const useStore = create<State>((set, get) => {
       }
     },
     setDiscoverQuery: (discoverQuery) => set({ discoverQuery }),
+    setMcpQuery: (mcpQuery) => set({ mcpQuery }),
     setHidden: (ids, on) => {
       set((s) => ({ discoverHidden: on ? [...new Set([...s.discoverHidden, ...ids])] : s.discoverHidden.filter((id) => !ids.includes(id)) }));
       persist();

@@ -1,5 +1,5 @@
-import { Check, CircleAlert, CircleCheck, CircleDashed, CircleHelp, Clock, Copy, KeyRound, LoaderCircle, Puzzle, RefreshCw, Server } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Check, CircleAlert, CircleCheck, CircleDashed, CircleHelp, Clock, Copy, KeyRound, LoaderCircle, Puzzle, RefreshCw, Search, Server } from "lucide-react";
+import { useDeferredValue, useEffect, useState } from "react";
 import { api, errorText } from "../api";
 import { t, type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
@@ -142,6 +142,8 @@ export function McpServers() {
   const t = useT();
   const mcp = useStore((s) => s.mcp);
   const configured = useStore((s) => s.mcpConfigured);
+  const query = useDeferredValue(useStore((s) => s.mcpQuery)).trim().toLowerCase();
+  const setQuery = useStore((s) => s.setMcpQuery);
   const busy = useStore((s) => s.mcpBusy);
   const error = useStore((s) => s.mcpError);
   const load = useStore((s) => s.loadMcp);
@@ -173,6 +175,11 @@ export function McpServers() {
             ),
         ]
       : null);
+  // The toolbar search: name, plugin, host or program, and claude.ai for connectors.
+  const shown =
+    query && servers
+      ? servers.filter((s) => [s.name, s.plugin, s.target, s.claudeAi ? "claude.ai" : null].some((v) => v?.toLowerCase().includes(query)))
+      : servers;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pb-4">
@@ -213,8 +220,18 @@ export function McpServers() {
         </div>
       )}
 
-      {servers &&
-        groups(servers).map((g) => {
+      {servers && servers.length > 0 && shown?.length === 0 && (
+        <div className={cx(card, "flex shrink-0 flex-col items-center gap-2 p-8 text-center")}>
+          <Search aria-hidden className="size-8 text-muted" />
+          <p className="font-medium">{t("mcp.noMatch")}</p>
+          <Button size="sm" onClick={() => setQuery("")}>
+            {t("toolbar.clearSearch")}
+          </Button>
+        </div>
+      )}
+
+      {shown &&
+        groups(shown).map((g) => {
           const item = g.plugin ? pluginItem(g.plugin) : undefined;
           return (
             <section key={g.key} aria-label={g.title} className={cx(card, "shrink-0 overflow-hidden")}>
