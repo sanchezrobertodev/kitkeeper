@@ -18,6 +18,7 @@ import type {
   LogLevel,
   McpCheck,
   McpReport,
+  McpScope,
   McpServer,
   Readme,
   ScanResult,
@@ -45,7 +46,9 @@ const tauriApi = {
   mcpStatus: () => invoke<McpReport>("mcp_status"),
   /** The servers in `.claude.json`, unchecked; milliseconds. */
   mcpConfigured: () => invoke<McpServer[]>("mcp_configured"),
-  mcpCheck: (name: string) => invoke<McpCheck>("mcp_check", { name }),
+  mcpCheck: (name: string, scope: McpScope | null, folder: string | null) => invoke<McpCheck>("mcp_check", { name, scope, folder }),
+  /** `claude mcp remove` for a server you added, in its folder. */
+  mcpRemove: (name: string, scope: McpScope, folder: string | null) => invoke<void>("mcp_remove", { name, scope, folder }),
   /** Plugins your marketplaces list, from their catalogs on disk. */
   catalog: () => invoke<CatalogEntry[]>("catalog"),
   openCatalogPage: (id: string) => invoke<void>("open_catalog_page", { id }),

@@ -29,7 +29,9 @@ export type Confirmation =
   | { type: "update"; items: Item[] }
   | { type: "uninstall"; items: Item[] }
   | { type: "install"; entry: CatalogEntry }
-  | { type: "command"; job: Job };
+  | { type: "command"; job: Job }
+  | { type: "mcpRemove"; server: McpServer }
+  | { type: "pluginOff"; item: Item; server: McpServer };
 
 interface State extends Prefs {
   items: Item[];
@@ -50,8 +52,9 @@ interface State extends Prefs {
   /** Uses of each MCP server, by the name its tools carry. */
   mcpUsage: Record<string, Usage> | null;
   usageProgress: UsageProgress | null;
+  /** The last MCP check, kept between launches. */
   mcp: McpReport | null;
-  /** Servers read from the config, shown until the first check returns. */
+  /** Servers read from the config, shown while a check runs. */
   mcpConfigured: McpServer[] | null;
   mcpBusy: boolean;
   mcpError: string | null;
@@ -76,6 +79,8 @@ interface State extends Prefs {
   stop: () => Promise<void>;
   loadUsage: () => Promise<void>;
   loadMcp: () => Promise<void>;
+  /** Sets the MCP report and keeps it for the next launch. */
+  setMcp: (mcp: McpReport) => void;
   loadCatalog: () => Promise<void>;
   setDiscoverQuery: (q: string) => void;
   setMcpQuery: (q: string) => void;
@@ -116,6 +121,18 @@ interface State extends Prefs {
 
 const prefs = loadPrefs();
 let lastTray = "";
+
+const MCP_KEY = "skillshelf.mcp.v1";
+function loadLastMcp(): McpReport | null {
+  try {
+    const r = JSON.parse(localStorage.getItem(MCP_KEY) ?? "null") as McpReport | null;
+    return r?.servers ? r : null;
+  } catch {
+    return null;
+  }
+}
+/** A report from before this launch is shown at once, then checked again. */
+export const launchedAt = Date.now();
 
 export const updatable = (items: Item[]) => items.filter((i) => i.status === "updateAvailable" && canUpdate(i));
 export const isActive = (j: Job) => j.state === "queued" || j.state === "running";
@@ -172,7 +189,7 @@ export const useStore = create<State>((set, get) => {
     usage: null,
     mcpUsage: null,
     usageProgress: null,
-    mcp: null,
+    mcp: loadLastMcp(),
     mcpConfigured: null,
     mcpBusy: false,
     mcpError: null,
@@ -254,13 +271,22 @@ export const useStore = create<State>((set, get) => {
       if (get().mcpBusy) return;
       set({ mcpBusy: true, mcpError: null });
       // Best effort: the check below lists every server anyway, and reports its own errors.
-      if (!get().mcp) api.mcpConfigured().then((servers) => set({ mcpConfigured: servers }), () => {});
+      api.mcpConfigured().then((servers) => set({ mcpConfigured: servers }), () => {});
       try {
-        set({ mcp: await api.mcpStatus() });
+        get().setMcp(await api.mcpStatus());
       } catch (e) {
         set({ mcpError: errorText(e) });
       } finally {
         set({ mcpBusy: false });
+      }
+    },
+
+    setMcp: (mcp) => {
+      set({ mcp });
+      try {
+        localStorage.setItem(MCP_KEY, JSON.stringify(mcp));
+      } catch {
+        // Full or blocked storage: the next launch checks from scratch.
       }
     },
 

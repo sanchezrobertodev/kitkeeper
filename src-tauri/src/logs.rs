@@ -41,6 +41,7 @@ pub enum Area {
     Uninstall,
     Reinstall,
     Install,
+    Mcp,
 }
 
 impl From<Action> for Area {

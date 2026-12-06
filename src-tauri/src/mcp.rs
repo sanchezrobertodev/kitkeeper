@@ -2,12 +2,13 @@
 //! URLs are cut down to their host and commands to their program name here, before anything
 //! reaches the UI, so tokens in paths, queries or arguments never leave this module.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use futures::StreamExt;
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::model::now_ms;
@@ -41,6 +42,29 @@ pub struct McpServer {
     pub transport: Option<String>,
     pub state: McpState,
     pub reason: Option<String>,
+    /// Where a server you added is configured; `None` for plugins' servers and connectors.
+    pub scope: Option<McpScope>,
+    /// The folder a local or project server belongs to, with the home folder written as `~`.
+    pub folder: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum McpScope {
+    User,
+    Local,
+    Project,
+}
+
+impl McpScope {
+    /// The value of `claude mcp remove -s`.
+    pub fn flag(self) -> &'static str {
+        match self {
+            McpScope::User => "user",
+            McpScope::Local => "local",
+            McpScope::Project => "project",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -50,19 +74,53 @@ pub struct McpReport {
     pub checked_at: u64,
 }
 
-/// The CLI connects to every server, so this takes as long as the slowest one.
+/// The CLI connects to every server, so this takes as long as the slowest one. `claude mcp list`
+/// runs in the home folder; servers that belong to other folders are checked in their folder.
 pub async fn status() -> Result<McpReport, String> {
-    let out = proc::run(
-        "claude",
-        &["mcp", "list"],
-        Some(&paths::home()),
-        Duration::from_secs(180),
-    )
-    .await?;
-    let servers = parse(&out.stdout);
+    let own = own();
+    let home = paths::home();
+    let elsewhere: Vec<Own> = own.iter().filter(|o| !o.in_home).cloned().collect();
+    let (out, checked) = futures::join!(
+        proc::run("claude", &["mcp", "list"], Some(&home), Duration::from_secs(180)),
+        // Each starts a `claude`, so four at a time.
+        futures::stream::iter(elsewhere)
+            .map(|o| async move {
+                let r = check_in(&o.server.name, &o.dir).await;
+                (o, r)
+            })
+            .buffered(4)
+            .collect::<Vec<_>>()
+    );
+    let out = out?;
+    let mut servers = parse(&out.stdout);
     if servers.is_empty() && !out.success() {
         return Err(format!("`claude mcp list` failed: {}", out.stderr.trim()));
     }
+    for s in servers.iter_mut().filter(|s| s.plugin.is_none() && !s.claude_ai) {
+        if let Some(o) = own.iter().find(|o| o.in_home && o.server.name == s.name) {
+            s.scope = o.server.scope;
+            s.folder = o.server.folder.clone();
+        }
+    }
+    servers.extend(checked.into_iter().map(|(o, r)| {
+        let c = r.unwrap_or_else(|e| McpCheck {
+            state: McpState::Unknown,
+            reason: Some(e),
+        });
+        McpServer {
+            state: c.state,
+            reason: c.reason,
+            ..o.server
+        }
+    }));
+    // A server removed while the check ran (from the screen or a terminal) is gone, though the check saw it.
+    let now = self::own();
+    servers.retain(|s| {
+        s.scope.is_none()
+            || now
+                .iter()
+                .any(|o| o.server.name == s.name && o.server.scope == s.scope && o.server.folder == s.folder)
+    });
     Ok(McpReport {
         servers,
         checked_at: now_ms(),
@@ -95,53 +153,164 @@ pub fn parse(out: &str) -> Vec<McpServer> {
                 transport: c.name("transport").map(|t| t.as_str().to_uppercase()),
                 reason,
                 state,
+                scope: None,
+                folder: None,
             }
         })
         .collect()
 }
 
-/// The servers added with `claude mcp add` that `status` will find: user scope, and local scope for
-/// the home folder, where it runs. Read from `.claude.json` in milliseconds, so the screen can list
-/// them before the check. Plugins' servers come from the scan; connectors and `.mcp.json` servers
-/// show once checked.
+/// The servers added with `claude mcp add` or a `.mcp.json`, unchecked. Read from the config in
+/// milliseconds, so the screen can list them before the check. Plugins' servers come from the scan;
+/// connectors show once checked.
 pub fn configured() -> Vec<McpServer> {
-    read_json(&paths::claude_json()).map_or_else(Vec::new, |c| from_config(&c, &paths::home()))
+    own().into_iter().map(|o| o.server).collect()
 }
 
-fn from_config(config: &Value, home: &Path) -> Vec<McpServer> {
-    let norm = |p: &str| {
-        let p = p.replace('\\', "/").trim_end_matches('/').to_string();
-        if cfg!(windows) { p.to_lowercase() } else { p }
-    };
-    let home = norm(&home.to_string_lossy());
-    let local = config
-        .get("projects")
-        .and_then(Value::as_object)
-        .and_then(|p| p.iter().find(|(dir, _)| norm(dir) == home))
-        .and_then(|(_, p)| p.get("mcpServers"));
-    let mut out: Vec<McpServer> = Vec::new();
-    // Local scope wins over user scope for the same name, as in `claude mcp list`.
-    for (name, c) in [local, config.get("mcpServers")]
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_object)
-        .flatten()
-    {
-        if out.iter().any(|s| &s.name == name) {
-            continue;
+/// A server from your config, and the folder `claude` has to run in to see it.
+#[derive(Debug, Clone)]
+struct Own {
+    server: McpServer,
+    dir: PathBuf,
+    /// `claude mcp list` sees it from the home folder.
+    in_home: bool,
+}
+
+/// Claude Code keeps a folder's entry after the folder is deleted; nothing can start or remove its servers.
+fn own() -> Vec<Own> {
+    read_json(&paths::claude_json()).map_or_else(Vec::new, |c| {
+        from_config(&c, &paths::home(), |dir| read_json(&dir.join(".mcp.json")))
+            .into_iter()
+            .filter(|o| o.dir.is_dir())
+            .collect()
+    })
+}
+
+/// User scope, and each folder's local servers and `.mcp.json`. Claude Code keys a folder by the
+/// path it was started in, letter case included, so `claude` has to run in that exact spelling.
+fn from_config(config: &Value, home: &Path, mcp_json: impl Fn(&Path) -> Option<Value>) -> Vec<Own> {
+    let slashes = |p: &str| p.replace('\\', "/").trim_end_matches('/').to_string();
+    let home_key = slashes(&home.to_string_lossy());
+    // Case-sensitive like the keys, so `c:/Users/me` and `C:/Users/me` stay two rows with two names.
+    let shown = |key: &str| {
+        if key == home_key {
+            "~".to_string()
+        } else if key.starts_with(&format!("{home_key}/")) {
+            format!("~{}", &key[home_key.len()..])
+        } else {
+            key.to_string()
         }
-        let text = |key: &str| c.get(key).and_then(Value::as_str);
-        out.push(McpServer {
-            plugin: None,
-            claude_ai: false,
-            name: name.clone(),
-            target: text("url").or(text("command")).and_then(target),
-            transport: text("type").filter(|t| *t != "stdio").map(str::to_uppercase),
-            state: McpState::Checking,
-            reason: None,
+    };
+    let servers = |v: Option<&Value>| -> Vec<(String, Value)> {
+        v.and_then(|v| v.get("mcpServers"))
+            .and_then(Value::as_object)
+            .map(|m| m.iter().map(|(n, c)| (n.clone(), c.clone())).collect())
+            .unwrap_or_default()
+    };
+    let mut out: Vec<Own> = Vec::new();
+    let mut push = |name: String, c: &Value, scope: McpScope, key: &str| {
+        let in_home = key == home_key;
+        // In the home folder local, project and user scope share names; the first wins, as in `claude mcp list`.
+        if in_home && out.iter().any(|o| o.in_home && o.server.name == name) {
+            return;
+        }
+        // A folder can have several keys (`C:/x`, `C:\x`, `c:/x`). Local scope goes by the key, so only the
+        // slashes are the same place; a `.mcp.json` is one file whatever the case on Windows.
+        let place = |k: &str| {
+            if scope == McpScope::Project && cfg!(windows) {
+                k.to_lowercase()
+            } else {
+                k.to_string()
+            }
+        };
+        if out.iter().any(|o| {
+            o.server.name == name
+                && o.server.scope == Some(scope)
+                && place(&slashes(&o.dir.to_string_lossy())) == place(key)
+        }) {
+            return;
+        }
+        let text = |k: &str| c.get(k).and_then(Value::as_str);
+        out.push(Own {
+            server: McpServer {
+                plugin: None,
+                claude_ai: false,
+                name,
+                target: text("url").or(text("command")).and_then(target),
+                transport: text("type").filter(|t| *t != "stdio").map(str::to_uppercase),
+                state: McpState::Checking,
+                reason: None,
+                scope: Some(scope),
+                folder: (scope != McpScope::User).then(|| shown(key)),
+            },
+            dir: PathBuf::from(if cfg!(windows) {
+                key.replace('/', "\\")
+            } else {
+                key.to_string()
+            }),
+            in_home,
         });
+    };
+    // A `.mcp.json` server runs once approved, and Claude Code keeps that per spelling of the folder.
+    // Of several spellings the home folder's goes first (`claude mcp list` checks it), then one that approved it.
+    let mut shared = Vec::new();
+    for (key, p) in config.get("projects").and_then(Value::as_object).into_iter().flatten() {
+        let key = slashes(key);
+        for (name, c) in servers(Some(p)) {
+            push(name, &c, McpScope::Local, &key);
+        }
+        let all = p.get("enableAllProjectMcpServers").and_then(Value::as_bool) == Some(true);
+        let enabled = p.get("enabledMcpjsonServers").and_then(Value::as_array);
+        for (name, c) in servers(mcp_json(&PathBuf::from(&key)).as_ref()) {
+            let approved = all || enabled.is_some_and(|a| a.iter().any(|v| v.as_str() == Some(name.as_str())));
+            shared.push((key != home_key, !approved, name, c, key.clone()));
+        }
+    }
+    shared.sort_by_key(|s| (s.0, s.1));
+    for (_, _, name, c, key) in shared {
+        push(name, &c, McpScope::Project, &key);
+    }
+    for (name, c) in servers(Some(config)) {
+        push(name, &c, McpScope::User, &home_key);
     }
     out
+}
+
+fn find_own(name: &str, scope: McpScope, folder: Option<&str>) -> Result<Own, String> {
+    own()
+        .into_iter()
+        .find(|o| o.server.name == name && o.server.scope == Some(scope) && o.server.folder.as_deref() == folder)
+        .ok_or_else(|| format!("{name} is no longer in your Claude Code config."))
+}
+
+/// Removes a server you added with `claude mcp remove`, in the folder it belongs to. It's looked up
+/// in the config again, so the UI can't send the command anywhere else.
+pub async fn remove(name: &str, scope: McpScope, folder: Option<&str>) -> Result<(), String> {
+    if !server_name(name) {
+        return Err(format!("Not an MCP server name: {name}"));
+    }
+    let o = find_own(name, scope, folder)?;
+    let out = proc::run(
+        "claude",
+        &["mcp", "remove", name, "-s", scope.flag()],
+        Some(&o.dir),
+        Duration::from_secs(60),
+    )
+    .await?;
+    if out.success() {
+        return Ok(());
+    }
+    let text = if out.stderr.trim().is_empty() {
+        &out.stdout
+    } else {
+        &out.stderr
+    };
+    Err(hosts_only(
+        text.lines()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("`claude mcp remove` failed")
+            .trim(),
+    ))
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -152,18 +321,21 @@ pub struct McpCheck {
 }
 
 /// Checks one server through `claude mcp get <name>`, about a second. `name` is the full name
-/// `claude mcp list` shows (`plugin:<plugin>:<server>` for a plugin's).
-pub async fn check(name: &str) -> Result<McpCheck, String> {
+/// `claude mcp list` shows (`plugin:<plugin>:<server>` for a plugin's); a server you added is
+/// checked in its folder.
+pub async fn check(name: &str, scope: Option<McpScope>, folder: Option<&str>) -> Result<McpCheck, String> {
+    let dir = match scope {
+        Some(scope) => find_own(name, scope, folder)?.dir,
+        None => paths::home(),
+    };
+    check_in(name, &dir).await
+}
+
+async fn check_in(name: &str, dir: &Path) -> Result<McpCheck, String> {
     if !server_name(name) {
         return Err(format!("Not an MCP server name: {name}"));
     }
-    let out = proc::run(
-        "claude",
-        &["mcp", "get", name],
-        Some(&paths::home()),
-        Duration::from_secs(90),
-    )
-    .await?;
+    let out = proc::run("claude", &["mcp", "get", name], Some(dir), Duration::from_secs(90)).await?;
     parse_get(&out.stdout).ok_or_else(|| {
         let text = if out.stdout.trim().is_empty() {
             &out.stderr
@@ -348,33 +520,113 @@ blender: uvx blender-mcp - ⏸ Pending approval
             },
             "projects": {
                 "C:/Users/me": { "mcpServers": { "blender": { "type": "stdio", "command": "uvx", "args": ["blender-mcp"] } } },
-                "C:/Users/me/other": { "mcpServers": { "elsewhere": { "command": "x" } } }
+                "C:/Users/me/app": { "mcpServers": { "notes": { "command": "node" } } },
+                "c:/Work": {}
             }
         });
         let home = if cfg!(windows) {
-            "C:\\Users\\Me\\"
+            "C:\\Users\\me\\"
         } else {
             "C:/Users/me"
         };
-        let s = from_config(&config, Path::new(home));
-        let got: Vec<_> = s
+        // `.mcp.json` files: one in the home folder, one in c:/Work.
+        let mcp_json = |dir: &Path| match dir.to_string_lossy().as_ref() {
+            "C:/Users/me" => Some(serde_json::json!({ "mcpServers": { "lint": { "command": "npx" } } })),
+            "c:/Work" => Some(
+                serde_json::json!({ "mcpServers": { "tracker": { "type": "sse", "url": "https://t.example.com/sse?k=secret" } } }),
+            ),
+            _ => None,
+        };
+        let own = from_config(&config, Path::new(home), mcp_json);
+        let got: Vec<_> = own
             .iter()
-            .map(|s| (s.name.as_str(), s.target.as_deref(), s.transport.as_deref()))
+            .map(|o| {
+                let s = &o.server;
+                (
+                    s.name.as_str(),
+                    s.scope,
+                    s.folder.as_deref(),
+                    o.in_home,
+                    s.target.as_deref(),
+                    s.transport.as_deref(),
+                )
+            })
             .collect();
+        use McpScope::*;
         assert_eq!(
             got,
             [
-                ("blender", Some("uvx"), None),
-                ("docs", Some("mcp.example.com"), Some("HTTP")),
-                ("rea", Some("node"), None)
+                // The home folder's local blender hides the user-scope one, as `claude mcp list` does.
+                ("blender", Some(Local), Some("~"), true, Some("uvx"), None),
+                ("notes", Some(Local), Some("~/app"), false, Some("node"), None),
+                ("lint", Some(Project), Some("~"), true, Some("npx"), None),
+                (
+                    "tracker",
+                    Some(Project),
+                    Some("c:/Work"),
+                    false,
+                    Some("t.example.com"),
+                    Some("SSE")
+                ),
+                ("docs", Some(User), None, true, Some("mcp.example.com"), Some("HTTP")),
+                ("rea", Some(User), None, true, Some("node"), None),
             ]
         );
-        assert!(s.iter().all(|s| s.state == McpState::Checking && s.plugin.is_none()));
-        let json = serde_json::to_string(&s).unwrap();
-        for leak in ["secret", "rea.mjs", "/v1", "Program Files"] {
+        // `claude` runs in the folder spelled exactly as the key, lower-case drive letter included.
+        let sep = |p: &str| {
+            if cfg!(windows) {
+                p.replace('/', "\\")
+            } else {
+                p.to_string()
+            }
+        };
+        assert_eq!(own[3].dir, PathBuf::from(sep("c:/Work")));
+        assert_eq!(own[1].dir, PathBuf::from(sep("C:/Users/me/app")));
+        assert!(
+            own.iter()
+                .all(|o| o.server.state == McpState::Checking && o.server.plugin.is_none())
+        );
+        let json = serde_json::to_string(&own.iter().map(|o| &o.server).collect::<Vec<_>>()).unwrap();
+        for leak in ["secret", "rea.mjs", "/v1", "/sse", "Program Files"] {
             assert!(!json.contains(leak), "{leak} leaked: {json}");
         }
-        assert!(from_config(&serde_json::json!({}), Path::new(home)).is_empty());
+        assert!(from_config(&serde_json::json!({}), Path::new(home), |_| None).is_empty());
+    }
+
+    #[test]
+    fn one_row_per_place() {
+        // Old and new spellings of one folder: backslashes, and the drive letter's case.
+        let config = serde_json::json!({ "projects": {
+            "C:/Work": { "mcpServers": { "notes": { "command": "node" } } },
+            "C:\\Work": { "mcpServers": { "notes": { "command": "node" } } },
+            "c:/Work": { "enabledMcpjsonServers": ["graft"] }
+        }});
+        let graft = |_: &Path| Some(serde_json::json!({ "mcpServers": { "graft": { "command": "npx" } } }));
+        let own = from_config(&config, Path::new("C:/Users/me"), graft);
+        let rows: Vec<_> = own
+            .iter()
+            .map(|o| (o.server.name.as_str(), o.server.scope, o.server.folder.as_deref()))
+            .collect();
+        use McpScope::*;
+        // The spelling that approved graft is the one checked.
+        let mut want = vec![
+            ("notes", Some(Local), Some("C:/Work")),
+            ("graft", Some(Project), Some("c:/Work")),
+        ];
+        // A `.mcp.json` is one file whatever the case on Windows, not elsewhere.
+        if !cfg!(windows) {
+            want.push(("graft", Some(Project), Some("C:/Work")));
+        }
+        assert_eq!(rows, want);
+
+        // Local servers go by the exact key, so two spellings are two places, and keep two names.
+        let config = serde_json::json!({ "projects": {
+            "C:/Users/me/app": { "mcpServers": { "notes": { "command": "node" } } },
+            "c:/Users/me/app": { "mcpServers": { "notes": { "command": "node" } } }
+        }});
+        let own = from_config(&config, Path::new("C:/Users/me"), |_| None);
+        let folders: Vec<_> = own.iter().map(|o| o.server.folder.as_deref()).collect();
+        assert_eq!(folders, [Some("~/app"), Some("c:/Users/me/app")]);
     }
 
     #[test]
