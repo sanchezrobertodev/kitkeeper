@@ -34,7 +34,7 @@ const costOf = (list: Item[]) => list.reduce((n, i) => n + (i.cost?.total ?? 0),
 const FIRST = 10;
 const tokens = (i: Item) => (i.cost?.total ? t("cleanup.tokens", { tokens: shortCount(i.cost.total) }) : null);
 
-/** Ids picked with checkboxes; `set` turns a group of ids on or off together. */
+/** A set of ids (checkbox picks, open groups); `set` turns some on or off together, on a copy. */
 function usePicked() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const set = (ids: string[], on: boolean) =>
@@ -307,7 +307,7 @@ function Removed({ removed, busy, onError }: { removed: Item[]; busy: Set<string
   const t = useT();
   const confirm = useStore((s) => s.confirm);
   const { picked, set } = usePicked();
-  const [open, setOpen] = useState<Set<string>>(new Set());
+  const { picked: open, set: setOpen } = usePicked();
   const free = removed.filter((i) => !busy.has(i.id));
   const chosen = free.filter((i) => picked.has(i.id));
   const groups = new Map<string, Item[]>();
@@ -369,7 +369,7 @@ function Removed({ removed, busy, onError }: { removed: Item[]; busy: Set<string
                   <button
                     type="button"
                     aria-expanded={isOpen}
-                    onClick={() => setOpen((o) => (o.delete(key) ? new Set(o) : new Set(o).add(key)))}
+                    onClick={() => setOpen([key], !isOpen)}
                     className="flex max-w-full items-center gap-1.5 rounded text-left text-[13px] font-medium hover:underline"
                   >
                     {isOpen ? <ChevronDown aria-hidden className="size-4 shrink-0 text-muted" /> : <ChevronRight aria-hidden className="size-4 shrink-0 text-muted" />}
