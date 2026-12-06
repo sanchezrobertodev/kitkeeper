@@ -6,6 +6,8 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-06
+
 ### Added
 
 - **Clean Up: unused skills.** Skills you installed yourself (not a plugin's) that weren't used in the last 30 days are listed with the tokens they cost every session, so you can uninstall the ones you don't need. Long lists show the 10 costliest first.
@@ -232,7 +234,8 @@ First release of Skillshelf, a desktop app for the skills and plugins you've ins
 - Filter, sort and search by type, status, source, marketplace/repo and on/off state.
 - Enable/disable plugins, uninstall items (always with a confirmation), and open an item's folder or source repo.
 
-[Unreleased]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/e5afe13...v0.9.0
 [0.8.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.7.0...e5afe13
