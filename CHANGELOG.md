@@ -6,6 +6,17 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+### Added
+
+- **Clean Up: unused skills.** Skills you installed yourself (not a plugin's) that weren't used in the last 30 days are listed with the tokens they cost every session, so you can uninstall the ones you don't need. Long lists show the 10 costliest first.
+- **Clean Up: a summary on top.** One line says how many tokens you could free and how many sections need a look, with a button per section that jumps to it.
+
+### Changed
+
+- **Plugins and skills installed in the last 30 days are no longer called unused,** in Clean Up, the Overview, the tray and the Library's Unused filter. Clean Up says how many it left out.
+- **Clean Up: skills removed upstream are grouped by repo and commit,** so a commit's message shows once. Pick skills or whole groups with checkboxes and uninstall them with one button.
+- **Clean Up: sections with nothing to do fold into one line each,** and the plugins your organization manages into one line with their tokens and a **Show** button.
+
 ## [0.10.0] - 2026-12-06
 
 ### Added

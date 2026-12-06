@@ -23,7 +23,9 @@ contrast:
 i18n:
 	node scripts/i18n.mjs
 
+## test: the unused rules in src/lib/insights.ts, then the Rust tests
 test:
+	node --experimental-strip-types --no-warnings scripts/insights-check.ts
 	cargo test $(CARGO_MANIFEST)
 
 lint:

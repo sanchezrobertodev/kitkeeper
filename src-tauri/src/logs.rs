@@ -192,7 +192,7 @@ fn clean(message: &str, home: &str) -> String {
 }
 
 /// Milliseconds since 1970 as `YYYY-MM-DDTHH:MM:SS.mmmZ` (Howard Hinnant's days-to-civil).
-fn utc(ms: u64) -> String {
+pub(crate) fn utc(ms: u64) -> String {
     let (days, rem) = ((ms / DAY_MS) as i64, ms % DAY_MS);
     let z = days + 719_468;
     let era = z.div_euclid(146_097);

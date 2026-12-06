@@ -11,7 +11,7 @@ A desktop app for the skills and plugins you've installed for Claude Code. It ru
 - **Update** one item from its row, the right-click menu, the details panel or the tray, or several with **Update all**: a review sheet where you untick what to skip. A batch shows its progress and has a **Stop** button.
 - **See what each item costs**: an estimate of the tokens it adds to every session, and how often you used it in the last 30 days, counted from your local transcripts (see below).
 - **Discover plugins** from the marketplaces you've added, and install them after a review of what they would run without asking, their context cost and their contents.
-- **Clean up**: unused plugins, plugins with hooks, org-managed plugins (locked), and skills that moved or were removed upstream, with Turn off, Uninstall and Reinstall.
+- **Clean up**: a summary of the tokens you could free, then unused plugins and skills, MCP servers waiting for sign-in, plugins with hooks, and skills that moved or were removed upstream (grouped by commit), with Turn off, Uninstall and Reinstall. Org-managed plugins fold into one locked line.
 - **Check MCP servers**: each server's status, grouped by plugin, with the reason when it can't connect.
 - **Filter, sort and search** by type, status, source, marketplace/repo, on/off state, and Unused, Has issues, Has hooks or Mods. Sort by context cost or uses too. Each filter option shows a count.
 - **Turn plugins on and off**, **uninstall** items (always with a confirmation), and open an item's folder or source repo.
@@ -80,7 +80,7 @@ Use one heading per release with the version in it (`## 1.4.0`, `## [1.4.0] - 20
 
 - **Context cost** estimates the tokens an item adds to every session: the names and descriptions of its skills, commands and agents, which Claude Code always sends. It counts about 4 characters per token, so treat it as a rough guide. MCP tool definitions and hook output can't be known without running them, so they aren't counted. The total is in the window title.
 - **Usage** counts skill, command, agent and plugin MCP calls in your session transcripts (`~/.claude/projects/**/*.jsonl`). The first count reads them all in the background; after that, only what was added since. The counts are cached in the app data folder. The code that reads them makes no network requests: your transcripts never leave your PC.
-- **Unused** means a plugin that is on and had no uses in 30 days. Plugins with hooks (mods included) and org-managed plugins never count as unused: hooks don't show up in transcripts, and org-managed plugins can't be uninstalled.
+- **Unused** means a plugin that is on and had no uses in 30 days, or (in Clean Up) a skill you installed yourself that loads in every session and had none. Anything installed less than 30 days ago isn't judged yet; for a skill you made yourself, that's its folder's creation date. Plugins with hooks (mods included) and org-managed plugins never count as unused: hooks don't show up in transcripts, and org-managed plugins can't be uninstalled.
 
 ## Uninstalling
 

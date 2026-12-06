@@ -135,11 +135,20 @@ fn base_item(dir: &Path, id: String, source: Source) -> Item {
     item
 }
 
+/// When the folder was made, as an ISO date; None where the file system doesn't keep it.
+fn created(dir: &Path) -> Option<String> {
+    let at = std::fs::metadata(dir).ok()?.created().ok()?;
+    let ms = at.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
+    Some(crate::logs::utc(ms as u64))
+}
+
 fn user_skill(dir: &Path, lock: &HashMap<String, LockEntry>) -> Item {
     let folder = dir_name(dir);
     let Some(entry) = lock.get(&folder) else {
         let mut item = base_item(dir, format!("skill:{folder}"), Source::Local);
         item.scope = Some("global".into());
+        // No installer records a date, so the folder's creation time tells Clean Up how new it is.
+        item.installed_at = created(dir);
         return item;
     };
 
@@ -240,5 +249,11 @@ mod tests {
         );
         let local = user_skill(&dirs[1], &lock);
         assert_eq!(local.source, Source::Local);
+        // Made just now, so Clean Up won't call it unused yet (some Linux file systems keep no creation time).
+        let today = crate::logs::utc(crate::model::now_ms());
+        assert!(local.installed_at.as_ref().is_none_or(|at| at[..10] == today[..10]));
+        if cfg!(any(windows, target_os = "macos")) {
+            assert!(local.installed_at.is_some());
+        }
     }
 }

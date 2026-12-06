@@ -44,6 +44,7 @@ jobs:
       - run: npm run build
       - run: node scripts/contrast.mjs
       - run: node scripts/i18n.mjs
+      - run: node --experimental-strip-types --no-warnings scripts/insights-check.ts
       - run: cargo test --manifest-path src-tauri/Cargo.toml
 
   bundle:
