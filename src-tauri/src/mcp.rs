@@ -81,39 +81,101 @@ pub fn parse(out: &str) -> Vec<McpServer> {
                     None => (None, false, full.to_string()),
                 },
             };
-            let (status, reason) = match c["status"].split_once(" — ") {
-                Some((s, r)) => (s, Some(hosts_only(r))),
-                None => (&c["status"], None),
-            };
-            let lower = status.to_lowercase();
-            let state = if lower.starts_with("connected") {
-                McpState::Connected
-            } else if lower.contains("auth") {
-                McpState::NeedsAuth
-            } else if lower.starts_with("failed") {
-                McpState::Failed
-            } else if lower.contains("not configured") {
-                McpState::NotConfigured
-            } else if lower.contains("pending") || lower.contains("approv") {
-                McpState::Pending
-            } else {
-                McpState::Unknown
-            };
+            let McpCheck { state, reason } = status_of(&c["status"]);
             McpServer {
                 plugin,
                 claude_ai,
                 name,
                 target: target(c["target"].trim()),
                 transport: c.name("transport").map(|t| t.as_str().to_uppercase()),
-                reason: if state == McpState::Unknown {
-                    Some(hosts_only(status))
-                } else {
-                    reason
-                },
+                reason,
                 state,
             }
         })
         .collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpCheck {
+    pub state: McpState,
+    pub reason: Option<String>,
+}
+
+/// Checks one server through `claude mcp get <name>`, about a second. `name` is the full name
+/// `claude mcp list` shows (`plugin:<plugin>:<server>` for a plugin's).
+pub async fn check(name: &str) -> Result<McpCheck, String> {
+    if !server_name(name) {
+        return Err(format!("Not an MCP server name: {name}"));
+    }
+    let out = proc::run(
+        "claude",
+        &["mcp", "get", name],
+        Some(&paths::home()),
+        Duration::from_secs(90),
+    )
+    .await?;
+    parse_get(&out.stdout).ok_or_else(|| {
+        let text = if out.stdout.trim().is_empty() {
+            &out.stderr
+        } else {
+            &out.stdout
+        };
+        hosts_only(
+            text.lines()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or("`claude mcp get` failed")
+                .trim(),
+        )
+    })
+}
+
+/// The name goes to a command line (through cmd.exe when `claude` is a .cmd shim), so only the
+/// characters server names use, and never an option.
+fn server_name(name: &str) -> bool {
+    !name.is_empty() && !name.starts_with('-') && name.chars().all(|c| c.is_alphanumeric() || " .:_-".contains(c))
+}
+
+/// The `Status: <icon> <status>` line of `claude mcp get`, and its `Issue:` line, where `get` puts
+/// the failure detail that `list` appends to the status.
+pub fn parse_get(out: &str) -> Option<McpCheck> {
+    let field = |name: &str| out.lines().find_map(|l| l.trim().strip_prefix(name)).map(str::trim);
+    let rest = field("Status:")?;
+    let mut check = status_of(rest.split_once(' ').map_or(rest, |(_, s)| s));
+    if check.reason.is_none() {
+        check.reason = field("Issue:").filter(|s| !s.is_empty()).map(hosts_only);
+    }
+    Some(check)
+}
+
+/// `Connected`, `Failed to connect — <reason>`…; URLs in the reason are cut to their host.
+fn status_of(text: &str) -> McpCheck {
+    let (status, reason) = match text.split_once(" — ") {
+        Some((s, r)) => (s, Some(hosts_only(r))),
+        None => (text, None),
+    };
+    let lower = status.to_lowercase();
+    let state = if lower.starts_with("connected") {
+        McpState::Connected
+    } else if lower.contains("auth") {
+        McpState::NeedsAuth
+    } else if lower.starts_with("failed") {
+        McpState::Failed
+    } else if lower.contains("not configured") {
+        McpState::NotConfigured
+    } else if lower.contains("pending") || lower.contains("approv") {
+        McpState::Pending
+    } else {
+        McpState::Unknown
+    };
+    McpCheck {
+        reason: if state == McpState::Unknown {
+            Some(hosts_only(status))
+        } else {
+            reason
+        },
+        state,
+    }
 }
 
 fn host(url: &str) -> Option<String> {
@@ -194,6 +256,52 @@ blender: uvx blender-mcp - ⏸ Pending approval
         assert_eq!((s[7].plugin.as_deref(), s[7].name.as_str()), (None, "rea"));
         assert_eq!(s[7].target.as_deref(), Some("node"));
         assert_eq!(s[8].state, McpState::Pending);
+    }
+
+    #[test]
+    fn parses_one_server_from_mcp_get() {
+        // Real `claude mcp get` output, URL path and token made up.
+        let out = "plugin:runpod:runpod:\n  Scope: Dynamic config (from command line)\n  Status: ! Needs authentication\n  Type: http\n  URL: https://mcp.runpod.io/x?token=secret\n";
+        assert_eq!(
+            parse_get(out),
+            Some(McpCheck {
+                state: McpState::NeedsAuth,
+                reason: None
+            })
+        );
+        let failed = "x:\n  Status: ✘ Failed to connect — Not found at https://api.definite.app/mcp?k=secret\n";
+        assert_eq!(
+            parse_get(failed),
+            Some(McpCheck {
+                state: McpState::Failed,
+                reason: Some("Not found at api.definite.app".into())
+            })
+        );
+        // The documented form: the detail on its own `Issue:` line.
+        let issue = "x:\n  Status: ✘ Failed to connect\n  Type: http\n  URL: https://api.definite.app/mcp?k=secret\n  Issue: HTTP 404 from https://api.definite.app/mcp?k=secret\n";
+        assert_eq!(
+            parse_get(issue),
+            Some(McpCheck {
+                state: McpState::Failed,
+                reason: Some("HTTP 404 from api.definite.app".into())
+            })
+        );
+        assert_eq!(parse_get("No MCP server named \"x\". Configured servers: rea"), None);
+    }
+
+    #[test]
+    fn only_server_names_reach_the_command_line() {
+        for ok in [
+            "rea",
+            "plugin:runpod:runpod",
+            "claude.ai Claude Docs",
+            "unity-editor-mcp",
+        ] {
+            assert!(server_name(ok), "{ok}");
+        }
+        for bad in ["rea & calc", "-h", "a\"b", "x|y", "%PATH%", ""] {
+            assert!(!server_name(bad), "{bad}");
+        }
     }
 
     #[test]

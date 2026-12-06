@@ -1,4 +1,4 @@
-//! How often each skill, command, agent and plugin MCP server was used, counted from the session
+//! How often each skill, command, agent and MCP server was used, counted from the session
 //! transcripts in ~/.claude/projects. Only bytes appended since the last run are read, and the
 //! uses found are cached in the app data folder. This module has no network code: transcripts never
 //! leave the machine.
@@ -18,7 +18,7 @@ use crate::paths;
 
 const WINDOW_DAYS: u32 = 30;
 /// Bump when the counting rules change, so old caches are rebuilt.
-const INDEX_VERSION: u32 = 2;
+const INDEX_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -35,11 +35,13 @@ pub struct Usage {
 #[serde(rename_all = "camelCase")]
 pub struct UsageReport {
     pub by_item: HashMap<String, Usage>,
+    /// Each MCP server by the name its tools carry: `plugin_<plugin>_<server>`, or its own name.
+    pub by_mcp: HashMap<String, Usage>,
     pub files: usize,
     pub indexed_at: u64,
 }
 
-/// Uses of one key (`skill:x`, `command:x`, `agent:x`, `mcp:plugin_p_server`).
+/// Uses of one key (`skill:x`, `command:x`, `agent:x`, `mcp:plugin_p_server`, `mcp:server`).
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Counts {
     /// Day number (days since 1970-01-01, UTC) → uses.
@@ -117,6 +119,11 @@ pub fn report(items: &[Item], cache: &Path, mut on_progress: impl FnMut(u64, u64
         by_item: items
             .iter()
             .map(|i| (i.id.clone(), usage_for(i, &index, &root, &all, today)))
+            .collect(),
+        by_mcp: all
+            .keys()
+            .filter_map(|k| k.strip_prefix("mcp:"))
+            .map(|s| (s.to_string(), sum(&all, today, |k| k.strip_prefix("mcp:") == Some(s))))
             .collect(),
         files: files.len(),
         indexed_at: now_ms(),
@@ -225,9 +232,8 @@ struct Message {
 /// user's slash commands count; the same names inside tool results or request snapshots are ignored.
 fn uses_in_line(line: &[u8]) -> Vec<(String, String, String)> {
     static MARKER: OnceLock<Regex> = OnceLock::new();
-    let marker = MARKER.get_or_init(|| {
-        Regex::new(r#""name":"Skill"|"subagent_type":"|<command-name>/|"name":"mcp__plugin_"#).unwrap()
-    });
+    let marker =
+        MARKER.get_or_init(|| Regex::new(r#""name":"Skill"|"subagent_type":"|<command-name>/|"name":"mcp__"#).unwrap());
     if !marker.is_match(line) {
         return Vec::new();
     }
@@ -258,7 +264,6 @@ fn uses_in_line(line: &[u8]) -> Vec<(String, String, String)> {
                     _ => name
                         .strip_prefix("mcp__")
                         .and_then(|r| r.split("__").next())
-                        .filter(|server| server.starts_with("plugin_"))
                         .map(|server| format!("mcp:{server}")),
                 };
                 keys.extend(key.map(|k| (id.to_string(), k)));
@@ -290,7 +295,7 @@ fn uses_in_line(line: &[u8]) -> Vec<(String, String, String)> {
 /// MCP servers; a skill gets the Skill tool and its slash command.
 fn credit(item: &Item, totals: &HashMap<&str, Counts>, today: u32) -> Usage {
     let p = &item.name;
-    let mine = |key: &str| match item.kind {
+    sum(totals, today, |key| match item.kind {
         Kind::Plugin => {
             ["skill:", "command:", "agent:"].iter().any(|kind| {
                 key.strip_prefix(kind)
@@ -298,7 +303,11 @@ fn credit(item: &Item, totals: &HashMap<&str, Counts>, today: u32) -> Usage {
             }) || key.starts_with(&format!("mcp:plugin_{p}_"))
         }
         Kind::Skill => key == format!("skill:{p}") || key == format!("command:{p}"),
-    };
+    })
+}
+
+/// The keys `mine` picks, added up: uses per day for the last 30 days, and the last use.
+fn sum(totals: &HashMap<&str, Counts>, today: u32, mine: impl Fn(&str) -> bool) -> Usage {
     let first = today.saturating_sub(WINDOW_DAYS - 1);
     let mut usage = Usage {
         uses: 0,
@@ -356,6 +365,11 @@ mod tests {
             "wireToolInputs isn't a second use"
         );
         assert_eq!(keys(MCP), ["mcp:plugin_runpod_runpod"]);
+        assert_eq!(
+            keys(&MCP.replace("plugin_runpod_runpod", "unity-editor-mcp")),
+            ["mcp:unity-editor-mcp"],
+            "servers you added count too"
+        );
         assert_eq!(keys(COMMAND), ["command:runpod:runpod-mcp"]);
         assert!(keys(MENTION).is_empty());
         assert!(keys(SNAPSHOT).is_empty());
@@ -467,6 +481,9 @@ mod tests {
         let u = credit(&skill, &totals, today);
         assert_eq!(u.uses, 0, "only the last 30 days count");
         assert_eq!(u.last_used.as_deref(), Some("2026-09-01T00:00:00Z"));
+
+        let server = sum(&totals, today, |k| k == "mcp:plugin_runpod_runpod");
+        assert_eq!((server.uses, server.daily[29]), (5, 5));
     }
 
     #[test]

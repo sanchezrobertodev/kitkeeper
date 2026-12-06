@@ -252,6 +252,9 @@ export interface McpReport {
   checkedAt: number;
 }
 
+/** One server checked again with `claude mcp get`. */
+export type McpCheck = Pick<McpServer, "state" | "reason">;
+
 // Mirrors src-tauri/src/usage.rs.
 
 export interface Usage {
@@ -264,6 +267,8 @@ export interface Usage {
 
 export interface UsageReport {
   byItem: Record<string, Usage>;
+  /** Each MCP server by the name its tools carry: `plugin_<plugin>_<server>`, or its own name. */
+  byMcp: Record<string, Usage>;
   files: number;
   indexedAt: number;
 }

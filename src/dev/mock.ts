@@ -15,6 +15,7 @@ import type {
   LogArea,
   LogEntry,
   LogLevel,
+  McpCheck,
   McpReport,
   Readme,
   Risk,
@@ -72,8 +73,8 @@ function seeded(seed: string) {
   return () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0) % 1000) / 1000;
 }
 
-function mockUsage(item: Item): Usage {
-  const rnd = seeded(item.id);
+function mockUsage(id: string): Usage {
+  const rnd = seeded(id);
   const idle = rnd() < 0.35; // about a third unused, so Clean Up has something to show
   const daily = Array.from({ length: 30 }, () => (idle ? 0 : rnd() < 0.6 ? 0 : Math.round(rnd() * 12)));
   const uses = daily.reduce((a, b) => a + b, 0);
@@ -430,6 +431,12 @@ export const mockApi = {
       ],
     };
   },
+  mcpCheck: async (name: string): Promise<McpCheck> => {
+    await wait(800);
+    if (name === "plugin:data:definite") return { state: "failed", reason: "MCP endpoint not found at api.definite.app. Check the URL in your MCP config." };
+    if (name.startsWith("plugin:vgv")) throw `No MCP server named "${name}". Configured servers: blender, plugin:runpod:runpod, rea`;
+    return { state: "connected", reason: null };
+  },
   catalog: async (): Promise<CatalogEntry[]> => {
     await wait(300);
     return mockCatalog();
@@ -443,7 +450,13 @@ export const mockApi = {
       usageListeners.forEach((l) => l({ read, total: 100 }));
       await wait(150);
     }
-    return { byItem: Object.fromEntries(items.map((i) => [i.id, mockUsage(i)])), files: 1007, indexedAt: Date.now() };
+    const servers = ["plugin_runpod_runpod", "plugin_pm-skills_atlassian", "plugin_design_figma", "plugin_pdf-viewer_pdf", "rea", "blender"];
+    return {
+      byItem: Object.fromEntries(items.map((i) => [i.id, mockUsage(i.id)])),
+      byMcp: Object.fromEntries(servers.map((s) => [s, mockUsage(s)])),
+      files: 1007,
+      indexedAt: Date.now(),
+    };
   },
   onUsageProgress: async (cb: (p: UsageProgress) => void) => {
     usageListeners.add(cb);

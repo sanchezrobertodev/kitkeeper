@@ -16,6 +16,7 @@ import type {
   LogArea,
   LogEntry,
   LogLevel,
+  McpCheck,
   McpReport,
   Readme,
   ScanResult,
@@ -41,6 +42,7 @@ const tauriApi = {
   openProjectPage: (page: ProjectPage) => invoke<void>("open_project_page", { page }),
   /** Connects to every MCP server through `claude mcp list`; takes 30–60 s. */
   mcpStatus: () => invoke<McpReport>("mcp_status"),
+  mcpCheck: (name: string) => invoke<McpCheck>("mcp_check", { name }),
   /** Plugins your marketplaces list, from their catalogs on disk. */
   catalog: () => invoke<CatalogEntry[]>("catalog"),
   openCatalogPage: (id: string) => invoke<void>("open_catalog_page", { id }),

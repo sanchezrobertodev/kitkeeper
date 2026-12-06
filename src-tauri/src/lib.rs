@@ -536,6 +536,12 @@ async fn mcp_status() -> Result<mcp::McpReport, String> {
     mcp::status().await
 }
 
+/// Checks one MCP server through `claude mcp get` (about a second).
+#[tauri::command]
+async fn mcp_check(name: String) -> Result<mcp::McpCheck, String> {
+    mcp::check(&name).await
+}
+
 #[tauri::command]
 fn get_settings(state: State<'_, AppState>) -> Settings {
     state.settings.lock().unwrap().clone()
@@ -745,6 +751,7 @@ pub fn run() {
             item_changelog,
             open_changelog_link,
             mcp_status,
+            mcp_check,
             catalog,
             open_catalog_page,
             usage,
