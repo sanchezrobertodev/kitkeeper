@@ -6,6 +6,8 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-06
+
 ### Added
 
 - **A log.** Kitkeeper writes down what it checks, updates and installs, and what fails, and keeps the last 7 days. Open the **Log** tab in the new bottom panel to read it, show only warnings and errors, copy it for a bug report or open its folder. Your home folder shows as `~`.
@@ -219,7 +221,8 @@ First release of Skillshelf, a desktop app for the skills and plugins you've ins
 - Filter, sort and search by type, status, source, marketplace/repo and on/off state.
 - Enable/disable plugins, uninstall items (always with a confirmation), and open an item's folder or source repo.
 
-[Unreleased]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/e5afe13...v0.9.0
 [0.8.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.7.0...e5afe13
 [0.7.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.6.0...v0.7.0
