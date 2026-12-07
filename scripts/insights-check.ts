@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { alsoIn, isNew, isUnused, loadsTwice, unusedItem, unusedSkill } from "../src/lib/insights.ts";
 
 const now = Date.parse("2026-12-06T00:00:00Z");
-const plugin = { id: "p", kind: "plugin", source: "marketplace", enabled: true, children: [], isMod: false, scope: "user", installedAt: "2026-10-01T00:00:00Z" } as any;
+const plugin = { id: "p", kind: "plugin", source: "marketplace", enabled: true, children: [], isMod: false, scope: "user", installedAt: "2026-10-01T00:00:00Z", meta: {}, issues: [] } as any;
 const usage = { p: { uses: 0, lastUsed: null, daily: [] }, s: { uses: 0, lastUsed: null, daily: [] }, u: { uses: 2, lastUsed: null, daily: [] } };
 
 assert.equal(isUnused(plugin, usage, now), true, "an idle plugin installed 2 months ago is unused");
@@ -38,6 +38,11 @@ assert.deepEqual(alsoIn({ ...design, description: null }, [design, kit]), [], "n
 assert.deepEqual(alsoIn(design, [design, { ...kit, enabled: false }]), [], "a plugin that's off doesn't load it");
 assert.deepEqual(alsoIn(design, [design, { ...kit, children: [{ kind: "command", name: "design" }] }]), [], "only skills count");
 assert.deepEqual(alsoIn(kit, [design, kit]), [], "plugins themselves aren't tagged");
+assert.deepEqual(alsoIn({ ...design, issues: [{ code: "link-missing" }] }, [design, kit]), [], "a skill Claude Code lost the link to doesn't load");
+const inA = { ...design, meta: { Project: "C:/a" } };
+assert.deepEqual(alsoIn(inA, [inA, { ...kit, meta: { Project: "C:/b" } }]), [], "installs in two different projects never share a session");
+assert.deepEqual(alsoIn(inA, [inA, { ...kit, meta: { Project: "C:/a" } }]).length, 1, "both in one project do");
+assert.deepEqual(alsoIn(inA, [inA, kit]).length, 1, "and a plugin on everywhere loads in that project too");
 assert.deepEqual([...loadsTwice([design, kit]).keys()], ["d"], "the map holds only skills that load twice");
 
 console.log("Unused and loads-twice rules hold.");

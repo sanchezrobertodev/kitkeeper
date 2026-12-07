@@ -42,14 +42,19 @@ export const unusedItem = (i: Item, usage: Record<string, Usage> | null, now = D
 // No description to compare isn't a match: the note offers to uninstall the copy.
 const sameText = (a: string | null, b: string | null) => !!a && !!b && a.slice(0, 40) === b.slice(0, 40);
 
+/** Loaded in the same sessions: one loads everywhere, or both belong to one project (health.rs judges duplicate names the same way). */
+const sameSessions = (a: Item, b: Item) => !a.meta.Project || !b.meta.Project || a.meta.Project === b.meta.Project;
+
 /** Enabled plugins that ship this same skill (another version of it, not just one with its name), so Claude Code loads both copies. */
 export const alsoIn = (skill: Item, items: Item[]) =>
-  skill.kind !== "skill" || skill.enabled === false
+  // A skill whose link Claude Code lost doesn't load, so it can't load twice.
+  skill.kind !== "skill" || skill.enabled === false || skill.issues.some((i) => i.code === "link-missing")
     ? []
     : items.filter(
         (p) =>
           p.kind === "plugin" &&
           p.enabled !== false &&
+          sameSessions(skill, p) &&
           p.children.some((c) => c.kind === "skill" && c.name === skill.name && sameText(c.description, skill.description)),
       );
 
