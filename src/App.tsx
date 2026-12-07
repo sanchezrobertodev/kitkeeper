@@ -20,6 +20,7 @@ import { IconButton } from "./components/ui";
 import { useT } from "./i18n";
 import { cx } from "./lib/cx";
 import { matches, sortItems } from "./lib/filter";
+import { loadsTwice } from "./lib/insights";
 import { applyTheme, onSystemThemeChange } from "./lib/prefs";
 import { useStore } from "./store";
 
@@ -94,9 +95,10 @@ export default function App() {
     [theme, palette, accent],
   );
 
+  const twice = useMemo(() => loadsTwice(items), [items]);
   const rows = useMemo(
-    () => sortItems(items.filter((i) => matches(i, filters, query, { usage, favorites })), sort.key, sort.desc, usage),
-    [items, filters, query, sort, usage, favorites],
+    () => sortItems(items.filter((i) => matches(i, filters, query, { usage, favorites, twice })), sort.key, sort.desc, usage),
+    [items, filters, query, sort, usage, favorites, twice],
   );
   const active = detailOpen ? items.find((i) => i.id === activeId) : undefined;
 
@@ -127,7 +129,7 @@ export default function App() {
           <div className={cx("flex min-h-0 flex-1 gap-3 pb-4", top ? "flex-col px-5" : "pr-5")}>
             {top ? <FilterBar /> : <FilterSidebar />}
             <div className="relative flex min-h-0 min-w-0 flex-1 gap-3">
-              <ItemList rows={rows} />
+              <ItemList rows={rows} twice={twice} short={!!active && wide} />
               {active && <DetailPanel key={active.id} item={active} overlay={!wide} />}
             </div>
           </div>

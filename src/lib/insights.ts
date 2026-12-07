@@ -34,6 +34,29 @@ export const unusedSkill = (i: Item, usage: Record<string, Usage> | null) =>
 /** An unused plugin that has been installed long enough to judge. */
 export const isUnused = (i: Item, usage: Record<string, Usage> | null, now = Date.now()) => unusedPlugin(i, usage) && !isNew(i, now);
 
+/** What Clean Up lists and the Library's Unused filter shows: an unused plugin or skill installed long enough to judge. */
+export const unusedItem = (i: Item, usage: Record<string, Usage> | null, now = Date.now()) =>
+  (unusedPlugin(i, usage) || unusedSkill(i, usage)) && !isNew(i, now);
+
+// shortcut: two different skills with the same name and the same first 40 characters of description count as one; compare files if that ever happens.
+// No description to compare isn't a match: the note offers to uninstall the copy.
+const sameText = (a: string | null, b: string | null) => !!a && !!b && a.slice(0, 40) === b.slice(0, 40);
+
+/** Enabled plugins that ship this same skill (another version of it, not just one with its name), so Claude Code loads both copies. */
+export const alsoIn = (skill: Item, items: Item[]) =>
+  skill.kind !== "skill" || skill.enabled === false
+    ? []
+    : items.filter(
+        (p) =>
+          p.kind === "plugin" &&
+          p.enabled !== false &&
+          p.children.some((c) => c.kind === "skill" && c.name === skill.name && sameText(c.description, skill.description)),
+      );
+
+/** Skill id → the plugins that load it too. */
+export const loadsTwice = (items: Item[]) =>
+  new Map(items.map((i) => [i.id, alsoIn(i, items)] as const).filter(([, by]) => by.length));
+
 /** 53271 → "53k". */
 export function shortCount(n: number): string {
   return n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);

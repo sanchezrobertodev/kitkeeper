@@ -17,7 +17,7 @@ export type SortKey = "name" | "kind" | "source" | "version" | "status" | "updat
 export const listColumns = ["type", "source", "version", "cost", "uses", "lastUsed", "updated", "installed"] as const;
 export type ListColumn = (typeof listColumns)[number];
 /** "Show only" filters that cut across type and source. */
-export type Flag = "favorite" | "mod" | "issues" | "unused" | "hooks";
+export type Flag = "favorite" | "mod" | "issues" | "unused" | "twice" | "hooks";
 /** Where the Library's filters sit: a bar above the list, or a column beside it. */
 export type FilterPlacement = "top" | "side";
 export const detailWidths = { min: 320, max: 720, initial: 380 };

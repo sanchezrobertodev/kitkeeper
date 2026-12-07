@@ -1,9 +1,9 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, CircleAlert, Columns3, Download, FilterX, Power, PowerOff, Star, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, CircleAlert, CircleCheck, Columns3, Copy, Download, FilterX, Power, PowerOff, Star, Trash2, X } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { t, type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
-import { canToggle, canUninstall, fullDate, issueText, kindLabel, modKey, relativeTime, sourceLabel } from "../lib/format";
+import { canToggle, canUninstall, fullDate, issueText, kindLabel, knownVersion, modKey, relativeTime, sourceLabel, statusLabel } from "../lib/format";
 import { loadsEverywhere, shortCount } from "../lib/insights";
 import { type ListColumn, listColumns, type SortKey } from "../lib/prefs";
 import { isActive, updatable, useStore } from "../store";
@@ -43,9 +43,9 @@ const HEADER_HEIGHT = 40;
 /** The grid columns and the width they need: past that the list scrolls sideways instead of dropping columns. */
 function layout(cols: Set<ListColumn>, selecting: boolean) {
   const px = (list: ListColumn[]) => list.filter((c) => cols.has(c)).map((c) => width[c]);
-  // Checkbox (only while selecting), name (190px at least, then the rest of the room), status and actions.
-  const fixed = [...(selecting ? [40] : []), ...px(before), 152, ...px(after), 76];
-  const tracks = [...(selecting ? ["40px"] : []), "minmax(190px,1fr)", ...[...px(before), 152, ...px(after), 76].map((w) => `${w}px`)];
+  // Checkbox (only while selecting), name (190px at least, then the rest of the room), status and the switch.
+  const fixed = [...(selecting ? [40] : []), ...px(before), 152, ...px(after), 36];
+  const tracks = [...(selecting ? ["40px"] : []), "minmax(190px,1fr)", ...[...px(before), 152, ...px(after), 36].map((w) => `${w}px`)];
   return { grid: tracks.join(" "), minWidth: 190 + fixed.reduce((a, b) => a + b, 0) + GAP * (tracks.length - 1) + 32 };
 }
 
@@ -79,18 +79,20 @@ function SortHeader({ label, k, className }: { label: string; k: SortKey; classN
 
 function VersionCell({ item }: { item: Item }) {
   const t = useT();
+  const version = knownVersion(item.version);
   const update = item.status === "updateAvailable" && item.latest && item.latest !== item.version;
+  // The orange is the Update button's alone, so the new version stays plain.
   return (
     <div className="flex min-w-0 items-center gap-1.5 font-mono text-xs">
-      <span className="truncate" title={item.version ?? undefined}>
-        {item.version ?? "—"}
+      <span className={cx("truncate", !version && "text-muted")} title={version ?? t("list.noVersion")}>
+        {version ?? "—"}
       </span>
       {update && (
         <>
           <span aria-label={t("list.versionTo")} className="text-muted">
             →
           </span>
-          <span className="truncate font-medium text-warn" title={item.latest ?? undefined}>
+          <span className="truncate" title={item.latest ?? undefined}>
             {item.latest}
           </span>
         </>
@@ -210,44 +212,55 @@ function ColumnsButton() {
   );
 }
 
-/** The Enabled switch and an Update button, so the common actions don't need the details panel. */
-function RowActions({ item, busy }: { item: Item; busy: boolean }) {
+/**
+ * An Update button when there's one to install, quiet text when it's up to date, the status chip otherwise.
+ * One orange thing per row: the button.
+ */
+function StatusCell({ item, busy }: { item: Item; busy: boolean }) {
+  const t = useT();
+  const checking = useStore((s) => s.busy === "checking");
+  const confirm = useStore((s) => s.confirm);
+  if (updatable([item]).length)
+    return (
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={t("list.update", { name: item.name })}
+        title={item.latest ? t("detail.updateTo", { version: item.latest }) : undefined}
+        disabled={busy}
+        onClick={(e) => {
+          e.stopPropagation();
+          confirm({ type: "update", items: [item] });
+        }}
+        className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-warn/35 bg-warn/12 px-2.5 text-xs font-medium text-warn transition-colors duration-150 hover:enabled:bg-warn/22 disabled:opacity-50"
+      >
+        <Download aria-hidden className="size-3.5" />
+        {t("detail.update")}
+      </button>
+    );
+  if (item.status === "upToDate")
+    return (
+      <span title={item.statusDetail ?? undefined} className="inline-flex items-center gap-1 text-xs text-muted">
+        <CircleCheck aria-hidden className="size-3.5 shrink-0" />
+        {statusLabel.upToDate}
+      </span>
+    );
+  return <StatusBadge status={item.status} checking={checking} title={item.statusDetail} />;
+}
+
+/** The Enabled switch, so turning things on and off doesn't need the details panel. */
+function RowSwitch({ item, busy }: { item: Item; busy: boolean }) {
   const t = useT();
   const run = useStore((s) => s.run);
-  const confirm = useStore((s) => s.confirm);
+  if (!canToggle(item)) return null;
   return (
-    // Two fixed slots, so download icons and switches line up down the list whichever ones a row has.
-    <div className="grid grid-cols-[32px_36px] items-center gap-2">
-      <div className="flex">
-        {updatable([item]).length > 0 && (
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label={t("list.update", { name: item.name })}
-            title={t("list.update", { name: item.name })}
-            disabled={busy}
-            onClick={(e) => {
-              e.stopPropagation();
-              confirm({ type: "update", items: [item] });
-            }}
-            className="inline-flex size-8 items-center justify-center rounded-lg bg-warn/12 text-warn transition-colors duration-150 hover:enabled:bg-warn/22 disabled:opacity-50"
-          >
-            <Download aria-hidden className="size-4" />
-          </button>
-        )}
-      </div>
-      <div className="flex">
-        {canToggle(item) && (
-          <Switch
-            tabIndex={-1}
-            label={t("list.enabled", { name: item.name })}
-            checked={item.enabled !== false}
-            disabled={busy}
-            onChange={() => void run([{ itemId: item.id, action: item.enabled === false ? "enable" : "disable" }])}
-          />
-        )}
-      </div>
-    </div>
+    <Switch
+      tabIndex={-1}
+      label={t("list.enabled", { name: item.name })}
+      checked={item.enabled !== false}
+      disabled={busy}
+      onChange={() => void run([{ itemId: item.id, action: item.enabled === false ? "enable" : "disable" }])}
+    />
   );
 }
 
@@ -352,7 +365,8 @@ function SkeletonRows() {
   );
 }
 
-export function ItemList({ rows }: { rows: Item[] }) {
+/** `short`: details are open beside the list, so it keeps only name, status and the switch. */
+export function ItemList({ rows, twice, short }: { rows: Item[]; twice: Map<string, Item[]>; short: boolean }) {
   const t = useT();
   const busy = useStore((s) => s.busy);
   const total = useStore((s) => s.items.length);
@@ -376,7 +390,7 @@ export function ItemList({ rows }: { rows: Item[] }) {
   const scroller = useRef<HTMLDivElement>(null);
   const usage = useStore((s) => s.usage);
   const columns = useStore((s) => s.columns);
-  const cols = useMemo(() => new Set(columns), [columns]);
+  const cols = useMemo(() => new Set(short ? [] : columns), [columns, short]);
 
   // The header sits inside the scroller (sticky), so it scrolls sideways with the rows.
   const virtualizer = useVirtualizer({
@@ -525,7 +539,7 @@ export function ItemList({ rows }: { rows: Item[] }) {
             ))}
           <div role="columnheader" className="flex justify-end">
             <span className="sr-only">{t("list.colActions")}</span>
-            <ColumnsButton />
+            {!short && <ColumnsButton />}
           </div>
         </div>
 
@@ -557,6 +571,7 @@ export function ItemList({ rows }: { rows: Item[] }) {
                 const item = rows[v.index];
                 const isSelected = selected.has(item.id);
                 const isCurrent = item.id === activeId;
+                const alsoBy = twice.get(item.id);
                 return (
                   <div
                     key={item.id}
@@ -586,6 +601,12 @@ export function ItemList({ rows }: { rows: Item[] }) {
                       <div className="flex items-center gap-2">
                         <KindIcon kind={item.kind} className="size-4" />
                         <span className="truncate font-medium">{item.name}</span>
+                        {!cols.has("type") && (
+                          <span className={short ? "shrink-0 text-xs text-muted" : "sr-only"}>
+                            <span aria-hidden>· </span>
+                            {kindLabel[item.kind]}
+                          </span>
+                        )}
                         {item.enabled === false && (
                           <span className="rounded border border-border-strong px-1.5 text-[11px] text-muted">{t("list.disabled")}</span>
                         )}
@@ -597,6 +618,15 @@ export function ItemList({ rows }: { rows: Item[] }) {
                             Mod
                           </span>
                         )}
+                        {alsoBy && (
+                          <span
+                            title={t("detail.twice", { count: alsoBy.length, plugins: alsoBy.map((p) => p.name).join(", ") })}
+                            className="inline-flex min-w-0 items-center gap-1 rounded border border-info/30 bg-info/10 px-1.5 text-[11px] font-medium text-info"
+                          >
+                            <Copy aria-hidden className="size-3 shrink-0" />
+                            <span className="truncate">{t("list.alsoIn", { name: alsoBy.map((p) => p.name).join(", ") })}</span>
+                          </span>
+                        )}
                         {item.issues.length > 0 && (
                           <span
                             title={item.issues.map(issueText).join("\n")}
@@ -606,7 +636,6 @@ export function ItemList({ rows }: { rows: Item[] }) {
                             {t("list.issues", { count: item.issues.length })}
                           </span>
                         )}
-                        {!cols.has("type") && <span className="sr-only">{kindLabel[item.kind]}</span>}
                         <StarButton item={item} shown={isCurrent} />
                       </div>
                       <p className="truncate pl-6 text-xs text-muted">{item.description ?? t("list.noDescription")}</p>
@@ -617,15 +646,15 @@ export function ItemList({ rows }: { rows: Item[] }) {
                         <ColumnCell key={c} col={c} item={item} usage={usage} />
                       ))}
                     <div role="gridcell" className="min-w-0">
-                      <StatusBadge status={item.status} checking={busy === "checking"} title={item.statusDetail} />
+                      <StatusCell item={item} busy={busyIds.has(item.id)} />
                     </div>
                     {after
                       .filter((c) => cols.has(c))
                       .map((c) => (
                         <ColumnCell key={c} col={c} item={item} usage={usage} />
                       ))}
-                    <div role="gridcell">
-                      <RowActions item={item} busy={busyIds.has(item.id)} />
+                    <div role="gridcell" className="flex">
+                      <RowSwitch item={item} busy={busyIds.has(item.id)} />
                     </div>
                   </div>
                 );
