@@ -1,6 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, CircleAlert, CircleCheck, Columns3, Copy, Download, FilterX, Power, PowerOff, Star, Trash2, X } from "lucide-react";
-import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { t, type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
 import { canToggle, canUninstall, fullDate, issueText, kindLabel, knownVersion, modKey, relativeTime, sourceLabel, statusLabel } from "../lib/format";
@@ -38,6 +38,7 @@ const colSort: Record<ListColumn, SortKey> = {
 };
 const GAP = 12;
 const ROW_HEIGHT = 52;
+const COMPACT_HEIGHT = 36;
 const HEADER_HEIGHT = 40;
 
 /** The grid columns and the width they need: past that the list scrolls sideways instead of dropping columns. */
@@ -101,7 +102,7 @@ function VersionCell({ item }: { item: Item }) {
   );
 }
 
-function ColumnCell({ col, item, usage }: { col: ListColumn; item: Item; usage: Record<string, Usage> | null }) {
+function ColumnCell({ col, item, usage, compact }: { col: ListColumn; item: Item; usage: Record<string, Usage> | null; compact: boolean }) {
   const t = useT();
   const counting = (
     <span className="text-muted" aria-label={t("list.counting")}>
@@ -123,11 +124,13 @@ function ColumnCell({ col, item, usage }: { col: ListColumn; item: Item; usage: 
       );
     case "source":
       return (
-        <div role="gridcell" className="min-w-0 text-[13px]">
+        <div role="gridcell" className="min-w-0 text-[13px]" title={compact ? (item.origin ?? undefined) : undefined}>
           <div className="truncate">{sourceLabel[item.source]}</div>
-          <div className="truncate font-mono text-[11px] text-muted" title={item.origin ?? undefined}>
-            {item.origin ?? ""}
-          </div>
+          {!compact && (
+            <div className="truncate font-mono text-[11px] text-muted" title={item.origin ?? undefined}>
+              {item.origin ?? ""}
+            </div>
+          )}
         </div>
       );
     case "version":
@@ -166,11 +169,16 @@ function ColumnCell({ col, item, usage }: { col: ListColumn; item: Item; usage: 
   }
 }
 
-/** Ticks which columns the list shows. */
+const menuItem =
+  "flex h-8 w-full min-w-48 items-center gap-2 rounded-md px-2.5 text-left text-[13px] transition-colors duration-100 hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none";
+
+/** Ticks which columns the list shows, and compact rows. */
 function ColumnsButton() {
   const t = useT();
   const columns = useStore((s) => s.columns);
   const toggleColumn = useStore((s) => s.toggleColumn);
+  const compactRows = useStore((s) => s.compactRows);
+  const setCompactRows = useStore((s) => s.setCompactRows);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const close = useCallback(() => setAt(null), []);
   return (
@@ -199,13 +207,25 @@ function ColumnsButton() {
                 aria-checked={on}
                 tabIndex={-1}
                 onClick={() => toggleColumn(c)}
-                className="flex h-8 w-full min-w-48 items-center gap-2 rounded-md px-2.5 text-left text-[13px] transition-colors duration-100 hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none"
+                className={menuItem}
               >
                 <Check aria-hidden className={cx("size-4 shrink-0 text-accent", !on && "invisible")} />
                 {t(colLabel[c])}
               </button>
             );
           })}
+          <div role="separator" className="-mx-1 my-1 h-px bg-border" />
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={compactRows}
+            tabIndex={-1}
+            onClick={() => setCompactRows(!compactRows)}
+            className={menuItem}
+          >
+            <Check aria-hidden className={cx("size-4 shrink-0 text-accent", !compactRows && "invisible")} />
+            {t("list.compactRows")}
+          </button>
         </Menu>
       )}
     </>
@@ -391,16 +411,20 @@ export function ItemList({ rows, twice, short }: { rows: Item[]; twice: Map<stri
   const usage = useStore((s) => s.usage);
   const columns = useStore((s) => s.columns);
   const cols = useMemo(() => new Set(short ? [] : columns), [columns, short]);
+  const compact = useStore((s) => s.compactRows);
+  const rowHeight = compact ? COMPACT_HEIGHT : ROW_HEIGHT;
 
   // The header sits inside the scroller (sticky), so it scrolls sideways with the rows.
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroller.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: () => rowHeight,
     overscan: 10,
     scrollMargin: HEADER_HEIGHT,
     scrollPaddingStart: HEADER_HEIGHT,
   });
+  // The virtualizer keeps sizes it already worked out; drop them when the row height changes.
+  useEffect(() => virtualizer.measure(), [virtualizer, rowHeight]);
 
   const activeIndex = rows.findIndex((r) => r.id === activeId);
   const selectedRows = rows.filter((r) => selected.has(r.id));
@@ -437,7 +461,7 @@ export function ItemList({ rows, twice, short }: { rows: Item[]; twice: Map<stri
     // Keys pressed on a control inside the grid (sort headers, checkboxes) belong to that control.
     if (e.target !== e.currentTarget || !rows.length) return;
     const cur = activeIndex < 0 ? -1 : activeIndex;
-    const page = Math.max(1, Math.floor((scroller.current?.clientHeight ?? 400) / ROW_HEIGHT) - 1);
+    const page = Math.max(1, Math.floor((scroller.current?.clientHeight ?? 400) / rowHeight) - 1);
     const handled = () => e.preventDefault();
     switch (e.key) {
       case "ArrowDown":
@@ -590,7 +614,7 @@ export function ItemList({ rows, twice, short }: { rows: Item[]; twice: Map<stri
                       "group absolute inset-x-0 grid cursor-pointer items-center gap-3 border-b border-border px-4 transition-colors duration-100",
                       isCurrent ? "bg-surface-2 shadow-[inset_3px_0_0_var(--accent)]" : isSelected ? "bg-accent/6" : "hover:bg-surface-hover",
                     )}
-                    style={{ height: ROW_HEIGHT, transform: `translateY(${v.start - HEADER_HEIGHT}px)`, gridTemplateColumns: grid }}
+                    style={{ height: rowHeight, transform: `translateY(${v.start - HEADER_HEIGHT}px)`, gridTemplateColumns: grid }}
                   >
                     {selecting && (
                       <div role="gridcell" className="flex items-center" onClick={(e) => e.stopPropagation()}>
@@ -600,7 +624,9 @@ export function ItemList({ rows, twice, short }: { rows: Item[]; twice: Map<stri
                     <div role="gridcell" className="min-w-0">
                       <div className="flex items-center gap-2">
                         <KindIcon kind={item.kind} className="size-4" />
-                        <span className="truncate font-medium">{item.name}</span>
+                        <span className="truncate font-medium" title={compact ? (item.description ?? undefined) : undefined}>
+                          {item.name}
+                        </span>
                         {!cols.has("type") && (
                           <span className={short ? "shrink-0 text-xs text-muted" : "sr-only"}>
                             <span aria-hidden>· </span>
@@ -638,12 +664,13 @@ export function ItemList({ rows, twice, short }: { rows: Item[]; twice: Map<stri
                         )}
                         <StarButton item={item} shown={isCurrent} />
                       </div>
-                      <p className="truncate pl-6 text-xs text-muted">{item.description ?? t("list.noDescription")}</p>
+                      {/* Compact rows leave it to the name's tooltip, and to screen readers. */}
+                      <p className={compact ? "sr-only" : "truncate pl-6 text-xs text-muted"}>{item.description ?? t("list.noDescription")}</p>
                     </div>
                     {before
                       .filter((c) => cols.has(c))
                       .map((c) => (
-                        <ColumnCell key={c} col={c} item={item} usage={usage} />
+                        <ColumnCell key={c} col={c} item={item} usage={usage} compact={compact} />
                       ))}
                     <div role="gridcell" className="min-w-0">
                       <StatusCell item={item} busy={busyIds.has(item.id)} />
@@ -651,7 +678,7 @@ export function ItemList({ rows, twice, short }: { rows: Item[]; twice: Map<stri
                     {after
                       .filter((c) => cols.has(c))
                       .map((c) => (
-                        <ColumnCell key={c} col={c} item={item} usage={usage} />
+                        <ColumnCell key={c} col={c} item={item} usage={usage} compact={compact} />
                       ))}
                     <div role="gridcell" className="flex">
                       <RowSwitch item={item} busy={busyIds.has(item.id)} />

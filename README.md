@@ -15,7 +15,7 @@ A desktop app for the skills and plugins you've installed for Claude Code. It ru
 - **Check MCP servers**: each server's status, grouped by plugin, with the reason when it can't connect.
 - **Filter, sort and search** by type, status, source, marketplace/repo, on/off state, and Unused, Loads twice, Has issues, Has hooks or Mods. Sort by context cost or uses too. Each filter option shows a count.
 - **Turn plugins on and off**, **uninstall** items (always with a confirmation), and open an item's folder or source repo.
-- **Make it yours** in **Settings**: English, Spanish, Brazilian Portuguese, German, French or Japanese, light, dark or system mode, filters on top or at the side, a short Library list while details are open, five colour themes including high contrast, how often to check, notifications, starting at login, and whether closing the window keeps Kitkeeper in the tray.
+- **Make it yours** in **Settings**: English, Spanish, Brazilian Portuguese, German, French or Japanese, light, dark or system mode, filters on top or at the side, a short Library list while details are open, compact rows (in the list's **Columns** menu), five colour themes including high contrast, how often to check, notifications, starting at login, and whether closing the window keeps Kitkeeper in the tray.
 
 Closing the window keeps Kitkeeper in the tray (menu bar on macOS), so scheduled checks and notifications keep running; **Settings** can make it quit instead. The tray menu lists pending updates and has **Check now**, **Update all** and **Quit**.
 
@@ -27,6 +27,7 @@ Closing the window keeps Kitkeeper in the tray (menu bar on macOS), so scheduled
 |---|---|---|---|
 | Marketplace plugin | `claude plugin list --json` + `~/.claude/plugins/installed_plugins.json` | Refreshes catalogs with `claude plugin marketplace update`, then compares semver. If the plugin has no version, it compares the installed commit (git) or the plugin's files with the catalog copy | `claude plugin update/enable/disable/uninstall` |
 | Org-synced plugin | same | Shown as **Managed** | enable/disable only |
+| Built-in plugin (`name@builtin`) | same | Shown as **Built in**: it ships with Claude Code and updates with it | enable/disable only |
 | `skills` CLI skill | `~/.agents/.skill-lock.json` | Compares the lockfile's folder hash with the folder's current git tree hash on GitHub (one API call per repo) | `npx skills@1 update <name> -g -y`, uninstall unlinks from Claude Code only (`-a claude-code`) |
 | Local / project skill | `SKILL.md` folders | **Untracked**, unless the skill ships a `skill-release.json` update manifest | Uninstall moves the folder to the OS trash |
 
@@ -80,7 +81,7 @@ Use one heading per release with the version in it (`## 1.4.0`, `## [1.4.0] - 20
 
 - **Context cost** estimates the tokens an item adds to every session: the names and descriptions of its skills, commands and agents, which Claude Code always sends. It counts about 4 characters per token, so treat it as a rough guide. MCP tool definitions and hook output can't be known without running them, so they aren't counted. The total is in the window title.
 - **Usage** counts skill, command, agent and plugin MCP calls in your session transcripts (`~/.claude/projects/**/*.jsonl`). The first count reads them all in the background; after that, only what was added since. The counts are cached in the app data folder. The code that reads them makes no network requests: your transcripts never leave your PC.
-- **Unused** means a plugin that is on and had no uses in 30 days, or (in Clean Up and the Library's Unused filter) a skill you installed yourself that loads in every session and had none. Anything installed less than 30 days ago isn't judged yet; for a skill you made yourself, that's its folder's creation date. Plugins with hooks (mods included) and org-managed plugins never count as unused: hooks don't show up in transcripts, and org-managed plugins can't be uninstalled.
+- **Unused** means a plugin that is on and had no uses in 30 days, or (in Clean Up and the Library's Unused filter) a skill you installed yourself that loads in every session and had none. Anything installed less than 30 days ago isn't judged yet; for a skill you made yourself, that's its folder's creation date. Plugins with hooks (mods included), org-managed plugins and built-in plugins never count as unused: hooks don't show up in transcripts, and the other two can't be uninstalled.
 
 ## Uninstalling
 

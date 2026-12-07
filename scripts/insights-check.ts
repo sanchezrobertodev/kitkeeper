@@ -15,6 +15,7 @@ assert.equal(isUnused(plugin, null, now), false, "nothing is unused before uses 
 assert.equal(isUnused({ ...plugin, children: [{ kind: "hook" }] }, usage, now), false, "hooks leave no trace in transcripts");
 assert.equal(isUnused({ ...plugin, source: "synced" }, usage, now), false, "org-managed plugins aren't yours to remove");
 assert.equal(isUnused({ ...plugin, enabled: false }, usage, now), false, "a plugin that's off costs nothing");
+assert.equal(isUnused({ ...plugin, status: "builtIn" }, usage, now), false, "plugins that ship with Claude Code aren't yours to remove");
 
 const skill = { ...plugin, id: "s", kind: "skill", source: "skillsCli", enabled: null, scope: "global" };
 assert.equal(unusedSkill(skill, usage), true, "an idle skill of your own is unused");

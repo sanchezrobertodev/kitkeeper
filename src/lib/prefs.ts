@@ -48,6 +48,8 @@ export interface Prefs {
   filterPlacement: FilterPlacement;
   /** While details are open beside the Library list, the list keeps only name, status and the switch. */
   shortList: boolean;
+  /** Library rows at 36px with the description as a tooltip (Columns menu). */
+  compactRows: boolean;
   detailWidth: number;
   /** The bottom panel: open or just its tab strip, which tab, its height when open,
    *  and the newest log entry the user has seen (errors after it get a badge). */
@@ -71,6 +73,7 @@ const defaults: Prefs = {
   favorites: [],
   filterPlacement: "top",
   shortList: false,
+  compactRows: false,
   detailWidth: detailWidths.initial,
   panel: { open: false, tab: "activity", height: panelHeights.initial, logSeen: "" },
   discoverHidden: [],

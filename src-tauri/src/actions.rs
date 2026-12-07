@@ -187,6 +187,7 @@ pub fn plan(item: &Item, req: &ActionRequest) -> Result<Plan, String> {
 fn plugin_plan(item: &Item, req: &ActionRequest) -> Result<Plan, String> {
     let CheckInfo::Plugin {
         plugin_id,
+        marketplace,
         scope,
         project_path,
         ..
@@ -200,6 +201,9 @@ fn plugin_plan(item: &Item, req: &ActionRequest) -> Result<Plan, String> {
     let synced = item.source == Source::Synced;
     if synced && matches!(req.action, Action::Update | Action::Uninstall | Action::Install) {
         return Err("Managed by your claude.ai organization".into());
+    }
+    if marketplace == crate::scan::plugins::BUILT_IN && matches!(req.action, Action::Update | Action::Uninstall) {
+        return Err("Ships with Claude Code; turn it off instead".into());
     }
 
     let verb = match req.action {
@@ -390,6 +394,21 @@ mod tests {
     fn synced_plugins_cannot_be_updated() {
         assert!(plan(&plugin("synced", Source::Synced), &req(Action::Update)).is_err());
         assert!(plan(&plugin("synced", Source::Synced), &req(Action::Disable)).is_ok());
+    }
+
+    #[test]
+    fn built_in_plugins_can_only_be_turned_on_and_off() {
+        let mut item = plugin("user", Source::Marketplace);
+        if let CheckInfo::Plugin {
+            plugin_id, marketplace, ..
+        } = &mut item.check
+        {
+            *plugin_id = "cc-plugin-privacy@builtin".into();
+            *marketplace = "builtin".into();
+        }
+        assert!(plan(&item, &req(Action::Update)).is_err());
+        assert!(plan(&item, &req(Action::Uninstall)).is_err());
+        assert!(plan(&item, &req(Action::Disable)).is_ok());
     }
 
     #[test]

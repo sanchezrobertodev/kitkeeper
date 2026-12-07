@@ -15,6 +15,8 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 - **Library: one orange thing per row.** An update shows as an **Update** button in the Status column, in place of the orange version, the chip and the download button. **Up to date** is quiet text, and a plugin that gives no version shows a dash instead of "unknown".
 - **Library: an optional short list while details are open.** Turn on **Short list with details open** in **Settings › Appearance**, and with the details panel beside it the list keeps only the name and type, Status and the switch. Closing details brings your columns back. It's off by default.
 - **Library: the Unused filter counts skills too,** with the same rule as Clean Up, so both show the same items.
+- **Plugins that ship with Claude Code show as Built in,** instead of Unknown with a "not configured" error. They update with Claude Code, so their details keep the on/off switch and drop Update and Uninstall, and they no longer count as unused.
+- **Library: compact rows.** Tick **Compact rows** in the list's **Columns** menu for 36px rows with the description as a tooltip, so about half again as many rows fit.
 
 ## [0.11.0] - 2026-12-06
 
