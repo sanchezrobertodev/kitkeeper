@@ -1,10 +1,10 @@
-// Checks the rules for what Clean Up, the Overview and the tray call unused (src/lib/insights.ts).
+// Checks the rules for what Clean Up, the Library, the Overview and the tray call unused, and which skills load twice (src/lib/insights.ts).
 // Run with `node --experimental-strip-types scripts/insights-check.ts`; exits 1 on the first wrong answer.
 import assert from "node:assert/strict";
-import { isNew, isUnused, unusedSkill } from "../src/lib/insights.ts";
+import { alsoIn, isNew, isUnused, loadsTwice, unusedItem, unusedSkill } from "../src/lib/insights.ts";
 
 const now = Date.parse("2026-12-06T00:00:00Z");
-const plugin = { id: "p", kind: "plugin", source: "marketplace", enabled: true, children: [], isMod: false, scope: "user", installedAt: "2026-10-01T00:00:00Z" } as any;
+const plugin = { id: "p", kind: "plugin", source: "marketplace", enabled: true, children: [], isMod: false, scope: "user", installedAt: "2026-10-01T00:00:00Z", meta: {}, issues: [] } as any;
 const usage = { p: { uses: 0, lastUsed: null, daily: [] }, s: { uses: 0, lastUsed: null, daily: [] }, u: { uses: 2, lastUsed: null, daily: [] } };
 
 assert.equal(isUnused(plugin, usage, now), true, "an idle plugin installed 2 months ago is unused");
@@ -23,4 +23,26 @@ assert.equal(unusedSkill({ ...skill, scope: "project" }, usage), false, "project
 assert.equal(unusedSkill({ ...skill, source: "synced" }, usage), false, "org-managed skills aren't yours to remove");
 assert.equal(unusedSkill({ ...skill, status: "removed" }, usage), false, "removed skills have their own section");
 
-console.log("Unused rules hold.");
+// The Library's Unused filter follows Clean Up: plugins and skills, once installed long enough to judge.
+assert.equal(unusedItem(plugin, usage, now), true, "an idle plugin is unused in the Library too");
+assert.equal(unusedItem(skill, usage, now), true, "so is an idle skill of your own");
+assert.equal(unusedItem({ ...skill, installedAt: "2026-12-01T00:00:00Z" }, usage, now), false, "a 5-day-old skill isn't judged yet");
+
+// A skill of your own that an enabled plugin also ships loads twice.
+const design = { ...skill, id: "d", name: "design", description: "Comprehensive design skill: brand identity, tokens and UI styling. v2" };
+const kit = { ...plugin, id: "k", name: "kit", children: [{ kind: "skill", name: "design", description: "Comprehensive design skill: brand identity, tokens and UI styling." }] };
+assert.deepEqual(alsoIn(design, [design, kit]), [kit], "the plugin that ships the same skill, in another version, is found");
+const other = { ...kit, children: [{ kind: "skill", name: "design", description: "Audit, document, or extend your design system." }] };
+assert.deepEqual(alsoIn(design, [design, other]), [], "a different skill that only shares the name isn't");
+assert.deepEqual(alsoIn({ ...design, description: null }, [design, kit]), [], "no description to compare isn't a match");
+assert.deepEqual(alsoIn(design, [design, { ...kit, enabled: false }]), [], "a plugin that's off doesn't load it");
+assert.deepEqual(alsoIn(design, [design, { ...kit, children: [{ kind: "command", name: "design" }] }]), [], "only skills count");
+assert.deepEqual(alsoIn(kit, [design, kit]), [], "plugins themselves aren't tagged");
+assert.deepEqual(alsoIn({ ...design, issues: [{ code: "link-missing" }] }, [design, kit]), [], "a skill Claude Code lost the link to doesn't load");
+const inA = { ...design, meta: { Project: "C:/a" } };
+assert.deepEqual(alsoIn(inA, [inA, { ...kit, meta: { Project: "C:/b" } }]), [], "installs in two different projects never share a session");
+assert.deepEqual(alsoIn(inA, [inA, { ...kit, meta: { Project: "C:/a" } }]).length, 1, "both in one project do");
+assert.deepEqual(alsoIn(inA, [inA, kit]).length, 1, "and a plugin on everywhere loads in that project too");
+assert.deepEqual([...loadsTwice([design, kit]).keys()], ["d"], "the map holds only skills that load twice");
+
+console.log("Unused and loads-twice rules hold.");

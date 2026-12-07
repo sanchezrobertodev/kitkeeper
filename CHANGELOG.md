@@ -6,6 +6,16 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+### Added
+
+- **Library: skills that load twice.** A skill you installed yourself that a plugin you have on also ships gets an **Also in** tag on its row. Its details say both copies load and offer **Show the plugin** and **Uninstall this copy**. **More filters** gets a **Loads twice** option.
+
+### Changed
+
+- **Library: one orange thing per row.** An update shows as an **Update** button in the Status column, in place of the orange version, the chip and the download button. **Up to date** is quiet text, and a plugin that gives no version shows a dash instead of "unknown".
+- **Library: an optional short list while details are open.** Turn on **Short list with details open** in **Settings › Appearance**, and with the details panel beside it the list keeps only the name and type, Status and the switch. Closing details brings your columns back. It's off by default.
+- **Library: the Unused filter counts skills too,** with the same rule as Clean Up, so both show the same items.
+
 ## [0.11.0] - 2026-12-06
 
 ### Added

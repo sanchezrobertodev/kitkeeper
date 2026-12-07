@@ -4,7 +4,8 @@ import { api, errorText } from "../api";
 import { type TKey, useT } from "../i18n";
 import { showsChangelog } from "../lib/changelog";
 import { cx } from "../lib/cx";
-import { canReinstall, canToggle, canUninstall, canUpdate, fullDate, kindLabel, sourceHelp, sourceLabel } from "../lib/format";
+import { canReinstall, canToggle, canUninstall, canUpdate, fullDate, kindLabel, knownVersion, sourceHelp, sourceLabel } from "../lib/format";
+import { alsoIn, shortCount } from "../lib/insights";
 import { detailWidths } from "../lib/prefs";
 import { isActive, useStore } from "../store";
 import type { Child, Item } from "../types";
@@ -103,6 +104,9 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
   const width = useStore((s) => s.detailWidth);
   const starred = useStore((s) => s.favorites.includes(item.id));
   const setFavorite = useStore((s) => s.setFavorite);
+  const reveal = useStore((s) => s.reveal);
+  const items = useStore((s) => s.items);
+  const alsoBy = alsoIn(item, items);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -232,6 +236,29 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
           </ul>
         )}
 
+        {alsoBy.length > 0 && (
+          <div className="mb-5 flex gap-2 rounded-md border border-info/30 bg-info/10 px-3 py-2 text-[13px]">
+            <Copy aria-hidden className="mt-0.5 size-4 shrink-0 text-info" />
+            <div className="min-w-0 flex-1">
+              <p>
+                {t("detail.twice", { count: alsoBy.length, plugins: alsoBy.map((p) => p.name).join(", ") })}{" "}
+                {item.cost?.total ? t("detail.twiceCost", { tokens: shortCount(item.cost.total) }) : t("detail.twiceBoth")}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => reveal(alsoBy[0].id)}>
+                  {t("detail.showPlugin")}
+                </Button>
+                {canUninstall(item) && (
+                  <Button size="sm" variant="danger" disabled={running} onClick={() => confirm({ type: "uninstall", items: [item] })}>
+                    <Trash2 aria-hidden className="size-3.5" />
+                    {t("detail.uninstallCopy")}
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         <IssueList item={item} />
 
         <CostSection item={item} />
@@ -245,7 +272,7 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
           {item.origin && <Fact label={item.kind === "plugin" ? t("source.marketplace") : t("detail.from")} mono>{item.origin}</Fact>}
           {item.scope && <Fact label={t("detail.scope")}>{item.scope}</Fact>}
           <Fact label={t("detail.version")} mono>
-            {item.version ?? "—"}
+            {knownVersion(item.version) ?? "—"}
           </Fact>
           {item.latest && <Fact label={t("detail.latest")} mono>{item.latest}</Fact>}
           {item.installedAt && <Fact label={t("detail.installed")}>{fullDate(item.installedAt)}</Fact>}

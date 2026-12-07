@@ -41,6 +41,9 @@ export const statusLabel = labels<Status>({
   removed: "status.removed",
 });
 
+/** Claude Code writes "unknown" when a plugin gives no version; that's no version to show. */
+export const knownVersion = (v: string | null | undefined) => (v && v !== "unknown" ? v : null);
+
 export const statusOrder: Record<Status, number> = {
   updateAvailable: 0,
   error: 1,

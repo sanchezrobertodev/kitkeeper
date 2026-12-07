@@ -1,6 +1,6 @@
 import type { Item, Usage } from "../types";
-import { statusOrder } from "./format";
-import { hasHooks, isUnused } from "./insights";
+import { knownVersion, statusOrder } from "./format";
+import { hasHooks, unusedItem } from "./insights";
 import type { Filters, Flag, SortKey } from "./prefs";
 
 export type Facet = "kinds" | "statuses" | "sources" | "origins" | "enabled" | "flags";
@@ -9,13 +9,16 @@ type UsageMap = Record<string, Usage> | null;
 export interface FilterContext {
   usage: UsageMap;
   favorites: string[];
+  /** From `loadsTwice`: skills an enabled plugin also ships. */
+  twice: Map<string, Item[]>;
 }
 
 export const flagTest: Record<Flag, (i: Item, c: FilterContext) => boolean> = {
   favorite: (i, c) => c.favorites.includes(i.id),
   mod: (i) => i.isMod,
   issues: (i) => i.issues.length > 0,
-  unused: (i, c) => isUnused(i, c.usage),
+  unused: (i, c) => unusedItem(i, c.usage),
+  twice: (i, c) => c.twice.has(i.id),
   hooks: hasHooks,
 };
 
@@ -64,7 +67,7 @@ export function sortItems(items: Item[], key: SortKey, desc: boolean, usage: Usa
     name: byName,
     kind: (a, b) => collator.compare(a.kind, b.kind),
     source: (a, b) => collator.compare(a.source, b.source) || collator.compare(a.origin ?? "", b.origin ?? ""),
-    version: (a, b) => collator.compare(a.version ?? "", b.version ?? ""),
+    version: (a, b) => collator.compare(knownVersion(a.version) ?? "", knownVersion(b.version) ?? ""),
     status: (a, b) => statusOrder[a.status] - statusOrder[b.status],
     updated: (a, b) => (a.updatedAt ?? "").localeCompare(b.updatedAt ?? ""),
     installed: (a, b) => (a.installedAt ?? "").localeCompare(b.installedAt ?? ""),
