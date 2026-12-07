@@ -46,6 +46,8 @@ export interface Prefs {
   /** Ids of starred items. */
   favorites: string[];
   filterPlacement: FilterPlacement;
+  /** While details are open beside the Library list, the list keeps only name, status and the switch. */
+  shortList: boolean;
   detailWidth: number;
   /** The bottom panel: open or just its tab strip, which tab, its height when open,
    *  and the newest log entry the user has seen (errors after it get a badge). */
@@ -68,6 +70,7 @@ const defaults: Prefs = {
   columns: ["type", "version", "uses", "lastUsed", "updated"],
   favorites: [],
   filterPlacement: "top",
+  shortList: false,
   detailWidth: detailWidths.initial,
   panel: { open: false, tab: "activity", height: panelHeights.initial, logSeen: "" },
   discoverHidden: [],

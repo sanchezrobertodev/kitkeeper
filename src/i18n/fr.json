@@ -113,6 +113,8 @@
   "settings.filtersHelp": "Où se placent les filtres de la Collection : dans une barre au-dessus de la liste, ou dans une colonne à côté.",
   "settings.filtersTop": "En haut",
   "settings.filtersSide": "Sur le côté",
+  "settings.shortList": "Liste courte avec les détails ouverts",
+  "settings.shortListHelp": "Tant que les détails sont ouverts à côté de la liste de la Collection, la liste n'affiche que le nom, l'état et l'interrupteur. Fermer les détails rétablit vos colonnes.",
   "settings.theme": "Thème",
   "settings.accent": "Couleur d'accent",
   "settings.accentHelp": "Pour les liens, les interrupteurs, la sélection et les boutons principaux. Les mises à jour gardent leur propre couleur.",

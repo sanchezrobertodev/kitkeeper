@@ -113,6 +113,8 @@
   "settings.filtersHelp": "ライブラリのフィルターの位置：リストの上のバー、または横の列。",
   "settings.filtersTop": "上",
   "settings.filtersSide": "横",
+  "settings.shortList": "詳細を開いている間は短いリスト",
+  "settings.shortListHelp": "ライブラリのリストの横に詳細を開いている間、リストには名前、状態、スイッチだけを表示します。詳細を閉じると列が元に戻ります。",
   "settings.theme": "テーマ",
   "settings.accent": "アクセントカラー",
   "settings.accentHelp": "リンク、スイッチ、選択中の項目、メインのボタンに使います。更新はそれ専用の色のままです。",

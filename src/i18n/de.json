@@ -113,6 +113,8 @@
   "settings.filtersHelp": "Wo die Filter der Bibliothek stehen: in einer Leiste über der Liste oder in einer Spalte daneben.",
   "settings.filtersTop": "Oben",
   "settings.filtersSide": "Seitlich",
+  "settings.shortList": "Kurze Liste bei offenen Details",
+  "settings.shortListHelp": "Solange die Details neben der Liste der Bibliothek offen sind, zeigt die Liste nur Name, Status und Schalter. Beim Schließen der Details kommen deine Spalten zurück.",
   "settings.theme": "Design",
   "settings.accent": "Akzentfarbe",
   "settings.accentHelp": "Für Links, Schalter, die Auswahl und Hauptschaltflächen. Updates behalten ihre eigene Farbe.",

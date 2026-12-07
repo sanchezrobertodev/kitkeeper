@@ -113,6 +113,8 @@
   "settings.filtersHelp": "Where the Library's filters sit: in a bar above the list, or in a column beside it.",
   "settings.filtersTop": "On top",
   "settings.filtersSide": "At the side",
+  "settings.shortList": "Short list with details open",
+  "settings.shortListHelp": "While the details panel is open beside the Library list, the list shows only name, status and the switch. Closing details brings your columns back.",
   "settings.theme": "Theme",
   "settings.accent": "Accent color",
   "settings.accentHelp": "Used for links, switches, the selection and main buttons. Updates keep their own color.",

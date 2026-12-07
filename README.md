@@ -15,7 +15,7 @@ A desktop app for the skills and plugins you've installed for Claude Code. It ru
 - **Check MCP servers**: each server's status, grouped by plugin, with the reason when it can't connect.
 - **Filter, sort and search** by type, status, source, marketplace/repo, on/off state, and Unused, Loads twice, Has issues, Has hooks or Mods. Sort by context cost or uses too. Each filter option shows a count.
 - **Turn plugins on and off**, **uninstall** items (always with a confirmation), and open an item's folder or source repo.
-- **Make it yours** in **Settings**: English, Spanish, Brazilian Portuguese, German, French or Japanese, light, dark or system mode, five colour themes including high contrast, how often to check, notifications, starting at login, and whether closing the window keeps Kitkeeper in the tray.
+- **Make it yours** in **Settings**: English, Spanish, Brazilian Portuguese, German, French or Japanese, light, dark or system mode, filters on top or at the side, a short Library list while details are open, five colour themes including high contrast, how often to check, notifications, starting at login, and whether closing the window keeps Kitkeeper in the tray.
 
 Closing the window keeps Kitkeeper in the tray (menu bar on macOS), so scheduled checks and notifications keep running; **Settings** can make it quit instead. The tray menu lists pending updates and has **Check now**, **Update all** and **Quit**.
 

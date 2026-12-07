@@ -113,6 +113,8 @@
   "settings.filtersHelp": "Onde ficam os filtros da Biblioteca: numa barra acima da lista ou numa coluna ao lado.",
   "settings.filtersTop": "No topo",
   "settings.filtersSide": "Ao lado",
+  "settings.shortList": "Lista curta com os detalhes abertos",
+  "settings.shortListHelp": "Enquanto os detalhes estão abertos ao lado da lista da Biblioteca, a lista mostra só o nome, o status e o botão. Ao fechar os detalhes, suas colunas voltam.",
   "settings.theme": "Tema",
   "settings.accent": "Cor de destaque",
   "settings.accentHelp": "Usada em links, chaves, na seleção e nos botões principais. As atualizações mantêm a própria cor.",

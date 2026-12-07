@@ -78,6 +78,7 @@ export default function App() {
   const usage = useStore((s) => s.usage);
   const favorites = useStore((s) => s.favorites);
   const top = useStore((s) => s.filterPlacement) === "top";
+  const shortList = useStore((s) => s.shortList);
   const wide = useWide(1240);
 
   useEffect(() => {
@@ -129,7 +130,7 @@ export default function App() {
           <div className={cx("flex min-h-0 flex-1 gap-3 pb-4", top ? "flex-col px-5" : "pr-5")}>
             {top ? <FilterBar /> : <FilterSidebar />}
             <div className="relative flex min-h-0 min-w-0 flex-1 gap-3">
-              <ItemList rows={rows} twice={twice} short={!!active && wide} />
+              <ItemList rows={rows} twice={twice} short={shortList && !!active && wide} />
               {active && <DetailPanel key={active.id} item={active} overlay={!wide} />}
             </div>
           </div>
