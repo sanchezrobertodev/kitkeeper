@@ -18,11 +18,11 @@ export const isNew = (i: Item, now = Date.now()) => !!i.installedAt && now - Dat
 
 /**
  * An enabled plugin with no uses in 30 days, whatever its install date. Plugins with hooks and mods
- * work without leaving a trace in transcripts, so they're never called unused; org-managed ones
- * aren't yours to remove.
+ * work without leaving a trace in transcripts, so they're never called unused; org-managed and
+ * built-in ones aren't yours to remove.
  */
 export const unusedPlugin = (i: Item, usage: Record<string, Usage> | null) =>
-  usage?.[i.id]?.uses === 0 && i.kind === "plugin" && i.source !== "synced" && i.enabled !== false && !hasHooks(i) && !i.isMod;
+  usage?.[i.id]?.uses === 0 && i.kind === "plugin" && i.source !== "synced" && i.status !== "builtIn" && i.enabled !== false && !hasHooks(i) && !i.isMod;
 
 /**
  * A skill of your own (not a plugin's) that loads in every session, with no uses in 30 days.

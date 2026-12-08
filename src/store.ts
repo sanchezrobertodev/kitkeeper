@@ -108,6 +108,7 @@ interface State extends Prefs {
   setFavorite: (ids: string[], on: boolean) => void;
   setFilterPlacement: (p: FilterPlacement) => void;
   setShortList: (on: boolean) => void;
+  setCompactRows: (on: boolean) => void;
   setDetailWidth: (w: number) => void;
   /** Saves unless `save` is false (while dragging the panel's edge). */
   setPanel: (patch: Partial<Prefs["panel"]>, save?: boolean) => void;
@@ -162,8 +163,8 @@ let pending: { check?: boolean } | null = null;
 
 export const useStore = create<State>((set, get) => {
   const persist = () => {
-    const { theme, palette, accent, language, sort, filters, columns, favorites, filterPlacement, shortList, detailWidth, panel, discoverHidden, discoverSeen } = get();
-    savePrefs({ theme, palette, accent, language, sort, filters, columns, favorites, filterPlacement, shortList, detailWidth, panel, discoverHidden, discoverSeen });
+    const { theme, palette, accent, language, sort, filters, columns, favorites, filterPlacement, shortList, compactRows, detailWidth, panel, discoverHidden, discoverSeen } = get();
+    savePrefs({ theme, palette, accent, language, sort, filters, columns, favorites, filterPlacement, shortList, compactRows, detailWidth, panel, discoverHidden, discoverSeen });
   };
   const runPending = () => {
     const s = get();
@@ -467,6 +468,10 @@ export const useStore = create<State>((set, get) => {
     },
     setShortList: (shortList) => {
       set({ shortList });
+      persist();
+    },
+    setCompactRows: (compactRows) => {
+      set({ compactRows });
       persist();
     },
     setDetailWidth: (w) => {

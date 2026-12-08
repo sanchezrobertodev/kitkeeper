@@ -8,6 +8,7 @@ export type Status =
   | "updateAvailable"
   | "unknown"
   | "managed"
+  | "builtIn"
   | "untracked"
   | "error"
   | "moved"

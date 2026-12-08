@@ -9,8 +9,13 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::{github_repo_from_url, github_url, read_front_matter, read_json};
-use crate::model::{CheckInfo, Child, Item, Kind, Source};
+use crate::model::{CheckInfo, Child, Item, Kind, Source, Status};
 use crate::{paths, proc};
+
+/// The marketplace name Claude Code gives the plugins it ships with (`cc-plugin-privacy@builtin`).
+/// There's no catalog to check them against, and they can be turned off but not updated or uninstalled.
+pub const BUILT_IN: &str = "builtin";
+pub const BUILT_IN_DETAIL: &str = "Ships with Claude Code and updates with it";
 
 #[derive(Debug, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -175,6 +180,11 @@ fn to_item(p: CliPlugin, installed: &HashMap<String, Vec<InstalledEntry>>, known
     if let Some(sha) = &git_sha {
         item.meta
             .insert("Installed commit".into(), sha.chars().take(12).collect());
+    }
+
+    if marketplace == BUILT_IN {
+        item.status = Status::BuiltIn;
+        item.status_detail = Some(BUILT_IN_DETAIL.into());
     }
 
     item.check = CheckInfo::Plugin {
@@ -363,6 +373,22 @@ mod tests {
         let item = to_item(list.into_iter().nth(1).unwrap(), &HashMap::new(), &Value::Null);
         assert_eq!(item.source, Source::Synced);
         assert_eq!(item.id, "plugin:design@synced:synced");
+    }
+
+    #[test]
+    fn built_in_plugins_say_so_before_any_check() {
+        let p = |id: &str| CliPlugin {
+            id: id.into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            to_item(p("cc-plugin-privacy@builtin"), &HashMap::new(), &Value::Null).status,
+            Status::BuiltIn
+        );
+        assert_eq!(
+            to_item(p("x@m"), &HashMap::new(), &Value::Null).status,
+            Status::Unchecked
+        );
     }
 
     #[test]

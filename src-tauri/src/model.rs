@@ -38,6 +38,8 @@ pub enum Status {
     Unknown,
     /// Updated by someone else (an organization).
     Managed,
+    /// Ships inside Claude Code (`name@builtin`) and updates with it.
+    BuiltIn,
     /// No installer tracks it, so there is no upstream to check.
     Untracked,
     Error,
