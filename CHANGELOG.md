@@ -6,6 +6,22 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-08
+
+### Added
+
+- **Library: skills that load twice.** A skill you installed yourself that a plugin you have on also ships gets an **Also in** tag on its row. Its details say both copies load and offer **Show the plugin** and **Uninstall this copy**. **More filters** gets a **Loads twice** option.
+
+### Changed
+
+- **Library: one orange thing per row.** An update shows as an **Update** button in the Status column, in place of the orange version, the chip and the download button. **Up to date** is quiet text, and a plugin that gives no version shows a dash instead of "unknown".
+- **Library: an optional short list while details are open.** Turn on **Short list with details open** in **Settings › Appearance**, and with the details panel beside it the list keeps only the name and type, Status and the switch. Closing details brings your columns back. It's off by default.
+- **Library: the Unused filter counts skills too,** with the same rule as Clean Up, so both show the same items.
+- **Plugins that ship with Claude Code show as Built in,** instead of Unknown with a "not configured" error. They update with Claude Code, so their details keep the on/off switch and drop Update and Uninstall, and they no longer count as unused.
+- **Library: compact rows.** Tick **Compact rows** in the list's **Columns** menu for 36px rows with the description as a tooltip, so about half again as many rows fit.
+- **Clean Up: token amounts stand out.** Each item's estimated tokens per session sits in a chip at the start of its line, and a section's total stands out in its description, so the heavy ones are easy to spot.
+- **Buttons and menu items no longer end in "…"** (Uninstall, Update, Remove server, Turn off the plugin). The confirm dialog still opens as before; "…" is now only on text for work in progress.
+
 ## [0.11.0] - 2026-12-06
 
 ### Added
@@ -234,7 +250,8 @@ First release of Skillshelf, a desktop app for the skills and plugins you've ins
 - Filter, sort and search by type, status, source, marketplace/repo and on/off state.
 - Enable/disable plugins, uninstall items (always with a confirmation), and open an item's folder or source repo.
 
-[Unreleased]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/e5afe13...v0.9.0

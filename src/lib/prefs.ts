@@ -17,7 +17,7 @@ export type SortKey = "name" | "kind" | "source" | "version" | "status" | "updat
 export const listColumns = ["type", "source", "version", "cost", "uses", "lastUsed", "updated", "installed"] as const;
 export type ListColumn = (typeof listColumns)[number];
 /** "Show only" filters that cut across type and source. */
-export type Flag = "favorite" | "mod" | "issues" | "unused" | "hooks";
+export type Flag = "favorite" | "mod" | "issues" | "unused" | "twice" | "hooks";
 /** Where the Library's filters sit: a bar above the list, or a column beside it. */
 export type FilterPlacement = "top" | "side";
 export const detailWidths = { min: 320, max: 720, initial: 380 };
@@ -46,6 +46,10 @@ export interface Prefs {
   /** Ids of starred items. */
   favorites: string[];
   filterPlacement: FilterPlacement;
+  /** While details are open beside the Library list, the list keeps only name, status and the switch. */
+  shortList: boolean;
+  /** Library rows at 36px with the description as a tooltip (Columns menu). */
+  compactRows: boolean;
   detailWidth: number;
   /** The bottom panel: open or just its tab strip, which tab, its height when open,
    *  and the newest log entry the user has seen (errors after it get a badge). */
@@ -68,6 +72,8 @@ const defaults: Prefs = {
   columns: ["type", "version", "uses", "lastUsed", "updated"],
   favorites: [],
   filterPlacement: "top",
+  shortList: false,
+  compactRows: false,
   detailWidth: detailWidths.initial,
   panel: { open: false, tab: "activity", height: panelHeights.initial, logSeen: "" },
   discoverHidden: [],

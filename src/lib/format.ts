@@ -36,10 +36,14 @@ export const statusLabel = labels<Status>({
   unchecked: "status.unchecked",
   upToDate: "status.upToDate",
   managed: "status.managed",
+  builtIn: "status.builtIn",
   untracked: "status.untracked",
   moved: "status.moved",
   removed: "status.removed",
 });
+
+/** Claude Code writes "unknown" when a plugin gives no version; that's no version to show. */
+export const knownVersion = (v: string | null | undefined) => (v && v !== "unknown" ? v : null);
 
 export const statusOrder: Record<Status, number> = {
   updateAvailable: 0,
@@ -50,6 +54,7 @@ export const statusOrder: Record<Status, number> = {
   unchecked: 5,
   upToDate: 6,
   managed: 7,
+  builtIn: 7,
   untracked: 8,
 };
 
@@ -90,7 +95,7 @@ export function formatBytes(n: number): string {
 
 /** Moved and removed skills can't be updated in place: they're reinstalled from the new location or uninstalled. */
 export function canUpdate(i: Item) {
-  return (i.source === "marketplace" || i.source === "skillsCli") && i.status !== "moved" && i.status !== "removed";
+  return (i.source === "marketplace" || i.source === "skillsCli") && i.status !== "moved" && i.status !== "removed" && i.status !== "builtIn";
 }
 
 export function canReinstall(i: Item) {
@@ -102,7 +107,7 @@ export function canToggle(i: Item) {
 }
 
 export function canUninstall(i: Item) {
-  return i.source !== "synced";
+  return i.source !== "synced" && i.status !== "builtIn";
 }
 
 export function uninstallEffect(i: Item): string {

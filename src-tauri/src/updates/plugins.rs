@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use super::{Outcome, looks_like_sha, semver_newer, short};
 use crate::model::{CheckInfo, Status};
+use crate::scan::plugins::{BUILT_IN, BUILT_IN_DETAIL};
 use crate::scan::read_json;
 use crate::{paths, proc};
 
@@ -50,6 +51,9 @@ pub async fn check(info: &CheckInfo) -> Outcome {
     else {
         return Outcome::unknown("Not a marketplace plugin");
     };
+    if marketplace == BUILT_IN {
+        return Outcome::new(Status::BuiltIn, None, Some(BUILT_IN_DETAIL.into()));
+    }
     let (location, entry) = match locate(marketplace, name) {
         Ok(found) => found,
         Err(e) => return Outcome::unknown(e),

@@ -18,11 +18,11 @@ export const isNew = (i: Item, now = Date.now()) => !!i.installedAt && now - Dat
 
 /**
  * An enabled plugin with no uses in 30 days, whatever its install date. Plugins with hooks and mods
- * work without leaving a trace in transcripts, so they're never called unused; org-managed ones
- * aren't yours to remove.
+ * work without leaving a trace in transcripts, so they're never called unused; org-managed and
+ * built-in ones aren't yours to remove.
  */
 export const unusedPlugin = (i: Item, usage: Record<string, Usage> | null) =>
-  usage?.[i.id]?.uses === 0 && i.kind === "plugin" && i.source !== "synced" && i.enabled !== false && !hasHooks(i) && !i.isMod;
+  usage?.[i.id]?.uses === 0 && i.kind === "plugin" && i.source !== "synced" && i.status !== "builtIn" && i.enabled !== false && !hasHooks(i) && !i.isMod;
 
 /**
  * A skill of your own (not a plugin's) that loads in every session, with no uses in 30 days.
@@ -33,6 +33,34 @@ export const unusedSkill = (i: Item, usage: Record<string, Usage> | null) =>
 
 /** An unused plugin that has been installed long enough to judge. */
 export const isUnused = (i: Item, usage: Record<string, Usage> | null, now = Date.now()) => unusedPlugin(i, usage) && !isNew(i, now);
+
+/** What Clean Up lists and the Library's Unused filter shows: an unused plugin or skill installed long enough to judge. */
+export const unusedItem = (i: Item, usage: Record<string, Usage> | null, now = Date.now()) =>
+  (unusedPlugin(i, usage) || unusedSkill(i, usage)) && !isNew(i, now);
+
+// shortcut: two different skills with the same name and the same first 40 characters of description count as one; compare files if that ever happens.
+// No description to compare isn't a match: the note offers to uninstall the copy.
+const sameText = (a: string | null, b: string | null) => !!a && !!b && a.slice(0, 40) === b.slice(0, 40);
+
+/** Loaded in the same sessions: one loads everywhere, or both belong to one project (health.rs judges duplicate names the same way). */
+const sameSessions = (a: Item, b: Item) => !a.meta.Project || !b.meta.Project || a.meta.Project === b.meta.Project;
+
+/** Enabled plugins that ship this same skill (another version of it, not just one with its name), so Claude Code loads both copies. */
+export const alsoIn = (skill: Item, items: Item[]) =>
+  // A skill whose link Claude Code lost doesn't load, so it can't load twice.
+  skill.kind !== "skill" || skill.enabled === false || skill.issues.some((i) => i.code === "link-missing")
+    ? []
+    : items.filter(
+        (p) =>
+          p.kind === "plugin" &&
+          p.enabled !== false &&
+          sameSessions(skill, p) &&
+          p.children.some((c) => c.kind === "skill" && c.name === skill.name && sameText(c.description, skill.description)),
+      );
+
+/** Skill id → the plugins that load it too. */
+export const loadsTwice = (items: Item[]) =>
+  new Map(items.map((i) => [i.id, alsoIn(i, items)] as const).filter(([, by]) => by.length));
 
 /** 53271 → "53k". */
 export function shortCount(n: number): string {

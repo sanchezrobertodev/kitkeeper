@@ -3,6 +3,7 @@ import { useCallback, useDeferredValue, useMemo, useState, type ReactNode } from
 import { useT } from "../i18n";
 import { cx } from "../lib/cx";
 import { countBy, flagTest, matches, type Facet } from "../lib/filter";
+import { loadsTwice } from "../lib/insights";
 import { sourceHelp, sourceLabel, statusLabel, statusOrder } from "../lib/format";
 import type { Filters, Flag } from "../lib/prefs";
 import { useStore } from "../store";
@@ -112,7 +113,7 @@ export function FilterBar() {
   const favorites = useStore((s) => s.favorites);
 
   const facets = useMemo(() => {
-    const ctx = { usage, favorites };
+    const ctx = { usage, favorites, twice: loadsTwice(items) };
     const pool = (f: Facet) => items.filter((i) => matches(i, filters, query, ctx, f));
     const kindPool = pool("kinds");
     const kinds = countBy(kindPool, (i) => i.kind);
@@ -137,6 +138,7 @@ export function FilterBar() {
   const flagOpts: Option<Flag>[] = (
     [
       ["unused", t("filters.unused"), t("filters.unusedHint")],
+      ["twice", t("filters.twice"), t("filters.twiceHint")],
       ["issues", t("filters.issues"), t("filters.issuesHint")],
       ["hooks", t("filters.hooks"), t("filters.hooksHint")],
       ["mod", t("filters.mods"), t("filters.modsHint")],

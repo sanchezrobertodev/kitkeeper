@@ -234,6 +234,8 @@ export function Settings() {
   const language = useStore((s) => s.language);
   const setLanguage = useStore((s) => s.setLanguage);
   const palette = useStore((s) => s.palette);
+  const shortList = useStore((s) => s.shortList);
+  const setShortList = useStore((s) => s.setShortList);
   const section = useStore((s) => s.settingsSection);
   const setSection = useStore((s) => s.setSettingsSection);
   const [env, setEnv] = useState<Environment | null>(null);
@@ -318,6 +320,9 @@ export function Settings() {
         </Row>
         <Row label={t("settings.filters")} help={t("settings.filtersHelp")}>
           <FilterPlacementPicker />
+        </Row>
+        <Row label={t("settings.shortList")} help={t("settings.shortListHelp")}>
+          <Switch label={t("settings.shortList")} checked={shortList} onChange={() => setShortList(!shortList)} />
         </Row>
         <div className="py-3">
           <p className="text-[13px] font-medium">{t("settings.theme")}</p>
