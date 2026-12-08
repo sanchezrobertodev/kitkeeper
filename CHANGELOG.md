@@ -6,6 +6,8 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-08
+
 ### Added
 
 - **Library: skills that load twice.** A skill you installed yourself that a plugin you have on also ships gets an **Also in** tag on its row. Its details say both copies load and offer **Show the plugin** and **Uninstall this copy**. **More filters** gets a **Loads twice** option.
@@ -248,7 +250,8 @@ First release of Skillshelf, a desktop app for the skills and plugins you've ins
 - Filter, sort and search by type, status, source, marketplace/repo and on/off state.
 - Enable/disable plugins, uninstall items (always with a confirmation), and open an item's folder or source repo.
 
-[Unreleased]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/e5afe13...v0.9.0
