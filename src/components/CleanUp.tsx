@@ -16,6 +16,7 @@ import {
   Trash2,
   CircleMinus,
   BrushCleaning,
+  Gauge,
 } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { api, errorText } from "../api";
@@ -32,7 +33,17 @@ const byCost = (a: Item, b: Item) => (b.cost?.total ?? 0) - (a.cost?.total ?? 0)
 const costOf = (list: Item[]) => list.reduce((n, i) => n + (i.cost?.total ?? 0), 0);
 /** Rows an Unused section shows before Show more. */
 const FIRST = 10;
-const tokens = (i: Item) => (i.cost?.total ? t("cleanup.tokens", { tokens: shortCount(i.cost.total) }) : null);
+/** Estimated tokens loaded per session, as a chip so it stands out from the muted detail line. */
+function Tokens({ total }: { total?: number }) {
+  const t = useT();
+  if (!total) return null;
+  return (
+    <span className="inline-flex h-[18px] shrink-0 items-center gap-1 rounded-full border border-border-strong px-1.5 font-mono text-[11px] text-fg">
+      <Gauge aria-hidden className="size-3" />
+      {t("cleanup.tokens", { tokens: shortCount(total) })}
+    </span>
+  );
+}
 
 /** A set of ids (checkbox picks, open groups); `set` turns some on or off together, on a copy. */
 function usePicked() {
@@ -85,7 +96,7 @@ function Section({
   title: string;
   icon: typeof Lock;
   count?: number;
-  description: string;
+  description: ReactNode;
   actions?: ReactNode;
   children?: ReactNode;
 }) {
@@ -119,8 +130,22 @@ function Counting() {
   );
 }
 
-/** One item: its name opens it in the Library; `lead` and `children` hold the controls. */
-function Row({ item, detail, lead, inset, children }: { item: Item; detail: ReactNode; lead?: ReactNode; inset?: boolean; children?: ReactNode }) {
+/** One item: its name opens it in the Library; `lead` and `children` hold the controls; `cost` puts its token chip first. */
+function Row({
+  item,
+  detail,
+  cost,
+  lead,
+  inset,
+  children,
+}: {
+  item: Item;
+  detail?: ReactNode;
+  cost?: boolean;
+  lead?: ReactNode;
+  inset?: boolean;
+  children?: ReactNode;
+}) {
   const reveal = useStore((s) => s.reveal);
   return (
     <li className={cx("flex min-h-12 items-center gap-3 py-2 pr-4", inset ? "pl-11" : "pl-4")}>
@@ -130,7 +155,9 @@ function Row({ item, detail, lead, inset, children }: { item: Item; detail: Reac
         <button type="button" onClick={() => reveal(item.id)} className="max-w-full truncate rounded text-left text-[13px] font-medium hover:underline">
           {item.name}
         </button>
-        <p className="truncate text-xs text-muted">{detail}</p>
+        <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+          {cost && <Tokens total={item.cost?.total} />} <span className="truncate">{detail}</span>
+        </p>
       </div>
       {children}
     </li>
@@ -154,7 +181,9 @@ function Unused({ kind, rows, recent }: { kind: "plugin" | "skill"; rows: Item[]
       title={plugin ? t("cleanup.unused") : t("cleanup.unusedSkills")}
       icon={plugin ? BrushCleaning : ScrollText}
       count={rows?.length}
-      description={t(plugin ? "cleanup.unusedHelp" : "cleanup.unusedSkillsHelp", { tokens: shortCount(costOf(rows ?? [])) })}
+      description={tx(plugin ? "cleanup.unusedHelp" : "cleanup.unusedSkillsHelp", {
+        tokens: <span className="font-mono font-medium text-fg">{shortCount(costOf(rows ?? []))}</span>,
+      })}
       actions={
         rows && (
           <>
@@ -189,9 +218,8 @@ function Unused({ kind, rows, recent }: { kind: "plugin" | "skill"; rows: Item[]
               <Row
                 key={i.id}
                 item={i}
-                detail={[tokens(i), usage?.[i.id]?.lastUsed ? t("cleanup.lastUsed", { time: relativeTime(usage[i.id].lastUsed) }) : t("cleanup.noUses")]
-                  .filter(Boolean)
-                  .join(" · ")}
+                cost
+                detail={usage?.[i.id]?.lastUsed ? t("cleanup.lastUsed", { time: relativeTime(usage[i.id].lastUsed) }) : t("cleanup.noUses")}
                 lead={<Tick label={t("cleanup.select", { name: i.name })} checked={picked.has(i.id)} onChange={() => set([i.id], !picked.has(i.id))} />}
               />
             ))}
@@ -382,7 +410,7 @@ function Removed({ removed, busy, onError }: { removed: Item[]; busy: Set<string
               {isOpen && (
                 <ul className="divide-y divide-border border-t border-border">
                   {list.map((i) => (
-                    <Row key={i.id} item={i} detail={tokens(i)} lead={tick(i)} inset />
+                    <Row key={i.id} item={i} cost lead={tick(i)} inset />
                   ))}
                 </ul>
               )}
@@ -450,9 +478,8 @@ function Clear({ lines, managed }: { lines: string[]; managed: Item[] }) {
           <li>
             <div className="flex min-h-10 items-center gap-3 px-4 py-1.5 text-[13px]">
               <Building2 aria-hidden className="size-4 shrink-0 text-muted" />
-              <p className="min-w-0 flex-1 truncate">
-                {t("cleanup.managedLine", { count: managed.length })}
-                {load > 0 && <span className="text-xs text-muted"> · {t("cleanup.tokens", { tokens: shortCount(load) })}</span>}
+              <p className="flex min-w-0 flex-1 items-center gap-2">
+                <span className="truncate">{t("cleanup.managedLine", { count: managed.length })}</span> <Tokens total={load} />
               </p>
               <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
                 {open ? <ChevronDown aria-hidden className="size-3.5" /> : <ChevronRight aria-hidden className="size-3.5" />}
@@ -464,7 +491,7 @@ function Clear({ lines, managed }: { lines: string[]; managed: Item[] }) {
                 <p className="border-t border-border px-4 py-2 text-xs text-muted">{t("cleanup.managedHelp")}</p>
                 <ul className="divide-y divide-border border-t border-border">
                   {managed.map((i) => (
-                    <Row key={i.id} item={i} detail={[tokens(i), i.enabled === false ? t("cleanup.off") : t("cleanup.on")].filter(Boolean).join(" · ")}>
+                    <Row key={i.id} item={i} cost detail={i.enabled === false ? t("cleanup.off") : t("cleanup.on")}>
                       <Lock role="img" aria-label={t("cleanup.locked")} className="size-4 shrink-0 text-muted" />
                     </Row>
                   ))}
@@ -539,7 +566,8 @@ export function CleanUp() {
               <Row
                 key={i.id}
                 item={i}
-                detail={[tokens(i), t("cleanup.hookEvents", { count: i.children.filter((c) => c.kind === "hook").length }), i.isMod && t("cleanup.mod")].filter(Boolean).join(" · ")}
+                cost
+                detail={[t("cleanup.hookEvents", { count: i.children.filter((c) => c.kind === "hook").length }), i.isMod && t("cleanup.mod")].filter(Boolean).join(" · ")}
               >
                 {i.enabled !== null && (
                   <Switch
