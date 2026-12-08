@@ -17,6 +17,8 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 - **Library: the Unused filter counts skills too,** with the same rule as Clean Up, so both show the same items.
 - **Plugins that ship with Claude Code show as Built in,** instead of Unknown with a "not configured" error. They update with Claude Code, so their details keep the on/off switch and drop Update and Uninstall, and they no longer count as unused.
 - **Library: compact rows.** Tick **Compact rows** in the list's **Columns** menu for 36px rows with the description as a tooltip, so about half again as many rows fit.
+- **Clean Up: token amounts stand out.** Each item's estimated tokens per session sits in a chip at the start of its line, and a section's total stands out in its description, so the heavy ones are easy to spot.
+- **Buttons and menu items no longer end in "…"** (Uninstall, Update, Remove server, Turn off the plugin). The confirm dialog still opens as before; "…" is now only on text for work in progress.
 
 ## [0.11.0] - 2026-12-06
 
