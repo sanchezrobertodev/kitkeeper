@@ -5,7 +5,7 @@
 A desktop app for the skills and plugins you've installed for Claude Code. It runs on Windows, macOS and Linux. Kitkeeper used to be called Skillshelf. You can:
 
 - **See everything in one list**: marketplace plugins, plugins your claude.ai organization syncs to you, skills installed with the [`skills` CLI](https://skills.sh), hand-made skills in `~/.claude/skills`, and skills in project folders you add. Claude Code mods get a **Mod** tag.
-- **Start from the Overview**: pending updates, context cost per session and the heaviest items, unused plugins, MCP server problems, skill health issues and skills that changed upstream.
+- **Start from the Overview**: pending updates, context cost per session and the heaviest items, unused plugins and skills, MCP server problems, skill health issues and skills that changed upstream.
 - **Check what's out of date** at launch and once a day. Kitkeeper compares each item with its upstream source (see below) and sends one notification per new update.
 - **Review before you update**: commits and release notes between your version and the latest, plus risk flags when an update changes hooks, MCP servers, scripts or a skill's allowed tools (see below).
 - **Update** one item from its row, the right-click menu, the details panel or the tray, or several with **Update all**: a review sheet where you untick what to skip. A batch shows its progress and has a **Stop** button.

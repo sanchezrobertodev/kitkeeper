@@ -6,6 +6,15 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+### Changed
+
+- **Overview: numbers first, charts below.** Updates, MCP servers, Skill health, Changed upstream and Unused sit in one row of small tiles; a tile that has something to act on opens it on click. Context per session and Most used sit below, so the whole page fits the default window. The Library tile is gone.
+- **Overview: Unused counts skills too,** with the same rule as Clean Up and the Library, and splits the count into plugins and skills.
+- **Overview: Updates and Changed upstream say "Checking…" until the first check is done,** instead of "None".
+- **Overview: the 30-day trend is wider and has dates.** Hover a day, or focus the chart and use the arrow keys, to read its uses.
+- **Overview: Context per session says how many skills load twice,** with **Show them** opening the Library filter.
+- **Overview: Skill health names the skill and its problem in a short label** instead of a cut-off sentence. The Updates tile splits updates into skills and plugins and no longer repeats the toolbar's orange Review button.
+
 ## [0.12.0] - 2026-12-08
 
 ### Added
