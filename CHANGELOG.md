@@ -15,6 +15,10 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 - **Overview: Context per session says how many skills load twice,** with **Show them** opening the Library filter.
 - **Overview: Skill health names the skill and its problem in a short label** instead of a cut-off sentence. The Updates tile splits updates into skills and plugins and no longer repeats the toolbar's orange Review button.
 
+### Fixed
+
+- **No more "Actions are running" error after reopening the window during an update check.** The new window waits for that check and shows its results. If updates or installs are still running, a blue note says so, in your language.
+
 ## [0.12.0] - 2026-12-08
 
 ### Added

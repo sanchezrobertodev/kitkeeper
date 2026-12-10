@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { api, errorText } from "./api";
+import { ACTIONS_RUNNING, api, errorText } from "./api";
 import { useAppUpdate } from "./appUpdate";
 import { applyLanguage, group, t, type LanguagePref } from "./i18n";
 import { canUpdate } from "./lib/format";
@@ -40,6 +40,8 @@ interface State extends Prefs {
   checkedAt: number | null;
   warnings: string[];
   error: string | null;
+  /** An update check was refused because updates or installs (from before a reload) still run. */
+  checkBlocked: boolean;
   query: string;
   selected: Set<string>;
   activeId: string | null;
@@ -182,6 +184,7 @@ export const useStore = create<State>((set, get) => {
     checkedAt: null,
     warnings: [],
     error: null,
+    checkBlocked: false,
     query: "",
     selected: new Set(),
     activeId: null,
@@ -336,12 +339,13 @@ export const useStore = create<State>((set, get) => {
         pending = { check: true };
         return;
       }
-      set({ busy: "checking", error: null });
+      set({ busy: "checking", error: null, checkBlocked: false });
       try {
         const r = await api.checkUpdates();
         set((s) => ({ items: r.items, checkedAt: r.checkedAt, warnings: [...new Set([...s.warnings, ...r.warnings])] }));
       } catch (e) {
-        set({ error: errorText(e) });
+        const text = errorText(e);
+        set(text === ACTIONS_RUNNING ? { checkBlocked: true } : { error: text });
       } finally {
         set({ busy: "idle" });
         runPending();

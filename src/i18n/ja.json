@@ -6,6 +6,7 @@
   "common.ctrl": "Ctrl",
 
   "app.restartNeeded": "プラグインの変更は Claude Code を再起動すると反映されます。",
+  "app.checkBlocked": "更新またはインストールがまだ実行中です。完了したら更新を確認してください。",
   "app.usageFailed": "トランスクリプトから使用回数を集計できませんでした：{error}",
   "app.commitsBehind_one": "{count} 件の新しいコミット",
   "app.commitsBehind_other": "{count} 件の新しいコミット",
