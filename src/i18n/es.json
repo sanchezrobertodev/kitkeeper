@@ -6,6 +6,7 @@
   "common.ctrl": "Ctrl",
 
   "app.restartNeeded": "Los cambios en los plugins se aplican cuando reinicias Claude Code.",
+  "app.checkBlocked": "Todavía hay actualizaciones o instalaciones en curso. Busca actualizaciones cuando terminen.",
   "app.usageFailed": "No se pudieron contar los usos en tus transcripciones: {error}",
   "app.commitsBehind_one": "{count} commit nuevo",
   "app.commitsBehind_other": "{count} commits nuevos",

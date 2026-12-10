@@ -6,6 +6,7 @@
   "common.ctrl": "Ctrl",
 
   "app.restartNeeded": "Plugin changes take effect after you restart Claude Code.",
+  "app.checkBlocked": "Updates or installs are still running. Check for updates once they finish.",
   "app.usageFailed": "Couldn't count uses from your transcripts: {error}",
   "app.commitsBehind_one": "{count} new commit",
   "app.commitsBehind_other": "{count} new commits",

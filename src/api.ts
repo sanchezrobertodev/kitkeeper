@@ -130,6 +130,9 @@ export const fileSrc = (path: string) => ("__TAURI_INTERNALS__" in window ? conv
 /** Kitkeeper's own pages on GitHub (see `open_project_page`). */
 export type ProjectPage = "repo" | "issues" | "changelog" | "license" | "translate";
 
+/** check_updates' error while updates or installs run (lib.rs); the UI shows its own text for it. */
+export const ACTIONS_RUNNING = "actions-running";
+
 export function errorText(e: unknown): string {
   if (typeof e === "string") return e;
   if (e instanceof Error) return e.message;

@@ -39,6 +39,8 @@ struct AppState {
     settings_file: PathBuf,
     /// Serializes actions: the CLIs share lock files.
     action_lock: tokio::sync::Mutex<()>,
+    /// Held for a whole update check, so a second request (from a reloaded window) waits for it.
+    check_lock: tokio::sync::Mutex<()>,
     /// One usage index run at a time: they share the cache file.
     usage_lock: tokio::sync::Mutex<()>,
     next_job: AtomicU64,
@@ -48,6 +50,8 @@ struct AppState {
     cancel: tokio::sync::watch::Sender<u64>,
     /// When the last update check finished (ms), or launch time before the first, for scheduled checks.
     last_check: AtomicU64,
+    /// The last check's warnings, for a window that waited for that check.
+    last_warnings: Mutex<Vec<String>>,
     /// Updates already announced, so each gets one notification.
     announced_file: PathBuf,
     /// The tray and notification texts the UI last sent, in its language.
@@ -93,15 +97,24 @@ async fn scan(state: State<'_, AppState>) -> Result<ScanResult, String> {
     Ok(result)
 }
 
+/// check_updates' error while updates or installs hold the action lock.
+const ACTIONS_RUNNING: &str = "actions-running";
+
 #[tauri::command]
 async fn check_updates(app: AppHandle, state: State<'_, AppState>) -> Result<CheckResult, String> {
+    // A check already running (started before the window reloaded): wait for it and return what it found.
+    let Ok(_check) = state.check_lock.try_lock() else {
+        let _ = state.check_lock.lock().await;
+        return Ok(CheckResult {
+            items: state.items.lock().unwrap().clone(),
+            warnings: state.last_warnings.lock().unwrap().clone(),
+            checked_at: state.last_check.load(Ordering::Relaxed),
+        });
+    };
     // Refreshing the marketplaces pulls the clones `claude plugin update` installs from. No waiting
     // behind the queue: this check would use the items scanned before it, and the UI checks anyway
-    // once the queue is done.
-    let _guard = state
-        .action_lock
-        .try_lock()
-        .map_err(|_| "Actions are running. Check for updates again once they finish.".to_string())?;
+    // once the queue is done. The UI shows its own text for this code.
+    let _guard = state.action_lock.try_lock().map_err(|_| ACTIONS_RUNNING.to_string())?;
     let items = state.items.lock().unwrap().clone();
     let started = Instant::now();
     let result = updates::check_all(items).await;
@@ -122,6 +135,7 @@ async fn check_updates(app: AppHandle, state: State<'_, AppState>) -> Result<Che
         logs::warn(Area::Check, w);
     }
     *state.items.lock().unwrap() = result.items.clone();
+    *state.last_warnings.lock().unwrap() = result.warnings.clone();
     state.last_check.store(now_ms(), Ordering::Relaxed);
     let text = state.tray_text.lock().unwrap().clone();
     let notify = state.settings.lock().unwrap().notifications;
@@ -729,6 +743,7 @@ pub fn run() {
                 settings: Mutex::new(Settings::load(&settings_file)),
                 settings_file,
                 action_lock: tokio::sync::Mutex::new(()),
+                check_lock: tokio::sync::Mutex::new(()),
                 usage_lock: tokio::sync::Mutex::new(()),
                 next_job: AtomicU64::new(1),
                 last_runs: Mutex::new(last_runs),
@@ -736,6 +751,7 @@ pub fn run() {
                 cancel: tokio::sync::watch::channel(0).0,
                 // Counting from launch, auto-check turned on later still gets a check within a day.
                 last_check: AtomicU64::new(now_ms()),
+                last_warnings: Mutex::new(Vec::new()),
                 announced_file,
                 tray_text: Mutex::new(HashMap::new()),
             });
