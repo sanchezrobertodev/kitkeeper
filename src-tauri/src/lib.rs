@@ -50,6 +50,8 @@ struct AppState {
     cancel: tokio::sync::watch::Sender<u64>,
     /// When the last update check finished (ms), or launch time before the first, for scheduled checks.
     last_check: AtomicU64,
+    /// The last check's warnings, for a window that waited for that check.
+    last_warnings: Mutex<Vec<String>>,
     /// Updates already announced, so each gets one notification.
     announced_file: PathBuf,
     /// The tray and notification texts the UI last sent, in its language.
@@ -105,7 +107,7 @@ async fn check_updates(app: AppHandle, state: State<'_, AppState>) -> Result<Che
         let _ = state.check_lock.lock().await;
         return Ok(CheckResult {
             items: state.items.lock().unwrap().clone(),
-            warnings: Vec::new(),
+            warnings: state.last_warnings.lock().unwrap().clone(),
             checked_at: state.last_check.load(Ordering::Relaxed),
         });
     };
@@ -133,6 +135,7 @@ async fn check_updates(app: AppHandle, state: State<'_, AppState>) -> Result<Che
         logs::warn(Area::Check, w);
     }
     *state.items.lock().unwrap() = result.items.clone();
+    *state.last_warnings.lock().unwrap() = result.warnings.clone();
     state.last_check.store(now_ms(), Ordering::Relaxed);
     let text = state.tray_text.lock().unwrap().clone();
     let notify = state.settings.lock().unwrap().notifications;
@@ -748,6 +751,7 @@ pub fn run() {
                 cancel: tokio::sync::watch::channel(0).0,
                 // Counting from launch, auto-check turned on later still gets a check within a day.
                 last_check: AtomicU64::new(now_ms()),
+                last_warnings: Mutex::new(Vec::new()),
                 announced_file,
                 tray_text: Mutex::new(HashMap::new()),
             });
