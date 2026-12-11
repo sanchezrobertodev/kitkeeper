@@ -218,12 +218,13 @@ const actionLabel: Record<LastRun["action"], TKey> = {
 
 /** The last action's output, kept across restarts. `finished` changes when one of the item's jobs ends. */
 /** Every item's last run, read again only once a job has finished since: details open on every row change. */
-let runs: { finished: number; all: Promise<Record<string, LastRun>> } | null = null;
+let runs: { latest: number; all: Promise<Record<string, LastRun>> } | null = null;
 function lastRuns() {
-  const finished = Object.values(useStore.getState().jobs).filter((j) => !isActive(j)).length;
-  if (runs?.finished !== finished) {
+  // Job ids only grow, so this changes whenever a run is recorded; clearing finished jobs can't bring an old value back.
+  const latest = Math.max(0, ...Object.values(useStore.getState().jobs).filter((j) => !isActive(j)).map((j) => j.jobId));
+  if (runs?.latest !== latest) {
     const all = api.lastRuns();
-    runs = { finished, all };
+    runs = { latest, all };
     all.catch(() => {
       if (runs?.all === all) runs = null;
     });

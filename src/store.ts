@@ -479,8 +479,9 @@ export const useStore = create<State>((set, get) => {
       set({ accent });
       persist();
     },
-    setLanguage: (language) => {
-      void applyLanguage(language);
+    setLanguage: async (language) => {
+      // The store changes once the text has loaded, so the tray (rebuilt on store changes) gets the new language.
+      await applyLanguage(language);
       set({ language });
       persist();
     },
