@@ -14,14 +14,72 @@ use crate::{paths, proc};
 
 pub const GIT_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// Refreshes the marketplaces that changed upstream. A git marketplace whose clone is already at its
+/// remote's commit is skipped (one `git ls-remote` each, all at once); the CLI updates them one by one,
+/// so when every marketplace needs it one call does them all.
 pub async fn refresh_marketplaces() -> Result<(), String> {
-    let out = proc::run(
-        "claude",
-        &["plugin", "marketplace", "update"],
-        None,
-        Duration::from_secs(180),
-    )
-    .await?;
+    let known = read_json(&paths::known_marketplaces_file()).unwrap_or(Value::Null);
+    let Some(all) = known.as_object() else {
+        return update_marketplace(None).await;
+    };
+    let current = futures::future::join_all(all.values().map(up_to_date)).await;
+    let stale: Vec<&String> = all
+        .keys()
+        .zip(current)
+        .filter(|(_, ok)| !ok)
+        .map(|(name, _)| name)
+        .collect();
+    if stale.is_empty() {
+        return Ok(());
+    }
+    if stale.len() == all.len() {
+        return update_marketplace(None).await;
+    }
+    let mut errors = Vec::new();
+    for name in stale {
+        if let Err(e) = update_marketplace(Some(name)).await {
+            errors.push(format!("{name}: {e}"));
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("; "))
+    }
+}
+
+/// True when a GitHub or git marketplace's clone is at the commit its branch (or tag) points to.
+/// Other sources, and anything git can't answer, count as stale.
+async fn up_to_date(marketplace: &Value) -> bool {
+    let source = &marketplace["source"];
+    let (Some("github" | "git"), Some(dir)) = (source["source"].as_str(), marketplace["installLocation"].as_str())
+    else {
+        return false;
+    };
+    let dir = Path::new(dir);
+    let ls_remote = ["ls-remote", "origin", source["ref"].as_str().unwrap_or("HEAD")];
+    let (local, remote) = tokio::join!(
+        proc::run("git", &["rev-parse", "HEAD"], Some(dir), GIT_TIMEOUT),
+        proc::run("git", &ls_remote, Some(dir), GIT_TIMEOUT),
+    );
+    match (local, remote) {
+        (Ok(local), Ok(remote)) if local.success() && remote.success() => {
+            at_remote_commit(local.stdout.trim(), &remote.stdout)
+        }
+        _ => false,
+    }
+}
+
+/// Whether `ls-remote` lists `head`; a tag also lists its peeled commit (`^{}`).
+fn at_remote_commit(head: &str, ls_remote: &str) -> bool {
+    !head.is_empty() && ls_remote.lines().any(|l| l.split('\t').next() == Some(head))
+}
+
+/// `claude plugin marketplace update [name]`.
+async fn update_marketplace(name: Option<&str>) -> Result<(), String> {
+    let mut args = vec!["plugin", "marketplace", "update"];
+    args.extend(name);
+    let out = proc::run("claude", &args, None, Duration::from_secs(180)).await?;
     if out.success() {
         Ok(())
     } else {
@@ -383,6 +441,19 @@ async fn npm_latest(package: &str) -> Result<String, String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_clone_is_current_when_ls_remote_lists_its_commit() {
+        assert!(at_remote_commit("abc123", "abc123\tHEAD\n"));
+        // A tag: the tag object, then the commit it points to.
+        assert!(at_remote_commit(
+            "abc123",
+            "f00\trefs/tags/v1\nabc123\trefs/tags/v1^{}\n"
+        ));
+        assert!(!at_remote_commit("abc123", "def456\tHEAD\n"));
+        assert!(!at_remote_commit("abc123", ""));
+        assert!(!at_remote_commit("", "abc123\tHEAD\n"));
+    }
 
     fn git(dir: &Path, args: &[&str]) -> String {
         let out = std::process::Command::new("git")

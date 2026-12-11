@@ -116,6 +116,35 @@ fn valid_skill_name(s: &str) -> bool {
     !s.is_empty() && !s.starts_with('-') && s.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
 }
 
+/// The repo a skill update came from, when it can share one `skills update` run with the other
+/// updates from there: the CLI fetches each repo once for all the names it's given.
+pub fn shared_run<'a>(item: &'a Item, req: &ActionRequest) -> Option<&'a str> {
+    match (&item.check, req.action) {
+        (CheckInfo::SkillsCli { repo: Some(repo), .. }, Action::Update) => Some(repo),
+        _ => None,
+    }
+}
+
+/// One `skills update` for several skills (see `shared_run`).
+pub fn plan_skill_updates<'a>(items: impl Iterator<Item = &'a Item>) -> Result<Plan, String> {
+    let mut args = vec!["--yes".to_string(), SKILLS_CLI.into(), "update".into()];
+    for item in items {
+        let CheckInfo::SkillsCli { name, .. } = &item.check else {
+            return Err("Missing skill install record".into());
+        };
+        if !valid_skill_name(name) {
+            return Err(format!("Refusing unusual skill name `{name}`"));
+        }
+        args.push(name.clone());
+    }
+    args.extend(["-g".into(), "-y".into()]);
+    Ok(Plan::Cli {
+        program: "npx",
+        args,
+        cwd: None,
+    })
+}
+
 pub fn plan(item: &Item, req: &ActionRequest) -> Result<Plan, String> {
     match (item.kind, item.source) {
         (Kind::Plugin, Source::Marketplace | Source::Synced) => plugin_plan(item, req),
@@ -438,6 +467,29 @@ mod tests {
             panic!()
         };
         assert!(args.windows(2).any(|w| w == ["-a", "claude-code"]));
+    }
+
+    #[test]
+    fn skill_updates_from_one_repo_share_a_run() {
+        let skill = |name: &str, repo: Option<&str>| {
+            let mut item = Item::new(format!("skill:{name}"), Kind::Skill, Source::SkillsCli, name.into());
+            item.check = CheckInfo::SkillsCli {
+                name: name.into(),
+                repo: repo.map(Into::into),
+                skill_path: format!("skills/{name}/SKILL.md"),
+                folder_hash: None,
+            };
+            item
+        };
+        let (a, b) = (skill("a", Some("o/r")), skill("b", Some("o/r")));
+        assert_eq!(shared_run(&a, &req(Action::Update)), Some("o/r"));
+        assert_eq!(shared_run(&a, &req(Action::Uninstall)), None);
+        assert_eq!(shared_run(&skill("c", None), &req(Action::Update)), None);
+        let Plan::Cli { args, .. } = plan_skill_updates([&a, &b].into_iter()).unwrap() else {
+            panic!()
+        };
+        assert_eq!(args.join(" "), "--yes skills@1 update a b -g -y");
+        assert!(plan_skill_updates([&skill("-x", Some("o/r"))].into_iter()).is_err());
     }
 
     #[test]

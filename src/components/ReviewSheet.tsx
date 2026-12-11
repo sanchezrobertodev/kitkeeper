@@ -22,14 +22,15 @@ const riskMeta: Record<Risk["kind"], { label: TKey; icon: typeof Webhook }> = {
 
 /**
  * A flag with its reason and files, shown on hover or keyboard focus. Fixed position so the sheet's scroll area can't clip it.
- * Orange belongs to updates, so a plugin you're about to install gets the info tint.
+ * Orange belongs to updates, so a plugin you're about to install gets the info tint, and its scripts the muted one.
  */
-export function RiskChip({ risk, tone = "warn" }: { risk: Risk; tone?: "warn" | "info" }) {
+export function RiskChip({ risk, tone = "warn", iconOnly, text }: { risk: Risk; tone?: "warn" | "info" | "muted"; iconOnly?: boolean; text?: string }) {
   const t = useT();
   const id = useId();
   const btn = useRef<HTMLButtonElement>(null);
   const [at, setAt] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
   const { label, icon: Icon } = riskMeta[risk.kind];
+  const name = text ?? t(label);
   const show = () => {
     const r = btn.current?.getBoundingClientRect();
     if (!r) return;
@@ -48,13 +49,17 @@ export function RiskChip({ risk, tone = "warn" }: { risk: Risk; tone?: "warn" | 
         onFocus={show}
         onBlur={hide}
         onClick={() => (at ? hide() : show())}
+        aria-label={iconOnly ? name : undefined}
         className={cx(
-          "inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs font-medium",
-          tone === "warn" ? "border-warn/35 bg-warn/12 text-warn" : "border-info/30 bg-info/10 text-info",
+          iconOnly
+            ? "inline-flex size-6 items-center justify-center rounded-md text-info hover:bg-surface-hover"
+            : "inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs font-medium",
+          !iconOnly &&
+            { warn: "border-warn/35 bg-warn/12 text-warn", info: "border-info/30 bg-info/10 text-info", muted: "border-border-strong text-muted" }[tone],
         )}
       >
-        <Icon aria-hidden className="size-3.5" />
-        {t(label)}
+        <Icon aria-hidden className={iconOnly ? "size-4" : "size-3.5"} />
+        {!iconOnly && name}
       </button>
       <span
         id={id}

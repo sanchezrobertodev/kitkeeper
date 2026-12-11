@@ -24,7 +24,7 @@ import { t, tx, useT } from "../i18n";
 import { cx } from "../lib/cx";
 import { relativeTime, statusLabel } from "../lib/format";
 import { hasHooks, isNew, loadsEverywhere, shortCount, unusedPlugin, unusedSkill } from "../lib/insights";
-import { isActive, useStore } from "../store";
+import { useBusyIds, useStore } from "../store";
 import type { Item, McpServer } from "../types";
 import { CopyButton, loginCommand, pluginItem, usageKey } from "./McpServers";
 import { Button, card, KindIcon, Switch } from "./ui";
@@ -510,9 +510,8 @@ export function CleanUp() {
   const items = useStore((s) => s.items);
   const usage = useStore((s) => s.usage);
   const run = useStore((s) => s.run);
-  const jobs = useStore((s) => s.jobs);
   const [error, setError] = useState<string | null>(null);
-  const busy = new Set(Object.values(jobs).filter(isActive).map((j) => j.itemId));
+  const busy = useBusyIds();
 
   // Unused ones, split into those to show and those installed too recently to judge.
   const now = Date.now();

@@ -1,5 +1,6 @@
+import { useMemo } from "react";
 import { create } from "zustand";
-import { api, errorText } from "./api";
+import { ACTIONS_RUNNING, api, errorText } from "./api";
 import { useAppUpdate } from "./appUpdate";
 import { applyLanguage, group, t, type LanguagePref } from "./i18n";
 import { canUpdate } from "./lib/format";
@@ -19,7 +20,7 @@ import {
   type SortKey,
   type Theme,
 } from "./lib/prefs";
-import type { ActionRequest, CatalogEntry, Item, Job, JobEvent, McpReport, McpServer, Settings, TraySummary, Usage, UsageProgress } from "./types";
+import type { ActionRequest, CatalogContents, CatalogEntry, Item, Job, JobEvent, McpReport, McpServer, Settings, TraySummary, Usage, UsageProgress } from "./types";
 
 export type Busy = "idle" | "scanning" | "checking";
 export type Screen = "overview" | "library" | "discover" | "cleanup" | "mcp" | "settings";
@@ -40,6 +41,8 @@ interface State extends Prefs {
   checkedAt: number | null;
   warnings: string[];
   error: string | null;
+  /** An update check was refused because updates or installs (from before a reload) still run. */
+  checkBlocked: boolean;
   query: string;
   selected: Set<string>;
   activeId: string | null;
@@ -66,6 +69,8 @@ interface State extends Prefs {
   mcpQuery: string;
   /** Plugins that appeared in a marketplace since Discover last read them; marked New until Kitkeeper restarts. */
   catalogNew: string[];
+  /** Contents read from GitHub for plugins whose files aren't in the marketplace copy, until Kitkeeper restarts. */
+  catalogLooked: Record<string, CatalogContents>;
   restartNeeded: boolean;
   confirmation: Confirmation | null;
   settings: Settings;
@@ -73,7 +78,8 @@ interface State extends Prefs {
   settingsSection: SettingsSection;
 
   init: () => Promise<void>;
-  refresh: (opts?: { check?: boolean }) => Promise<void>;
+  /** Rescans, then checks for updates: always with `check: true`; with "due", when the interval has passed or an item has no verdict yet. */
+  refresh: (opts?: { check?: boolean | "due" }) => Promise<void>;
   checkUpdates: () => Promise<void>;
   run: (requests: ActionRequest[]) => Promise<void>;
   stop: () => Promise<void>;
@@ -82,6 +88,8 @@ interface State extends Prefs {
   /** Sets the MCP report and keeps it for the next launch. */
   setMcp: (mcp: McpReport) => void;
   loadCatalog: () => Promise<void>;
+  /** Reads a listed plugin's contents from GitHub and keeps them; throws what went wrong. */
+  lookUpContents: (id: string) => Promise<void>;
   setDiscoverQuery: (q: string) => void;
   setMcpQuery: (q: string) => void;
   /** Hides plugins from Discover, or shows them again. */
@@ -139,6 +147,24 @@ export const launchedAt = Date.now();
 export const updatable = (items: Item[]) => items.filter((i) => i.status === "updateAvailable" && canUpdate(i));
 export const isActive = (j: Job) => j.state === "queued" || j.state === "running";
 
+/**
+ * Items with a queued or running job (only `action` ones, if given). The selector returns a string, so a
+ * component re-renders when that set changes, not on every line of job output.
+ */
+export function useBusyIds(action?: Job["action"]) {
+  const key = useStore((s) =>
+    Object.values(s.jobs)
+      .filter((j) => isActive(j) && (!action || j.action === action))
+      .map((j) => j.itemId)
+      .sort()
+      .join("\n"),
+  );
+  return useMemo(() => new Set(key ? key.split("\n") : []), [key]);
+}
+
+/** The check the catalog was read after (`loadCatalog`). */
+let catalogFor: number | null = null;
+
 function appUpdateLabel(): string | null {
   const { clone, update } = useAppUpdate.getState();
   if (!clone) return update?.version ?? null;
@@ -159,7 +185,8 @@ function traySummary(s: State): TraySummary {
  * A rescan asked for while a scan or check ran, or after an action finished. It runs once nothing is
  * busy and the queue has drained, checking if any caller asked for a check.
  */
-let pending: { check?: boolean } | null = null;
+let pending: { check?: boolean | "due" } | null = null;
+const DAY_MS = 86_400_000;
 
 export const useStore = create<State>((set, get) => {
   const persist = () => {
@@ -182,6 +209,7 @@ export const useStore = create<State>((set, get) => {
     checkedAt: null,
     warnings: [],
     error: null,
+    checkBlocked: false,
     query: "",
     selected: new Set(),
     activeId: null,
@@ -200,6 +228,7 @@ export const useStore = create<State>((set, get) => {
     discoverQuery: "",
     mcpQuery: "",
     catalogNew: [],
+    catalogLooked: {},
     restartNeeded: false,
     confirmation: null,
     settings: { projects: [], autoCheck: true, checkInterval: "daily", closeToTray: true, notifications: true },
@@ -236,7 +265,7 @@ export const useStore = create<State>((set, get) => {
       } catch (e) {
         set({ error: errorText(e) });
       }
-      await get().refresh();
+      await get().refresh({ check: "due" });
     },
 
     refresh: async (opts) => {
@@ -253,7 +282,7 @@ export const useStore = create<State>((set, get) => {
           items: r.items,
           warnings: r.warnings,
           scannedAt: r.scannedAt,
-          checkedAt: null,
+          checkedAt: r.checkedAt,
           selected: new Set([...s.selected].filter((id) => ids.has(id))),
           activeId: s.activeId && ids.has(s.activeId) ? s.activeId : null,
         }));
@@ -265,7 +294,12 @@ export const useStore = create<State>((set, get) => {
       set({ busy: "idle" });
       void get().loadUsage();
       // checkUpdates runs the pending rescan itself when it finishes.
-      if (opts?.check ?? get().settings.autoCheck) await get().checkUpdates();
+      const { settings, checkedAt, items } = get();
+      // An item new or changed since the last check (installed outside Kitkeeper, say) has no verdict to keep.
+      const due =
+        settings.autoCheck &&
+        (Date.now() - (checkedAt ?? 0) >= (settings.checkInterval === "weekly" ? 7 : 1) * DAY_MS || items.some((i) => i.status === "unchecked"));
+      if (opts?.check === "due" ? due : (opts?.check ?? settings.autoCheck)) await get().checkUpdates();
       else runPending();
     },
 
@@ -293,6 +327,10 @@ export const useStore = create<State>((set, get) => {
     },
 
     loadCatalog: async () => {
+      // Discover asks on every visit; the lists change only with a check (it refreshes the marketplaces).
+      const { catalog: had, checkedAt } = get();
+      if (had && catalogFor === checkedAt) return;
+      catalogFor = checkedAt;
       try {
         const catalog = await api.catalog();
         const seen = get().discoverSeen;
@@ -308,6 +346,10 @@ export const useStore = create<State>((set, get) => {
       } catch (e) {
         set({ catalogError: errorText(e) });
       }
+    },
+    lookUpContents: async (id) => {
+      const contents = await api.catalogContents(id);
+      set((s) => ({ catalogLooked: { ...s.catalogLooked, [id]: contents } }));
     },
     setDiscoverQuery: (discoverQuery) => set({ discoverQuery }),
     setMcpQuery: (mcpQuery) => set({ mcpQuery }),
@@ -336,12 +378,13 @@ export const useStore = create<State>((set, get) => {
         pending = { check: true };
         return;
       }
-      set({ busy: "checking", error: null });
+      set({ busy: "checking", error: null, checkBlocked: false });
       try {
         const r = await api.checkUpdates();
         set((s) => ({ items: r.items, checkedAt: r.checkedAt, warnings: [...new Set([...s.warnings, ...r.warnings])] }));
       } catch (e) {
-        set({ error: errorText(e) });
+        const text = errorText(e);
+        set(text === ACTIONS_RUNNING ? { checkBlocked: true } : { error: text });
       } finally {
         set({ busy: "idle" });
         runPending();
@@ -398,7 +441,9 @@ export const useStore = create<State>((set, get) => {
         return { jobs: { ...s.jobs, [e.jobId]: next }, batchFrom, restartNeeded, confirmation };
       });
 
-      if (e.state === "success") pending = { check: true };
+      // Only these change what a check would say; the rescan keeps every other verdict.
+      if (e.state === "success")
+        pending = { check: pending?.check || e.action === "update" || e.action === "install" || e.action === "reinstall" };
       runPending();
     },
 
@@ -443,8 +488,9 @@ export const useStore = create<State>((set, get) => {
       set({ accent });
       persist();
     },
-    setLanguage: (language) => {
-      applyLanguage(language);
+    setLanguage: async (language) => {
+      // The store changes once the text has loaded, so the tray (rebuilt on store changes) gets the new language.
+      await applyLanguage(language);
       set({ language });
       persist();
     },

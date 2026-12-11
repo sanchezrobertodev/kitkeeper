@@ -32,17 +32,18 @@ import {
   Workflow,
   type LucideIcon,
 } from "lucide-react";
-import { useDeferredValue, useEffect, useState, type ReactNode } from "react";
+import { memo, useDeferredValue, useEffect, useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { cx } from "../lib/cx";
 import { shortCount } from "../lib/insights";
-import { isActive, useStore } from "../store";
-import type { CatalogEntry } from "../types";
+import { useBusyIds, useStore } from "../store";
+import type { CatalogContents, CatalogEntry } from "../types";
 import { Group, toggle } from "./FilterSidebar";
 import { RiskChip } from "./ReviewSheet";
 import { Button, card, IconButton } from "./ui";
 
 type View = "all" | "new" | "hidden";
+type Sort = "name" | "lightest";
 
 /** The category of entries that have none. */
 const NONE = "-";
@@ -104,52 +105,63 @@ function Empty({ icon: Icon, title, hint, children }: { icon: typeof Compass; ti
   );
 }
 
-function Row({ entry, installing, fresh, hidden, showCategory }: { entry: CatalogEntry; installing: boolean; fresh: boolean; hidden: boolean; showCategory: boolean }) {
+/** What a row flags: what runs without asking. Scripts only show in the review, as they usually run behind a permission prompt. */
+const rowRisks = (c: CatalogContents | null) => (c?.risks ?? []).filter((r) => r.kind !== "scripts");
+
+/**
+ * The list's columns: name, category (when the list is wide enough), description, cost, what runs without asking, hide and
+ * install. Rows are subgrids, so every column lines up and Install always fits.
+ */
+const columns =
+  "grid grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto_auto_auto_auto] gap-x-3 @min-[56rem]:grid-cols-[minmax(0,13rem)_auto_minmax(0,1fr)_auto_auto_auto_auto]";
+const rowCls = "col-span-full grid grid-cols-subgrid items-center px-4";
+const categoryCell = "hidden max-w-36 min-w-0 items-center gap-1.5 text-xs text-muted @min-[56rem]:flex";
+
+// Memo: typing and job output re-render the list, and most rows haven't changed.
+const Row = memo(function Row({ entry, contents, installing, fresh, hidden }: { entry: CatalogEntry; contents: CatalogContents | null; installing: boolean; fresh: boolean; hidden: boolean }) {
   const t = useT();
   const confirm = useStore((s) => s.confirm);
   const setHidden = useStore((s) => s.setHidden);
   const review = () => confirm({ type: "install", entry });
-  const cost = entry.contents?.cost?.total;
-  const risks = entry.contents?.risks ?? [];
+  const cost = contents?.cost?.total;
   const key = categoryKey(entry);
   const category = key === NONE ? null : categoryLabel(key);
   const CategoryIcon = categoryIcon(key);
   const about = [entry.marketplace, category, entry.author && t("discover.by", { author: entry.author })].filter(Boolean).join(" · ");
   return (
-    // content-visibility skips laying out rows scrolled out of view; there can be hundreds.
-    <li className="group flex h-11 items-center gap-3 px-4 [contain-intrinsic-size:auto_44px] [content-visibility:auto]">
-      <Puzzle aria-hidden className="size-4 shrink-0 text-info" />
-      <button type="button" onClick={review} title={about} className="max-w-[40%] shrink-0 truncate rounded text-left text-[13px] font-medium hover:underline">
-        {entry.name}
-      </button>
-      {fresh && (
-        <span title={t("discover.newHint")} className="shrink-0 rounded-md bg-nav-active px-1.5 text-[11px] font-medium text-nav-active-fg">
-          {t("discover.new")}
-        </span>
-      )}
-      {showCategory && category && (
-        <span className="flex h-5 max-w-[10rem] shrink-0 items-center gap-1 rounded-full border border-border-strong px-2 text-[11px] text-muted">
-          <CategoryIcon aria-hidden className="size-3 shrink-0" />
-          <span className="truncate">{category}</span>
-        </span>
-      )}
-      <p className="min-w-0 flex-1 truncate text-xs text-muted" title={entry.description ?? undefined}>
+    <li className={cx(rowCls, "group h-11")}>
+      <span className="flex min-w-0 items-center gap-2">
+        <button type="button" onClick={review} title={about} className="min-w-0 truncate rounded text-left text-[13px] font-medium hover:underline">
+          {entry.name}
+        </button>
+        {fresh && (
+          <span title={t("discover.newHint")} className="shrink-0 rounded-md bg-nav-active px-1.5 text-[11px] font-medium text-nav-active-fg">
+            {t("discover.new")}
+          </span>
+        )}
+      </span>
+      <span className={categoryCell}>
+        {category && (
+          <>
+            <CategoryIcon aria-hidden className="size-3.5 shrink-0" />
+            <span className="truncate">{category}</span>
+          </>
+        )}
+      </span>
+      <p className="min-w-0 truncate text-xs text-muted" title={entry.description ?? undefined}>
         {entry.description}
       </p>
-      {cost ? <span className="shrink-0 font-mono text-[11px] text-muted">{t("cleanup.tokens", { tokens: shortCount(cost) })}</span> : null}
-      {risks.length > 0 && (
-        <span className="flex shrink-0 gap-1.5">
-          {risks.map((r) => (
-            <RiskChip key={r.kind} risk={r} tone="info" />
-          ))}
-        </span>
-      )}
-      {!entry.contents && (
-        <span title={t("discover.unknownShort")} className="flex shrink-0 items-center gap-1 text-[11px] text-muted">
-          <CircleHelp aria-hidden className="size-3.5" />
-          {t("discover.unknownTiny")}
-        </span>
-      )}
+      <span className="text-right font-mono text-[11px] text-muted">{cost ? `≈${shortCount(cost)}` : "–"}</span>
+      <span className="flex items-center gap-0.5">
+        {contents ? (
+          rowRisks(contents).map((r) => <RiskChip key={r.kind} risk={r} tone="info" iconOnly />)
+        ) : (
+          <span title={entry.from?.startsWith("github.com/") ? t("discover.unknownLookUp") : t("discover.unknownShort")} className="flex items-center gap-1 text-[11px] text-muted">
+            <CircleHelp aria-hidden className="size-3.5 shrink-0" />
+            {t("discover.unknownTiny")}
+          </span>
+        )}
+      </span>
       <IconButton
         label={t(hidden ? "discover.unhideName" : "discover.hideName", { name: entry.name })}
         onClick={() => setHidden([entry.id], !hidden)}
@@ -157,13 +169,13 @@ function Row({ entry, installing, fresh, hidden, showCategory }: { entry: Catalo
       >
         {hidden ? <Eye aria-hidden className="size-4" /> : <EyeOff aria-hidden className="size-4" />}
       </IconButton>
-      <Button size="sm" disabled={installing} onClick={review} aria-label={t("discover.installName", { name: entry.name })}>
+      <Button size="sm" variant="ghost" disabled={installing} onClick={review} aria-label={t("discover.installName", { name: entry.name })} className="justify-self-end">
         {installing ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : <Plus aria-hidden className="size-3.5" />}
         {installing ? t("discover.installing") : t("discover.install")}
       </Button>
     </li>
   );
-}
+});
 
 /** Plugins your marketplaces list that you haven't installed, each with a review before it installs. */
 export function Discover() {
@@ -171,13 +183,15 @@ export function Discover() {
   const catalog = useStore((s) => s.catalog);
   const error = useStore((s) => s.catalogError);
   const items = useStore((s) => s.items);
-  const jobs = useStore((s) => s.jobs);
+  const installing = useBusyIds("install");
   const checkedAt = useStore((s) => s.checkedAt);
   const hiddenIds = useStore((s) => s.discoverHidden);
   const newIds = useStore((s) => s.catalogNew);
+  const looked = useStore((s) => s.catalogLooked);
   const query = useDeferredValue(useStore((s) => s.discoverQuery));
   const setQuery = useStore((s) => s.setDiscoverQuery);
   const [view, setView] = useState<View>("all");
+  const [sort, setSort] = useState<Sort>("name");
   const [categories, setCategories] = useState<string[]>([]);
   const [marketplaces, setMarketplaces] = useState<string[]>([]);
 
@@ -187,7 +201,6 @@ export function Discover() {
   }, [checkedAt]);
 
   const installed = new Set(items.filter((i) => i.kind === "plugin").map((i) => `${i.name}@${i.origin}`));
-  const installing = new Set(Object.values(jobs).filter((j) => isActive(j) && j.action === "install").map((j) => j.itemId));
   const hidden = new Set(hiddenIds);
   const fresh = new Set(newIds);
   const available = (catalog ?? []).filter((e) => !installed.has(e.id)).sort((a, b) => a.name.localeCompare(b.name));
@@ -214,10 +227,15 @@ export function Discover() {
     .sort((a, b) => (marketplaceSizes.get(b) ?? 0) - (marketplaceSizes.get(a) ?? 0) || a.localeCompare(b))
     .map((m) => ({ value: m, label: m, count: marketplaceCounts.get(m) ?? 0 }));
 
+  const contentsOf = (e: CatalogEntry) => e.contents ?? looked[e.id] ?? null;
   const ws = words(query);
   const nameMatch = (e: CatalogEntry) => ws.length > 0 && ws.every((w) => e.name.toLowerCase().includes(w));
-  // Name matches first; otherwise by name, as `available` is sorted.
-  const rows = available.filter((e) => keep(e)).sort((a, b) => Number(nameMatch(b)) - Number(nameMatch(a)));
+  // Unknown costs last.
+  const weight = (e: CatalogEntry) => contentsOf(e)?.cost?.total ?? Infinity;
+  // Name matches first, or the lightest; otherwise by name, as `available` is sorted.
+  const rows = available
+    .filter((e) => keep(e))
+    .sort((a, b) => (sort === "lightest" ? weight(a) - weight(b) : Number(nameMatch(b)) - Number(nameMatch(a))));
 
   const active = categories.length + marketplaces.length + (view !== "all" ? 1 : 0);
   const clearFilters = () => {
@@ -293,14 +311,25 @@ export function Discover() {
             <p className="min-w-0 flex-1">{t("discover.failed", { error })}</p>
           </div>
         )}
-        <section aria-label={t("rail.discover")} className={cx(card, "flex min-h-0 flex-1 flex-col overflow-hidden")}>
-          <div className="flex shrink-0 items-baseline gap-3 border-b border-border px-4 py-2.5">
+        <section aria-label={t("rail.discover")} className={cx(card, "@container flex min-h-0 flex-1 flex-col overflow-hidden")}>
+          <div className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-2">
             <p className="shrink-0 text-[13px] font-medium" aria-live="polite">
               {summary}
             </p>
-            <p className="min-w-0 truncate text-xs text-muted" title={t("discover.hint")}>
+            <p className="min-w-0 flex-1 truncate text-xs text-muted" title={t("discover.hint")}>
               {t("discover.hint")}
             </p>
+            <label className="flex shrink-0 items-center gap-2 text-xs text-muted">
+              {t("discover.sort")}
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value as Sort)}
+                className="h-7 rounded-lg border border-border-strong bg-surface px-2 text-xs text-fg hover:bg-surface-hover"
+              >
+                <option value="name">{t("discover.sortName")}</option>
+                <option value="lightest">{t("discover.sortLightest")}</option>
+              </select>
+            </label>
           </div>
           {catalog &&
             (catalog.length === 0 ? (
@@ -308,16 +337,18 @@ export function Discover() {
             ) : available.length === 0 ? (
               <Empty icon={Compass} title={t("discover.allInstalled")} />
             ) : rows.length > 0 ? (
-              <ul className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">
+              <ul className={cx(columns, "min-h-0 flex-1 content-start divide-y divide-border overflow-y-auto")}>
+                <li aria-hidden className={cx(rowCls, "sticky top-0 z-10 h-7 bg-surface text-[11px] text-muted")}>
+                  <span>{t("discover.colName")}</span>
+                  <span className="hidden @min-[56rem]:block">{t("discover.category")}</span>
+                  <span>{t("discover.colDescription")}</span>
+                  <span className="text-right">{t("discover.colCost")}</span>
+                  <span title={t("discover.runsLabel")}>{t("discover.colRuns")}</span>
+                  <span />
+                  <span />
+                </li>
                 {rows.map((e) => (
-                  <Row
-                    key={e.id}
-                    entry={e}
-                    installing={installing.has(e.id)}
-                    fresh={fresh.has(e.id)}
-                    hidden={hidden.has(e.id)}
-                    showCategory={categories.length !== 1}
-                  />
+                  <Row key={e.id} entry={e} contents={contentsOf(e)} installing={installing.has(e.id)} fresh={fresh.has(e.id)} hidden={hidden.has(e.id)} />
                 ))}
               </ul>
             ) : !filtered && view === "new" ? (

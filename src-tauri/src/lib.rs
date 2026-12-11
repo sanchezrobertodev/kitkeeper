@@ -21,7 +21,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 #[cfg(target_os = "macos")]
 use tauri::RunEvent;
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
@@ -30,7 +30,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use actions::{ActionRequest, Finished, JobEvent, JobState, LastRun};
 use logs::Area;
-use model::{CheckInfo, CheckResult, Item, Kind, ScanResult, Status, now_ms};
+use model::{CheckInfo, CheckResult, Item, Kind, ScanResult, Status, Verdict, now_ms};
 use settings::Settings;
 
 struct AppState {
@@ -39,6 +39,8 @@ struct AppState {
     settings_file: PathBuf,
     /// Serializes actions: the CLIs share lock files.
     action_lock: tokio::sync::Mutex<()>,
+    /// Held for a whole update check, so a second request (from a reloaded window) waits for it.
+    check_lock: tokio::sync::Mutex<()>,
     /// One usage index run at a time: they share the cache file.
     usage_lock: tokio::sync::Mutex<()>,
     next_job: AtomicU64,
@@ -46,8 +48,13 @@ struct AppState {
     last_runs_file: PathBuf,
     /// Bumped by Stop: jobs queued under an older value are cancelled.
     cancel: tokio::sync::watch::Sender<u64>,
-    /// When the last update check finished (ms), or launch time before the first, for scheduled checks.
+    /// When the last update check finished (ms), also in an earlier run; 0 before the first.
     last_check: AtomicU64,
+    /// That check's verdicts, which rescans keep (scan::keep_verdicts).
+    verdicts: Mutex<Vec<Verdict>>,
+    verdicts_file: PathBuf,
+    /// The last check's warnings, for a window that waited for that check.
+    last_warnings: Mutex<Vec<String>>,
     /// Updates already announced, so each gets one notification.
     announced_file: PathBuf,
     /// The tray and notification texts the UI last sent, in its language.
@@ -65,9 +72,9 @@ impl AppState {
             .ok_or_else(|| format!("Unknown item `{id}`. Rescan and try again."))
     }
 
-    fn remember_run(&self, item_id: &str, run: LastRun) {
+    fn remember_runs(&self, finished: impl IntoIterator<Item = (String, LastRun)>) {
         let mut runs = self.last_runs.lock().unwrap();
-        runs.insert(item_id.to_string(), run);
+        runs.extend(finished);
         if let Ok(json) = serde_json::to_vec(&*runs) {
             let _ = settings::write_atomic(&self.last_runs_file, &json);
         }
@@ -87,24 +94,42 @@ async fn scan(state: State<'_, AppState>) -> Result<ScanResult, String> {
         }
         last.clone_from(&result.warnings);
     }
-    let mut items = state.items.lock().unwrap();
-    scan::keep_verdicts(&items, &mut result.items);
-    *items = result.items.clone();
+    scan::keep_verdicts(&state.verdicts.lock().unwrap(), &mut result.items);
+    result.checked_at = Some(state.last_check.load(Ordering::Relaxed)).filter(|&t| t > 0);
+    *state.items.lock().unwrap() = result.items.clone();
     Ok(result)
 }
 
+/// The last check, saved so the next launch shows its verdicts at once.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedCheck {
+    checked_at: u64,
+    verdicts: Vec<Verdict>,
+}
+
+/// check_updates' error while updates or installs hold the action lock.
+const ACTIONS_RUNNING: &str = "actions-running";
+
 #[tauri::command]
 async fn check_updates(app: AppHandle, state: State<'_, AppState>) -> Result<CheckResult, String> {
-    // Refreshing the marketplaces pulls the clones `claude plugin update` installs from. No waiting
+    // A check already running (started before the window reloaded): wait for it and return what it found.
+    let Ok(_check) = state.check_lock.try_lock() else {
+        let _ = state.check_lock.lock().await;
+        return Ok(CheckResult {
+            items: state.items.lock().unwrap().clone(),
+            warnings: state.last_warnings.lock().unwrap().clone(),
+            checked_at: state.last_check.load(Ordering::Relaxed),
+        });
+    };
+    // Refreshing the marketplaces pulls the clones `claude plugin update` installs from, so it holds the
+    // action lock; check_all lets go once they're refreshed, and jobs run during the rest. No waiting
     // behind the queue: this check would use the items scanned before it, and the UI checks anyway
-    // once the queue is done.
-    let _guard = state
-        .action_lock
-        .try_lock()
-        .map_err(|_| "Actions are running. Check for updates again once they finish.".to_string())?;
+    // once the queue is done. The UI shows its own text for this code.
+    let guard = state.action_lock.try_lock().map_err(|_| ACTIONS_RUNNING.to_string())?;
     let items = state.items.lock().unwrap().clone();
     let started = Instant::now();
-    let result = updates::check_all(items).await;
+    let result = updates::check_all(items, guard).await;
     let updates = result
         .items
         .iter()
@@ -122,7 +147,19 @@ async fn check_updates(app: AppHandle, state: State<'_, AppState>) -> Result<Che
         logs::warn(Area::Check, w);
     }
     *state.items.lock().unwrap() = result.items.clone();
-    state.last_check.store(now_ms(), Ordering::Relaxed);
+    *state.last_warnings.lock().unwrap() = result.warnings.clone();
+    state.last_check.store(result.checked_at, Ordering::Relaxed);
+    let verdicts: Vec<Verdict> = result.items.iter().map(Verdict::of).collect();
+    // Failed checks aren't saved: the next launch sees those items as unchecked and checks again.
+    let saved = SavedCheck {
+        checked_at: result.checked_at,
+        verdicts: verdicts.iter().filter(|v| v.status != Status::Error).cloned().collect(),
+    };
+    // Best effort: without the file the next launch shows no verdicts until it checks.
+    if let Ok(json) = serde_json::to_vec(&saved) {
+        let _ = settings::write_atomic(&state.verdicts_file, &json);
+    }
+    *state.verdicts.lock().unwrap() = verdicts;
     let text = state.tray_text.lock().unwrap().clone();
     let notify = state.settings.lock().unwrap().notifications;
     tray::announce(&app, &result.items, &state.announced_file, &text, notify);
@@ -218,112 +255,142 @@ fn set_autostart(app: AppHandle, on: bool) -> Result<(), String> {
     if on { launcher.enable() } else { launcher.disable() }.map_err(|e| e.to_string())
 }
 
-/// Queues the jobs; they report through `job` events.
+/// Queues the jobs; they report through `job` events. Skill updates from one repo share one run
+/// (`actions::shared_run`), and each still has its own job.
 #[tauri::command]
 async fn run_actions(app: AppHandle, state: State<'_, AppState>, requests: Vec<ActionRequest>) -> Result<(), String> {
+    let mut batches: Vec<Vec<(ActionRequest, Item)>> = Vec::new();
     for req in requests {
         // A plugin to install isn't in the scan yet: its job item comes from the marketplace's catalog.
-        let mut item = match req.action {
+        let item = match req.action {
             actions::Action::Install => catalog::install_item(&req.item_id)?,
             _ => state.item(&req.item_id)?,
         };
-        let job_id = state.next_job.fetch_add(1, Ordering::Relaxed);
-        let event = JobEvent {
-            job_id,
-            item_id: item.id.clone(),
-            item_name: item.name.clone(),
-            action: req.action,
-            state: JobState::Queued,
-            line: None,
-            message: None,
-            confirm: None,
-        };
-        let _ = app.emit("job", &event);
-
+        let repo = actions::shared_run(&item, &req).map(str::to_string);
+        let joins = batches
+            .iter_mut()
+            .find(|b| repo.is_some() && actions::shared_run(&b[0].1, &b[0].0) == repo.as_deref());
+        match joins {
+            Some(batch) => batch.push((req, item)),
+            None => batches.push(vec![(req, item)]),
+        }
+    }
+    for batch in batches {
+        let jobs = batch
+            .into_iter()
+            .map(|(req, item)| {
+                let event = JobEvent {
+                    job_id: state.next_job.fetch_add(1, Ordering::Relaxed),
+                    item_id: item.id.clone(),
+                    item_name: item.name.clone(),
+                    action: req.action,
+                    state: JobState::Queued,
+                    line: None,
+                    message: None,
+                    confirm: None,
+                };
+                let _ = app.emit("job", &event);
+                (event, req, item)
+            })
+            .collect();
         let generation = *state.cancel.borrow();
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move {
-            let state = app.state::<AppState>();
-            let _guard = state.action_lock.lock().await;
-            let mut stop = state.cancel.subscribe();
+        tauri::async_runtime::spawn(run_jobs(app.clone(), jobs, generation));
+    }
+    Ok(())
+}
+
+/// Runs one job, or skill updates that share a run: every line and the result go to each of them.
+async fn run_jobs(app: AppHandle, mut jobs: Vec<(JobEvent, ActionRequest, Item)>, generation: u64) {
+    let state = app.state::<AppState>();
+    let _guard = state.action_lock.lock().await;
+    let mut stop = state.cancel.subscribe();
+    let plan = match jobs.as_mut_slice() {
+        [(_, req, item)] => {
             // The data folder may have filled since the scan or while this job waited for the lock;
             // decide --keep-data on what's there now.
             if let CheckInfo::Plugin { plugin_id, .. } = &item.check {
                 item.data_bytes = paths::plugin_data_size(plugin_id);
             }
-            let plan = actions::plan(&item, &req);
-            let area = Area::from(event.action);
-            let name = &event.item_name;
-            let emit = |state: JobState, line: Option<String>, message: Option<String>, confirm| {
-                let _ = app.emit(
-                    "job",
-                    JobEvent {
-                        state,
-                        line,
-                        message,
-                        confirm,
-                        ..event.clone()
-                    },
-                );
-            };
-            let mut lines = Vec::new();
-            let finished = match plan {
-                _ if *stop.borrow() != generation => None,
-                Ok(plan) => {
-                    logs::info(
-                        area,
-                        match &plan {
-                            actions::Plan::Cli { program, args, .. } => {
-                                format!("{name}: $ {program} {}", args.join(" "))
-                            }
-                            actions::Plan::Trash(path) => format!("{name}: moving {} to the trash", path.display()),
-                        },
-                    );
-                    emit(JobState::Running, None, None, None);
-                    let run = actions::execute(plan, |l| {
-                        lines.push(l.to_string());
-                        emit(JobState::Log, Some(l.to_string()), None, None)
-                    });
-                    // Dropping the run kills its whole process tree (proc::run_streaming).
-                    tokio::select! {
-                        f = run => Some(f),
-                        _ = stop.wait_for(|g| *g != generation) => None,
-                    }
-                }
-                Err(e) => Some(Finished::Failed(e)),
-            };
-            let (job_state, message, confirm) = match finished {
-                Some(Finished::Success(m)) => (JobState::Success, m, None),
-                Some(Finished::Failed(m)) => (JobState::Failed, Some(m), None),
-                Some(Finished::NeedsConfirmation(c, m)) => (JobState::NeedsConfirmation, m, Some(c)),
-                None => (JobState::Cancelled, Some("Stopped".to_string()), None),
-            };
-            let said = message.as_deref().unwrap_or("done");
-            match job_state {
-                JobState::Failed => {
-                    for l in &lines[lines.len().saturating_sub(TAIL)..] {
-                        logs::info(area, format!("{name}: {l}"));
-                    }
-                    logs::error(area, format!("{name}: {said}"));
-                }
-                JobState::Success => logs::info(area, format!("{name}: {said}")),
-                _ => logs::warn(area, format!("{name}: {said}")),
-            }
-            lines.drain(..lines.len().saturating_sub(actions::MAX_LOG_LINES));
-            state.remember_run(
-                &event.item_id,
-                LastRun {
-                    action: event.action,
-                    state: job_state,
+            actions::plan(item, req)
+        }
+        shared => actions::plan_skill_updates(shared.iter().map(|(.., item)| item)),
+    };
+    let area = Area::from(jobs[0].0.action);
+    let name = jobs
+        .iter()
+        .map(|(e, ..)| e.item_name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let emit = |state: JobState, line: Option<String>, message: Option<String>, confirm: Option<actions::Confirm>| {
+        for (event, ..) in &jobs {
+            let _ = app.emit(
+                "job",
+                JobEvent {
+                    state,
+                    line: line.clone(),
                     message: message.clone(),
-                    lines,
-                    finished_at: now_ms(),
+                    confirm: confirm.clone(),
+                    ..event.clone()
                 },
             );
-            emit(job_state, None, message, confirm);
-        });
+        }
+    };
+    let mut lines = Vec::new();
+    let finished = match plan {
+        _ if *stop.borrow() != generation => None,
+        Ok(plan) => {
+            logs::info(
+                area,
+                match &plan {
+                    actions::Plan::Cli { program, args, .. } => {
+                        format!("{name}: $ {program} {}", args.join(" "))
+                    }
+                    actions::Plan::Trash(path) => format!("{name}: moving {} to the trash", path.display()),
+                },
+            );
+            emit(JobState::Running, None, None, None);
+            let run = actions::execute(plan, |l| {
+                lines.push(l.to_string());
+                emit(JobState::Log, Some(l.to_string()), None, None)
+            });
+            // Dropping the run kills its whole process tree (proc::run_streaming).
+            tokio::select! {
+                f = run => Some(f),
+                _ = stop.wait_for(|g| *g != generation) => None,
+            }
+        }
+        Err(e) => Some(Finished::Failed(e)),
+    };
+    let (job_state, message, confirm) = match finished {
+        Some(Finished::Success(m)) => (JobState::Success, m, None),
+        Some(Finished::Failed(m)) => (JobState::Failed, Some(m), None),
+        Some(Finished::NeedsConfirmation(c, m)) => (JobState::NeedsConfirmation, m, Some(c)),
+        None => (JobState::Cancelled, Some("Stopped".to_string()), None),
+    };
+    let said = message.as_deref().unwrap_or("done");
+    match job_state {
+        JobState::Failed => {
+            for l in &lines[lines.len().saturating_sub(TAIL)..] {
+                logs::info(area, format!("{name}: {l}"));
+            }
+            logs::error(area, format!("{name}: {said}"));
+        }
+        JobState::Success => logs::info(area, format!("{name}: {said}")),
+        _ => logs::warn(area, format!("{name}: {said}")),
     }
-    Ok(())
+    lines.drain(..lines.len().saturating_sub(actions::MAX_LOG_LINES));
+    let finished_at = now_ms();
+    state.remember_runs(jobs.iter().map(|(event, ..)| {
+        let run = LastRun {
+            action: event.action,
+            state: job_state,
+            message: message.clone(),
+            lines: lines.clone(),
+            finished_at,
+        };
+        (event.item_id.clone(), run)
+    }));
+    emit(job_state, None, message, confirm);
 }
 
 #[tauri::command]
@@ -522,6 +589,12 @@ async fn catalog() -> Result<Vec<catalog::Entry>, String> {
         .map_err(|e| e.to_string())
 }
 
+/// What a listed plugin whose files are on GitHub ships, read from GitHub for its review.
+#[tauri::command]
+async fn catalog_contents(id: String) -> Result<catalog::Contents, String> {
+    catalog::look_up(&id).await
+}
+
 /// Opens a listed plugin's homepage or repository.
 #[tauri::command]
 fn open_catalog_page(app: AppHandle, id: String) -> Result<(), String> {
@@ -595,7 +668,8 @@ struct Environment {
     autostart: bool,
 }
 
-#[tauri::command]
+// Off the main thread: finding four programs on PATH can take a moment, and it would freeze the window.
+#[tauri::command(async)]
 fn environment(app: AppHandle) -> Environment {
     let find = |p: &str| proc::resolve(p).map(|p| p.display().to_string());
     Environment {
@@ -721,6 +795,10 @@ pub fn run() {
             let _ = std::fs::create_dir_all(&data_dir);
             let last_runs_file = data_dir.join("last-runs.json");
             let announced_file = data_dir.join("announced.json");
+            let verdicts_file = data_dir.join("last-check.json");
+            let saved: SavedCheck = scan::read_json(&verdicts_file)
+                .and_then(|v| serde_json::from_value(v).ok())
+                .unwrap_or_default();
             let last_runs = scan::read_json(&last_runs_file)
                 .and_then(|v| serde_json::from_value(v).ok())
                 .unwrap_or_default();
@@ -729,13 +807,16 @@ pub fn run() {
                 settings: Mutex::new(Settings::load(&settings_file)),
                 settings_file,
                 action_lock: tokio::sync::Mutex::new(()),
+                check_lock: tokio::sync::Mutex::new(()),
                 usage_lock: tokio::sync::Mutex::new(()),
                 next_job: AtomicU64::new(1),
                 last_runs: Mutex::new(last_runs),
                 last_runs_file,
                 cancel: tokio::sync::watch::channel(0).0,
-                // Counting from launch, auto-check turned on later still gets a check within a day.
-                last_check: AtomicU64::new(now_ms()),
+                last_check: AtomicU64::new(saved.checked_at),
+                verdicts: Mutex::new(saved.verdicts),
+                verdicts_file,
+                last_warnings: Mutex::new(Vec::new()),
                 announced_file,
                 tray_text: Mutex::new(HashMap::new()),
             });
@@ -782,6 +863,7 @@ pub fn run() {
             mcp_check,
             mcp_remove,
             catalog,
+            catalog_contents,
             open_catalog_page,
             usage,
             item_readme,
@@ -817,10 +899,12 @@ const HIDDEN: &str = "--hidden";
 const LOGIN_ITEM: &str = "Skillshelf";
 
 /// Asks the UI to rescan and check once the chosen interval has passed since the last check.
-/// Hourly ticks, compared with the wall clock, so a sleeping laptop catches up when it wakes.
+/// Hourly ticks, compared with the wall clock, so a sleeping laptop catches up when it wakes. The
+/// first is an hour after launch: the UI decides at launch itself.
 fn scheduled_checks(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
-        let mut tick = tokio::time::interval(Duration::from_secs(60 * 60));
+        let hour = Duration::from_secs(60 * 60);
+        let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + hour, hour);
         loop {
             tick.tick().await;
             let state = app.state::<AppState>();
@@ -844,7 +928,7 @@ mod smoke {
     async fn real_machine() {
         let scanned = crate::scan::scan_all(&crate::settings::Settings::default()).await;
         println!("warnings: {:?}", scanned.warnings);
-        let checked = crate::updates::check_all(scanned.items).await;
+        let checked = crate::updates::check_all(scanned.items, ()).await;
         println!("check warnings: {:?}", checked.warnings);
         for i in &checked.items {
             println!(

@@ -1,4 +1,4 @@
-import { CircleAlert, RotateCcw, TriangleAlert, X } from "lucide-react";
+import { CircleAlert, Info, RotateCcw, TriangleAlert, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { useAppUpdate } from "./appUpdate";
@@ -38,12 +38,14 @@ function Banner({
   tone,
   children,
   onDismiss,
+  icon: custom,
 }: {
   tone: "warn" | "danger" | "info";
   children: React.ReactNode;
   onDismiss?: () => void;
+  icon?: typeof CircleAlert;
 }) {
-  const Icon = tone === "danger" ? CircleAlert : tone === "warn" ? TriangleAlert : RotateCcw;
+  const Icon = custom ?? (tone === "danger" ? CircleAlert : tone === "warn" ? TriangleAlert : RotateCcw);
   const cls = { warn: "border-warn/35 bg-warn/10", danger: "border-danger/40 bg-danger/10", info: "border-info/35 bg-info/10" }[tone];
   const icon = { warn: "text-warn", danger: "text-danger", info: "text-info" }[tone];
   const t = useT();
@@ -60,6 +62,8 @@ function Banner({
   );
 }
 
+let started = false;
+
 export default function App() {
   const items = useStore((s) => s.items);
   const filters = useStore((s) => s.filters);
@@ -70,6 +74,7 @@ export default function App() {
   const warnings = useStore((s) => s.warnings);
   const error = useStore((s) => s.error);
   const restartNeeded = useStore((s) => s.restartNeeded);
+  const checkBlocked = useStore((s) => s.checkBlocked);
   const theme = useStore((s) => s.theme);
   const palette = useStore((s) => s.palette);
   const accent = useStore((s) => s.accent);
@@ -83,8 +88,12 @@ export default function App() {
 
   useEffect(() => {
     const s = useStore.getState();
-    void s.init();
-    void useAppUpdate.getState().check({ quiet: true });
+    // Once, even when StrictMode runs effects twice.
+    if (!started) {
+      started = true;
+      void s.init();
+      void useAppUpdate.getState().check({ quiet: true });
+    }
     const unlisten = api.onJob(s.onJob);
     return () => {
       void unlisten.then((f) => f());
@@ -112,6 +121,11 @@ export default function App() {
         {error && (
           <Banner tone="danger" onDismiss={() => useStore.setState({ error: null })}>
             {error}
+          </Banner>
+        )}
+        {checkBlocked && (
+          <Banner tone="info" icon={Info} onDismiss={() => useStore.setState({ checkBlocked: false })}>
+            {t("app.checkBlocked")}
           </Banner>
         )}
         {restartNeeded && (

@@ -5,7 +5,7 @@
 A desktop app for the skills and plugins you've installed for Claude Code. It runs on Windows, macOS and Linux. Kitkeeper used to be called Skillshelf. You can:
 
 - **See everything in one list**: marketplace plugins, plugins your claude.ai organization syncs to you, skills installed with the [`skills` CLI](https://skills.sh), hand-made skills in `~/.claude/skills`, and skills in project folders you add. Claude Code mods get a **Mod** tag.
-- **Start from the Overview**: pending updates, context cost per session and the heaviest items, unused plugins, MCP server problems, skill health issues and skills that changed upstream.
+- **Start from the Overview**: pending updates, context cost per session and the heaviest items, unused plugins and skills, MCP server problems, skill health issues and skills that changed upstream.
 - **Check what's out of date** at launch and once a day. Kitkeeper compares each item with its upstream source (see below) and sends one notification per new update.
 - **Review before you update**: commits and release notes between your version and the latest, plus risk flags when an update changes hooks, MCP servers, scripts or a skill's allowed tools (see below).
 - **Update** one item from its row, the right-click menu, the details panel or the tray, or several with **Update all**: a review sheet where you untick what to skip. A batch shows its progress and has a **Stop** button.
@@ -25,11 +25,13 @@ Closing the window keeps Kitkeeper in the tray (menu bar on macOS), so scheduled
 
 | Source | Detected from | Up-to-date check | Update / uninstall |
 |---|---|---|---|
-| Marketplace plugin | `claude plugin list --json` + `~/.claude/plugins/installed_plugins.json` | Refreshes catalogs with `claude plugin marketplace update`, then compares semver. If the plugin has no version, it compares the installed commit (git) or the plugin's files with the catalog copy | `claude plugin update/enable/disable/uninstall` |
+| Marketplace plugin | `claude plugin list --json` + `~/.claude/plugins/installed_plugins.json` | Refreshes the catalogs that changed upstream (`git ls-remote` per marketplace, then `claude plugin marketplace update <name>`), then compares semver. If the plugin has no version, it compares the installed commit (git) or the plugin's files with the catalog copy | `claude plugin update/enable/disable/uninstall` |
 | Org-synced plugin | same | Shown as **Managed** | enable/disable only |
 | Built-in plugin (`name@builtin`) | same | Shown as **Built in**: it ships with Claude Code and updates with it | enable/disable only |
-| `skills` CLI skill | `~/.agents/.skill-lock.json` | Compares the lockfile's folder hash with the folder's current git tree hash on GitHub (one API call per repo) | `npx skills@1 update <name> -g -y`, uninstall unlinks from Claude Code only (`-a claude-code`) |
+| `skills` CLI skill | `~/.agents/.skill-lock.json` | Compares the lockfile's folder hash with the folder's current git tree hash on GitHub (one API call per repo) | `npx skills@1 update <names> -g -y`, one run per repository, uninstall unlinks from Claude Code only (`-a claude-code`) |
 | Local / project skill | `SKILL.md` folders | **Untracked**, unless the skill ships a `skill-release.json` update manifest | Uninstall moves the folder to the OS trash |
+
+A check runs at launch when your check interval (daily or weekly) has passed, or something is new or couldn't be checked last time, then on that schedule, after updates, installs and reinstalls, and when you press **Check updates** or F5. The last check's results are saved, so a launch shows them right away.
 
 GitHub's anonymous API limit is 60 requests/hour, which is usually enough. If you are signed in with `gh` (or `GITHUB_TOKEN`/`GH_TOKEN` is set), Kitkeeper uses that token.
 

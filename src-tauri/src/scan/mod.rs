@@ -7,33 +7,46 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::model::{Item, ScanResult, Status, now_ms};
+use crate::model::{Item, ScanResult, Status, Verdict, now_ms};
 use crate::settings::Settings;
 
 pub async fn scan_all(settings: &Settings) -> ScanResult {
+    // Skills are read while `claude plugin list` runs, which is most of a scan's time.
+    let settings = settings.clone();
+    let skills = tauri::async_runtime::spawn_blocking(move || {
+        let mut warnings = Vec::new();
+        let mut items = skills::scan(&settings, &mut warnings);
+        // It only judges skills, and every skill comes from here.
+        crate::health::check(&mut items);
+        (items, warnings)
+    });
     let mut warnings = Vec::new();
     let mut items: Vec<Item> = plugins::scan(&mut warnings).await;
-    items.extend(skills::scan(settings, &mut warnings));
+    let (skills, skill_warnings) = skills.await.expect("the skill scan panicked");
+    items.extend(skills);
+    warnings.extend(skill_warnings);
     items.sort_by_key(|a| a.name.to_lowercase());
     for item in &mut items {
         item.cost = crate::cost::estimate(item);
     }
-    crate::health::check(&mut items);
     ScanResult {
         items,
         warnings,
         scanned_at: now_ms(),
+        checked_at: None,
     }
 }
 
-/// Keeps the last check's verdict on items a rescan found at the same version, until the next check
-/// replaces it. A moved skill keeps `upstream`, so Reinstall still goes to where it lives now.
-pub fn keep_verdicts(prev: &[Item], items: &mut [Item]) {
+/// Keeps the last check's verdict on items a rescan found at the same version and update time, until
+/// the next check replaces it. A moved skill keeps `upstream`, so Reinstall still goes to where it lives now.
+pub fn keep_verdicts(prev: &[Verdict], items: &mut [Item]) {
     for item in items.iter_mut().filter(|i| i.status == Status::Unchecked) {
-        if let Some(p) = prev
-            .iter()
-            .find(|p| p.id == item.id && p.version == item.version && p.status != Status::Unchecked)
-        {
+        if let Some(p) = prev.iter().find(|p| {
+            p.id == item.id
+                && p.version == item.version
+                && p.updated_at == item.updated_at
+                && p.status != Status::Unchecked
+        }) {
             item.status = p.status;
             item.latest = p.latest.clone();
             item.status_detail = p.status_detail.clone();
@@ -178,16 +191,22 @@ mod tests {
         });
 
         let mut same = [skill("1")];
-        keep_verdicts(std::slice::from_ref(&checked), &mut same);
+        keep_verdicts(&[Verdict::of(&checked)], &mut same);
         assert_eq!(same[0].status, Status::Moved);
         assert_eq!(same[0].upstream.as_ref().unwrap().repo, "new/home");
 
         let mut updated = [skill("2")];
-        keep_verdicts(&[checked], &mut updated);
+        keep_verdicts(&[Verdict::of(&checked)], &mut updated);
         assert_eq!(
             (updated[0].status, updated[0].upstream.is_none()),
             (Status::Unchecked, true)
         );
+
+        // Updated outside Kitkeeper with the same declared version.
+        let mut same_version = [skill("1")];
+        same_version[0].updated_at = Some("2026-12-11T00:00:00Z".into());
+        keep_verdicts(&[Verdict::of(&checked)], &mut same_version);
+        assert_eq!(same_version[0].status, Status::Unchecked);
     }
 
     #[test]

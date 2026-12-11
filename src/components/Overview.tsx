@@ -1,31 +1,26 @@
 import {
   BrushCleaning,
+  ChevronRight,
   CircleAlert,
   CircleArrowUp,
-  Download,
   FolderSymlink,
   Gauge,
-  LibraryBig,
   LoaderCircle,
-  RefreshCw,
   Server,
   TrendingUp,
 } from "lucide-react";
-import { useId, type ReactNode } from "react";
-import { locale, useT } from "../i18n";
+import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
+import { dateFormat, locale, t as tt, useT } from "../i18n";
 import { cx } from "../lib/cx";
-import { issueText, kindLabel, relativeTime } from "../lib/format";
-import { isUnused, loadsEverywhere, sessionTokens, shortCount } from "../lib/insights";
+import { kindLabel, relativeTime } from "../lib/format";
+import { loadsEverywhere, loadsTwice, sessionTokens, shortCount, unusedItem } from "../lib/insights";
 import type { SortKey } from "../lib/prefs";
 import { updatable, useStore } from "../store";
-import type { Kind } from "../types";
+import type { Item, Kind } from "../types";
 import { Button, card } from "./ui";
 import { mcpMeta } from "./McpServers";
-import { Sparkline } from "./Sparkline";
 
 const TOP = 8;
-/** Chart tiles take two columns once the grid has three. */
-const wide = "@min-[924px]:col-span-2";
 
 function Tile({
   title,
@@ -60,6 +55,60 @@ function Big({ value, label, tone }: { value: ReactNode; label: string; tone?: s
       <span className="text-[13px] text-muted">{label}</span>
     </p>
   );
+}
+
+const spinner = <LoaderCircle aria-hidden className="my-1 size-6 animate-spin text-muted" />;
+
+/** A number tile in the top row. With `onOpen`, the whole tile opens the place where you act on it. */
+function Stat({
+  title,
+  icon: Icon,
+  value,
+  tone,
+  label,
+  detail,
+  onOpen,
+}: {
+  title: string;
+  icon: typeof Gauge;
+  value: ReactNode;
+  tone?: string;
+  label: string;
+  detail?: ReactNode;
+  onOpen?: () => void;
+}) {
+  const body = (
+    <>
+      {/* Titles wrap rather than cut off: at the minimum window a tile is about 156px wide. */}
+      <span className="mb-2 flex items-start gap-2 text-[11px] font-semibold tracking-wider text-muted uppercase">
+        <Icon aria-hidden className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1">{title}</span>
+        {onOpen && <ChevronRight aria-hidden className="size-4 shrink-0" />}
+      </span>
+      <span className={cx("block text-2xl font-semibold tracking-tight tabular-nums", tone)}>{value}</span>
+      <span className="block text-[13px] text-muted">{label}</span>
+      {detail && <span className="mt-1 block text-xs text-muted">{detail}</span>}
+    </>
+  );
+  const box = cx(card, "flex min-w-0 flex-col p-4 text-left");
+  return onOpen ? (
+    <button type="button" onClick={onOpen} className={cx(box, "transition-colors duration-100 hover:border-border-strong")}>
+      {body}
+    </button>
+  ) : (
+    <div className={box}>{body}</div>
+  );
+}
+
+/** "52 skills · 4 plugins", leaving out kinds with none. */
+function byKind(items: Item[]): string {
+  const plugins = items.filter((i) => i.kind === "plugin").length;
+  return [
+    plugins && tt("overview.pluginCount", { count: plugins }),
+    items.length - plugins && tt("cleanup.skillCount", { count: items.length - plugins }),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 interface Bar {
@@ -117,6 +166,54 @@ function RankedBars({ label, rows }: { label: string; rows: Bar[] }) {
   );
 }
 
+/** Uses per day for the last 30 days, oldest first, with dates. Hover a day, or focus the chart and use the arrow keys, to read it. */
+function Trend({ daily }: { daily: number[] }) {
+  const t = useT();
+  const [day, setDay] = useState<number | null>(null);
+  const max = Math.max(1, ...daily);
+  const last = daily.length - 1;
+  // Usage is bucketed by UTC day (usage.rs).
+  const date = (i: number) => dateFormat({ month: "short", day: "numeric", timeZone: "UTC" }).format(Date.now() - (last - i) * 86_400_000);
+  const busiest = daily.reduce((best, n, i) => (n > daily[best] ? i : best), 0);
+  const total = daily.reduce((a, b) => a + b, 0);
+  const onKey = (e: KeyboardEvent) => {
+    const step = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    setDay((d) => Math.min(last, Math.max(0, (d ?? (step > 0 ? -1 : daily.length)) + step)));
+  };
+  return (
+    <div className="mt-4">
+      <div
+        tabIndex={0}
+        role="group"
+        aria-label={total ? t("sparkline.label", { count: total, day: date(busiest), max: daily[busiest] }) : t("sparkline.none")}
+        onKeyDown={onKey}
+        onMouseLeave={() => setDay(null)}
+        onBlur={() => setDay(null)}
+        className="flex h-14 items-end gap-0.5 border-b border-border"
+      >
+        {daily.map((n, i) => (
+          <div key={i} onMouseEnter={() => setDay(i)} className="flex h-full flex-1 items-end">
+            <span
+              className={cx("block w-full rounded-t-[2px] bg-accent transition-opacity duration-100", day !== null && day !== i && "opacity-50")}
+              style={{ height: n ? `max(2px, ${(n / max) * 100}%)` : 0 }}
+            />
+          </div>
+        ))}
+      </div>
+      <div aria-hidden className="mt-1 flex justify-between text-[11px] text-muted">
+        <span>{date(0)}</span>
+        <span>{date(Math.floor(daily.length / 2))}</span>
+        <span>{date(last)}</span>
+      </div>
+      <p aria-live="polite" className="mt-1 h-4 text-xs text-muted">
+        {day !== null && t("overview.dayUses", { count: daily[day], day: date(day) })}
+      </p>
+    </div>
+  );
+}
+
 export function Overview() {
   const t = useT();
   const items = useStore((s) => s.items);
@@ -126,11 +223,8 @@ export function Overview() {
   const mcpBusy = useStore((s) => s.mcpBusy);
   const busy = useStore((s) => s.busy);
   const checkedAt = useStore((s) => s.checkedAt);
-  const confirm = useStore((s) => s.confirm);
   const browse = useStore((s) => s.browse);
   const setScreen = useStore((s) => s.setScreen);
-  const checkUpdates = useStore((s) => s.checkUpdates);
-  const loadMcp = useStore((s) => s.loadMcp);
 
   if (!items.length)
     return (
@@ -148,6 +242,7 @@ export function Overview() {
 
   const pending = updatable(items);
   const tokens = sessionTokens(items);
+  const twice = loadsTwice(items).size;
   const heavy = items
     .filter((i) => loadsEverywhere(i) && i.cost?.total)
     .sort((a, b) => (b.cost?.total ?? 0) - (a.cost?.total ?? 0))
@@ -170,14 +265,15 @@ export function Overview() {
   const totalUses = usage ? counted.reduce((n, i) => n + (usage[i.id]?.uses ?? 0), 0) : 0;
   // All uses per day, for the 30-day trend.
   const daily = Array.from({ length: 30 }, (_, d) => counted.reduce((n, i) => n + (usage?.[i.id]?.daily[d] ?? 0), 0));
-  const unused = usage ? items.filter((i) => isUnused(i, usage)) : null;
+  // Same rule as Clean Up and the Library's Unused filter.
+  const unused = usage ? items.filter((i) => unusedItem(i, usage)) : null;
   const unusedTokens = unused?.reduce((n, i) => n + (i.cost?.total ?? 0), 0) ?? 0;
   const withIssues = items.filter((i) => i.issues.length);
   const moved = items.filter((i) => i.status === "moved").length;
   const removed = items.filter((i) => i.status === "removed").length;
   const problems = (mcp?.servers.filter((s) => s.state !== "connected") ?? []).sort((a, b) => mcpMeta[a.state].order - mcpMeta[b.state].order);
-  const plugins = items.filter((i) => i.kind === "plugin");
-  const off = plugins.filter((i) => i.enabled === false).length;
+  // Updates and upstream changes are only known once a check has run since the last scan.
+  const notChecked = { value: busy === "checking" ? spinner : "–", label: busy === "checking" ? t("toolbar.checking") : t("overview.notChecked") };
 
   const sortBy = (key: SortKey) => {
     useStore.setState({ sort: { key, desc: true } });
@@ -185,228 +281,177 @@ export function Overview() {
   };
 
   return (
-    <div className="@container grid min-h-0 flex-1 grid-flow-row-dense auto-rows-min grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-3 overflow-y-auto px-5 pb-4">
-      <Tile
-        title={t("overview.updates")}
-        icon={CircleArrowUp}
-        actions={
-          pending.length ? (
-            <>
-              <Button variant="update" size="sm" onClick={() => confirm({ type: "update", items: pending })}>
-                <Download aria-hidden className="size-3.5" />
-                {t("overview.review", { count: pending.length })}
-              </Button>
-              <Button size="sm" onClick={() => browse({ statuses: ["updateAvailable"] })}>
-                {t("overview.showInLibrary")}
-              </Button>
-            </>
-          ) : (
-            <Button size="sm" disabled={busy !== "idle"} onClick={() => void checkUpdates()}>
-              <RefreshCw aria-hidden className={cx("size-3.5", busy === "checking" && "animate-spin")} />
-              {t("overview.checkNow")}
-            </Button>
-          )
-        }
-      >
-        <Big
-          value={pending.length || t("overview.none")}
-          tone={pending.length ? "text-warn" : undefined}
-          label={pending.length ? t("overview.pending", { count: pending.length }) : t("overview.upToDate")}
-        />
-        <p className="mt-1 text-xs text-muted">{checkedAt ? t("overview.checked", { time: relativeTime(checkedAt) }) : t("overview.notChecked")}</p>
-      </Tile>
-
-      <Tile
-        title={t("overview.context")}
-        icon={Gauge}
-        className={wide}
-        actions={
-          <Button size="sm" onClick={() => sortBy("cost")}>
-            {t("overview.sortByCost")}
-          </Button>
-        }
-      >
-        <Big value={`≈${shortCount(tokens)}`} label={t("overview.tokensLabel")} />
-        {heavy.length > 0 && (
-          <RankedBars
-            label={t("overview.heaviest")}
-            rows={heavy.map((i) => ({
-              id: i.id,
-              name: i.name,
-              kind: i.kind,
-              value: i.cost?.total ?? 0,
-              text: `≈${shortCount(i.cost?.total ?? 0)}`,
-              detail: t("overview.share", { percent: Math.round(((i.cost?.total ?? 0) / Math.max(1, tokens)) * 100) }),
-            }))}
+    <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
+        {!checkedAt ? (
+          <Stat title={t("overview.updates")} icon={CircleArrowUp} {...notChecked} />
+        ) : pending.length ? (
+          <Stat
+            title={t("overview.updates")}
+            icon={CircleArrowUp}
+            value={pending.length}
+            tone="text-warn"
+            label={t("overview.pending", { count: pending.length })}
+            detail={`${byKind(pending)} · ${t("overview.checked", { time: relativeTime(checkedAt) })}`}
+            onOpen={() => browse({ statuses: ["updateAvailable"] })}
+          />
+        ) : (
+          <Stat
+            title={t("overview.updates")}
+            icon={CircleArrowUp}
+            value={t("overview.none")}
+            label={t("overview.upToDate")}
+            detail={t("overview.checked", { time: relativeTime(checkedAt) })}
           />
         )}
-      </Tile>
 
-      <Tile
-        title={t("overview.mostUsed")}
-        icon={TrendingUp}
-        className={wide}
-        actions={
-          used.length > 0 && (
-            <Button size="sm" onClick={() => sortBy("uses")}>
-              {t("overview.sortByUses")}
-            </Button>
-          )
-        }
-      >
-        {usage ? (
-          <>
-            <div className="flex items-end justify-between gap-4">
-              <Big value={totalUses.toLocaleString(locale())} label={t("overview.usesLabel", { count: totalUses })} />
-              <Sparkline daily={daily} className="mb-1 h-10 w-40 shrink-0" />
-            </div>
-            {used.length > 0 && (
-              <RankedBars
-                label={t("overview.topUsed")}
-                rows={used.map((i) => ({
-                  id: i.id,
-                  name: i.name,
-                  kind: i.kind,
-                  value: usage[i.id].uses,
-                  text: String(usage[i.id].uses),
-                  detail: t("detail.lastUsed", { time: relativeTime(usage[i.id].lastUsed) }),
-                }))}
-              />
-            )}
-          </>
+        <Stat
+          title={t("overview.mcp")}
+          icon={Server}
+          value={mcp ? problems.length || mcp.servers.length : mcpBusy ? spinner : "–"}
+          tone={problems.length ? "text-danger" : undefined}
+          label={
+            !mcp
+              ? mcpBusy
+                ? t("mcp.checking")
+                : t("overview.notChecked")
+              : problems.length
+                ? t("overview.mcpAttention", { count: problems.length, total: mcp.servers.length })
+                : t("overview.mcpConnected", { count: mcp.servers.length })
+          }
+          detail={problems.length > 0 && [...new Set(problems.map((s) => t(mcpMeta[s.state].label)))].join(" · ")}
+          onOpen={() => setScreen("mcp")}
+        />
+
+        {withIssues.length ? (
+          <Stat
+            title={t("overview.health")}
+            icon={CircleAlert}
+            value={withIssues.length}
+            tone="text-danger"
+            label={t("overview.withIssues", { count: withIssues.length })}
+            detail={
+              <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+                <span className="max-w-full truncate font-mono">{withIssues[0].name}</span>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded border border-danger/35 bg-danger/10 px-1.5 text-[11px] font-medium text-danger">
+                  <CircleAlert aria-hidden className="size-3" />
+                  {t(`healthShort.${withIssues[0].issues[0].code}`)}
+                </span>
+              </span>
+            }
+            onOpen={() => browse({ flags: ["issues"] })}
+          />
         ) : (
-          <p className="flex items-center gap-1.5 text-[13px] text-muted">
-            <LoaderCircle aria-hidden className="size-4 animate-spin" />
-            {progress?.total ? t("cleanup.countingProgress", { percent: Math.floor((progress.read / progress.total) * 100) }) : t("cleanup.counting")}
-          </p>
+          <Stat title={t("overview.health")} icon={CircleAlert} value={t("overview.none")} label={t("overview.noIssues")} />
         )}
-      </Tile>
 
-      <Tile
-        title={t("cleanup.unused")}
-        icon={BrushCleaning}
-        actions={
-          unused && (
-            <Button size="sm" onClick={() => setScreen("cleanup")}>
-              {t("overview.openCleanUp")}
-            </Button>
-          )
-        }
-      >
-        {unused ? (
-          <>
-            <Big value={unused.length} label={t("overview.unused", { count: unused.length })} />
-            {unusedTokens > 0 && <p className="mt-1 text-xs text-muted">{t("overview.unusedFrees", { tokens: shortCount(unusedTokens) })}</p>}
-          </>
+        {!checkedAt ? (
+          <Stat title={t("overview.changed")} icon={FolderSymlink} {...notChecked} />
+        ) : moved + removed ? (
+          <Stat
+            title={t("overview.changed")}
+            icon={FolderSymlink}
+            value={moved + removed}
+            label={
+              moved && removed
+                ? t("overview.changedCounts", { moved, removed })
+                : moved
+                  ? t("overview.movedUpstream", { count: moved })
+                  : t("overview.removedUpstream", { count: removed })
+            }
+            onOpen={() => setScreen("cleanup")}
+          />
         ) : (
-          <p className="flex items-center gap-1.5 text-[13px] text-muted">
-            <LoaderCircle aria-hidden className="size-4 animate-spin" />
-            {progress?.total ? t("cleanup.countingProgress", { percent: Math.floor((progress.read / progress.total) * 100) }) : t("cleanup.counting")}
-          </p>
+          <Stat title={t("overview.changed")} icon={FolderSymlink} value={t("overview.none")} label={t("overview.noChanges")} />
         )}
-      </Tile>
 
-      <Tile
-        title={t("overview.mcp")}
-        icon={Server}
-        actions={
-          mcp ? (
-            <Button size="sm" onClick={() => setScreen("mcp")}>
-              {t("overview.openMcp")}
+        <Stat
+          title={t("filters.unused")}
+          icon={BrushCleaning}
+          value={unused ? unused.length : spinner}
+          label={
+            unused
+              ? t("overview.unused", { count: unused.length })
+              : progress?.total
+                ? t("cleanup.countingProgress", { percent: Math.floor((progress.read / progress.total) * 100) })
+                : t("cleanup.counting")
+          }
+          detail={unused?.length ? `${byKind(unused)} · ${t("overview.perSession", { tokens: shortCount(unusedTokens) })}` : undefined}
+          onOpen={unused?.length ? () => setScreen("cleanup") : undefined}
+        />
+      </div>
+
+      <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(340px,1fr))] gap-3">
+        <Tile
+          title={t("overview.context")}
+          icon={Gauge}
+          actions={
+            <Button size="sm" onClick={() => sortBy("cost")}>
+              {t("overview.sortByCost")}
             </Button>
-          ) : (
-            <Button size="sm" disabled={mcpBusy} onClick={() => void loadMcp()}>
-              {mcpBusy ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : <RefreshCw aria-hidden className="size-3.5" />}
-              {mcpBusy ? t("mcp.checking") : t("mcp.check")}
-            </Button>
-          )
-        }
-      >
-        {mcp ? (
-          <>
-            <Big
-              value={problems.length ? problems.length : mcp.servers.length}
-              tone={problems.length ? "text-danger" : undefined}
-              label={
-                problems.length
-                  ? t("overview.mcpAttention", { count: problems.length, total: mcp.servers.length })
-                  : t("overview.mcpConnected", { count: mcp.servers.length })
-              }
+          }
+        >
+          <Big value={`≈${shortCount(tokens)}`} label={t("overview.tokensLabel")} />
+          {heavy.length > 0 && (
+            <RankedBars
+              label={t("overview.heaviest")}
+              rows={heavy.map((i) => ({
+                id: i.id,
+                name: i.name,
+                kind: i.kind,
+                value: i.cost?.total ?? 0,
+                text: `≈${shortCount(i.cost?.total ?? 0)}`,
+                detail: t("overview.share", { percent: Math.round(((i.cost?.total ?? 0) / Math.max(1, tokens)) * 100) }),
+              }))}
             />
-            {problems.length > 0 && (
-              <ul className="mt-2 space-y-1 text-xs">
-                {problems.slice(0, 3).map((s) => (
-                  <li key={`${s.plugin}:${s.name}`} className="flex gap-2">
-                    <span className="min-w-0 flex-1 truncate font-mono">{s.name}</span>
-                    <span className="shrink-0 text-muted">{t(mcpMeta[s.state].label)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        ) : (
-          <p className="text-[13px] text-muted">
-            {mcpBusy
-              ? t("overview.mcpConnecting")
-              : t("overview.mcpNotChecked")}
-          </p>
-        )}
-      </Tile>
+          )}
+          {twice > 0 && (
+            <p className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-2 text-xs text-muted">
+              {t("overview.twice", { count: twice })}
+              <Button size="sm" variant="ghost" onClick={() => browse({ flags: ["twice"] })}>
+                {t("overview.showThem")}
+              </Button>
+            </p>
+          )}
+        </Tile>
 
-      <Tile
-        title={t("overview.health")}
-        icon={CircleAlert}
-        actions={
-          withIssues.length > 0 && (
-            <Button size="sm" onClick={() => browse({ flags: ["issues"] })}>
-              {t("overview.showInLibrary")}
-            </Button>
-          )
-        }
-      >
-        <Big
-          value={withIssues.length || t("overview.none")}
-          tone={withIssues.length ? "text-danger" : undefined}
-          label={withIssues.length ? t("overview.withIssues", { count: withIssues.length }) : t("overview.noIssues")}
-        />
-        {withIssues.length > 0 && <p className="mt-1 line-clamp-2 text-xs text-muted">{issueText(withIssues[0].issues[0])}</p>}
-      </Tile>
-
-      <Tile
-        title={t("overview.changed")}
-        icon={FolderSymlink}
-        actions={
-          moved + removed > 0 && (
-            <Button size="sm" onClick={() => setScreen("cleanup")}>
-              {t("overview.openCleanUp")}
-            </Button>
-          )
-        }
-      >
-        <Big
-          value={moved + removed || t("overview.none")}
-          label={moved + removed ? t("overview.changedCounts", { moved, removed }) : t("overview.noChanges")}
-        />
-      </Tile>
-
-      <Tile
-        title={t("rail.library")}
-        icon={LibraryBig}
-        actions={
-          <Button size="sm" onClick={() => browse({})}>
-            {t("overview.openLibrary")}
-          </Button>
-        }
-      >
-        <dl className="grid grid-cols-[1fr_auto] gap-y-1 text-[13px]">
-          <dt className="text-muted">{t("overview.plugins")}</dt>
-          <dd className="text-right font-mono tabular-nums">{plugins.length}</dd>
-          <dt className="text-muted">{t("overview.turnedOff")}</dt>
-          <dd className="text-right font-mono tabular-nums">{off}</dd>
-          <dt className="text-muted">{t("overview.skills")}</dt>
-          <dd className="text-right font-mono tabular-nums">{items.length - plugins.length}</dd>
-        </dl>
-      </Tile>
+        <Tile
+          title={t("overview.mostUsed")}
+          icon={TrendingUp}
+          actions={
+            used.length > 0 && (
+              <Button size="sm" onClick={() => sortBy("uses")}>
+                {t("overview.sortByUses")}
+              </Button>
+            )
+          }
+        >
+          {usage ? (
+            <>
+              <Big value={totalUses.toLocaleString(locale())} label={t("overview.usesLabel", { count: totalUses })} />
+              <Trend daily={daily} />
+              {used.length > 0 && (
+                <RankedBars
+                  label={t("overview.topUsed")}
+                  rows={used.map((i) => ({
+                    id: i.id,
+                    name: i.name,
+                    kind: i.kind,
+                    value: usage[i.id].uses,
+                    text: String(usage[i.id].uses),
+                    detail: t("detail.lastUsed", { time: relativeTime(usage[i.id].lastUsed) }),
+                  }))}
+                />
+              )}
+            </>
+          ) : (
+            <p className="flex items-center gap-1.5 text-[13px] text-muted">
+              <LoaderCircle aria-hidden className="size-4 animate-spin" />
+              {progress?.total ? t("cleanup.countingProgress", { percent: Math.floor((progress.read / progress.total) * 100) }) : t("cleanup.counting")}
+            </p>
+          )}
+        </Tile>
+      </div>
     </div>
   );
 }

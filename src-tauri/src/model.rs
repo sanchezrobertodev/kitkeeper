@@ -117,7 +117,7 @@ impl Issue {
 }
 
 /// Where a skill went upstream, or the commit that deleted it.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Upstream {
     /// owner/repo the skill lives in now.
@@ -192,6 +192,37 @@ pub struct ScanResult {
     pub items: Vec<Item>,
     pub warnings: Vec<String>,
     pub scanned_at: u64,
+    /// When the verdicts the scan kept were checked; `None` before the first check.
+    pub checked_at: Option<u64>,
+}
+
+/// A check's verdict on one item. The last check's are saved, so a launch shows them before checking again.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Verdict {
+    pub id: String,
+    pub version: Option<String>,
+    /// When the install record says the item was last updated: a skill can be updated outside
+    /// Kitkeeper without its version changing.
+    pub updated_at: Option<String>,
+    pub status: Status,
+    pub latest: Option<String>,
+    pub status_detail: Option<String>,
+    pub upstream: Option<Upstream>,
+}
+
+impl Verdict {
+    pub fn of(item: &Item) -> Self {
+        Verdict {
+            id: item.id.clone(),
+            version: item.version.clone(),
+            updated_at: item.updated_at.clone(),
+            status: item.status,
+            latest: item.latest.clone(),
+            status_detail: item.status_detail.clone(),
+            upstream: item.upstream.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -4,6 +4,7 @@
 import type {
   ActionRequest,
   AppUpdate,
+  CatalogContents,
   CatalogEntry,
   Changelog,
   CheckResult,
@@ -355,7 +356,7 @@ export const mockApi = {
         ? { ...i, status: p.status, latest: p.latest, statusDetail: p.statusDetail, upstream: p.upstream }
         : { ...i, status: "unchecked", latest: null, statusDetail: null };
     });
-    return { items, warnings: [], scannedAt: Date.now() };
+    return { items, warnings: [], scannedAt: Date.now(), checkedAt: null };
   },
   checkUpdates: async (): Promise<CheckResult> => {
     await wait(1200);
@@ -464,6 +465,11 @@ export const mockApi = {
   catalog: async (): Promise<CatalogEntry[]> => {
     await wait(300);
     return mockCatalog();
+  },
+  catalogContents: async (id: string): Promise<CatalogContents> => {
+    await wait(900);
+    if (id.startsWith("secret-scan")) throw "GitHub returned 404 Not Found for skills/scan/SKILL.md";
+    return { children: [{ kind: "skill", name: "example", description: "Use when trying Discover's lookup in the browser preview." }], cost: { total: 42, parts: [] }, risks: [] };
   },
   openCatalogPage: async (id: string) => {
     const page = mockCatalog().find((e) => e.id === id)?.page;

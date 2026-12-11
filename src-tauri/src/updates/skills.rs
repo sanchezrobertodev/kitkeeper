@@ -2,6 +2,7 @@
 //! the lockfile with the folder's current tree hash on GitHub (one request per repo).
 
 use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -27,6 +28,9 @@ struct TreeEntry {
     #[serde(rename = "type")]
     kind: String,
     sha: String,
+    /// Bytes, for files.
+    #[serde(default)]
+    size: u64,
 }
 
 pub struct Github {
@@ -35,10 +39,17 @@ pub struct Github {
 }
 
 impl Github {
+    /// One HTTP client for the whole app, and the token asked for once it's found.
     pub async fn new() -> Self {
+        static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(http);
+        static TOKEN: OnceLock<String> = OnceLock::new();
+        let token = match TOKEN.get() {
+            Some(t) => Some(t.clone()),
+            None => github_token().await.inspect(|t| _ = TOKEN.set(t.clone())),
+        };
         Github {
-            client: http(),
-            token: github_token().await,
+            client: CLIENT.clone(),
+            token,
         }
     }
 
@@ -107,6 +118,47 @@ impl Github {
             .next()
     }
 
+    /// Every file under `folder` (the whole repo when it's empty) at the commit or ref `at`: its path
+    /// relative to the folder and its size in bytes.
+    pub async fn files(&self, repo: &str, folder: &str, at: &str) -> Result<Vec<(String, u64)>, String> {
+        // The folder's own tree, so a huge monorepo doesn't truncate it.
+        let tree_sha = if folder.is_empty() {
+            at.to_string()
+        } else {
+            self.folder_sha(repo, folder, Some(at))
+                .await?
+                .ok_or_else(|| format!("`{folder}` isn't in github.com/{repo}"))?
+        };
+        let v = self
+            .get(&format!(
+                "https://api.github.com/repos/{repo}/git/trees/{tree_sha}?recursive=1"
+            ))
+            .await?;
+        let tree: Tree = serde_json::from_value(v).map_err(|e| format!("Unexpected tree response: {e}"))?;
+        if tree.truncated {
+            return Err("It has too many files to read from GitHub.".into());
+        }
+        Ok(tree
+            .tree
+            .into_iter()
+            .filter(|e| e.kind == "blob")
+            .map(|e| (e.path, e.size))
+            .collect())
+    }
+
+    /// A file's text at the commit or ref `at`. raw.githubusercontent.com doesn't count against the API rate limit.
+    pub async fn raw(&self, repo: &str, at: &str, path: &str) -> Result<String, String> {
+        let mut req = self.client.get(raw_url(repo, at, path));
+        if let Some(t) = &self.token {
+            req = req.bearer_auth(t);
+        }
+        let res = req.send().await.map_err(|e| format!("GitHub request failed: {e}"))?;
+        if !res.status().is_success() {
+            return Err(format!("GitHub returned {} for {path}", res.status()));
+        }
+        res.text().await.map_err(|e| format!("GitHub request failed: {e}"))
+    }
+
     /// The tree hash of `folder` at a commit (HEAD when `at` is `None`). Also the fallback for huge
     /// repos whose recursive tree is truncated.
     pub async fn folder_sha(&self, repo: &str, folder: &str, at: Option<&str>) -> Result<Option<String>, String> {
@@ -125,6 +177,17 @@ impl Github {
                 .map(str::to_string)
         }))
     }
+}
+
+/// A file's raw.githubusercontent.com link, each path part encoded so names with `#`, `?` or `%`
+/// stay file names.
+fn raw_url(repo: &str, at: &str, path: &str) -> reqwest::Url {
+    let mut url = reqwest::Url::parse("https://raw.githubusercontent.com/").expect("a valid URL");
+    url.path_segments_mut()
+        .expect("an https URL has a path")
+        .pop_if_empty()
+        .extend(repo.split('/').chain(at.split('/')).chain(path.split('/')));
+    url
 }
 
 async fn github_token() -> Option<String> {
@@ -184,6 +247,7 @@ pub async fn check(items: &[Item]) -> (Vec<(usize, Outcome)>, Vec<String>) {
 
     let gh = Github::new().await;
     let mut warnings = Vec::new();
+    let mut gone = Vec::new();
     let fetched = futures::future::join_all(by_repo.into_iter().map(|(repo, skills)| {
         let gh = &gh;
         async move { (gh.tree(&repo).await, repo, skills) }
@@ -219,7 +283,7 @@ pub async fn check(items: &[Item]) -> (Vec<(usize, Outcome)>, Vec<String>) {
                     continue;
                 }
                 Located::Gone => {
-                    results.push((idx, removed(&repo, gh.last_commit(&repo, &folder).await)));
+                    gone.push((idx, repo.clone(), folder));
                     continue;
                 }
             };
@@ -230,7 +294,27 @@ pub async fn check(items: &[Item]) -> (Vec<(usize, Outcome)>, Vec<String>) {
             results.push((idx, outcome));
         }
     }
+    let commits = futures::future::join_all(gone.iter().map(|(_, repo, folder)| deleted_in(&gh, repo, folder))).await;
+    for ((idx, repo, _), commit) in gone.into_iter().zip(commits) {
+        results.push((idx, removed(&repo, commit)));
+    }
     (results, warnings)
+}
+
+/// The commit that deleted a skill's folder upstream. That never changes, so each is asked once per launch.
+async fn deleted_in(gh: &Github, repo: &str, folder: &str) -> Option<Entry> {
+    static FOUND: Mutex<Option<HashMap<String, Entry>>> = Mutex::new(None);
+    let key = format!("{repo}/{folder}");
+    if let Some(e) = FOUND.lock().unwrap().get_or_insert_default().get(&key) {
+        return Some(e.clone());
+    }
+    let commit = gh.last_commit(repo, folder).await?;
+    FOUND
+        .lock()
+        .unwrap()
+        .get_or_insert_default()
+        .insert(key, commit.clone());
+    Some(commit)
 }
 
 #[derive(Debug, PartialEq)]
@@ -377,6 +461,18 @@ mod tests {
         assert_eq!(compare_hash(Some("a"), None).status, Status::Unknown);
     }
 
+    #[test]
+    fn raw_links_keep_odd_file_names() {
+        assert_eq!(
+            raw_url("o/r", "abc123", "docs/FAQ#1.md").as_str(),
+            "https://raw.githubusercontent.com/o/r/abc123/docs/FAQ%231.md"
+        );
+        assert_eq!(
+            raw_url("o/r", "release/2", "a?b/50% off.json").as_str(),
+            "https://raw.githubusercontent.com/o/r/release/2/a%3Fb/50%25%20off.json"
+        );
+    }
+
     fn tree(entries: &[(&str, &str)]) -> Tree {
         Tree {
             sha: "root".into(),
@@ -387,6 +483,7 @@ mod tests {
                     path: path.to_string(),
                     kind: kind.to_string(),
                     sha: format!("sha-{path}"),
+                    size: 0,
                 })
                 .collect(),
         }
