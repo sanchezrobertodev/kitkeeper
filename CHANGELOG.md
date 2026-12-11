@@ -6,6 +6,8 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-11
+
 ### Changed
 
 - **Overview: numbers first, charts below.** Updates, MCP servers, Skill health, Changed upstream and Unused sit in one row of small tiles; a tile that has something to act on opens it on click. Context per session and Most used sit below, so the whole page fits the default window. The Library tile is gone.
@@ -274,7 +276,8 @@ First release of Skillshelf, a desktop app for the skills and plugins you've ins
 - Filter, sort and search by type, status, source, marketplace/repo and on/off state.
 - Enable/disable plugins, uninstall items (always with a confirmation), and open an item's folder or source repo.
 
-[Unreleased]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.9.0...v0.10.0
