@@ -77,7 +77,8 @@ interface State extends Prefs {
   settingsSection: SettingsSection;
 
   init: () => Promise<void>;
-  refresh: (opts?: { check?: boolean }) => Promise<void>;
+  /** Rescans, then checks for updates: always with `check: true`, when the interval has passed with "due". */
+  refresh: (opts?: { check?: boolean | "due" }) => Promise<void>;
   checkUpdates: () => Promise<void>;
   run: (requests: ActionRequest[]) => Promise<void>;
   stop: () => Promise<void>;
@@ -165,7 +166,8 @@ function traySummary(s: State): TraySummary {
  * A rescan asked for while a scan or check ran, or after an action finished. It runs once nothing is
  * busy and the queue has drained, checking if any caller asked for a check.
  */
-let pending: { check?: boolean } | null = null;
+let pending: { check?: boolean | "due" } | null = null;
+const DAY_MS = 86_400_000;
 
 export const useStore = create<State>((set, get) => {
   const persist = () => {
@@ -244,7 +246,7 @@ export const useStore = create<State>((set, get) => {
       } catch (e) {
         set({ error: errorText(e) });
       }
-      await get().refresh();
+      await get().refresh({ check: "due" });
     },
 
     refresh: async (opts) => {
@@ -261,7 +263,7 @@ export const useStore = create<State>((set, get) => {
           items: r.items,
           warnings: r.warnings,
           scannedAt: r.scannedAt,
-          checkedAt: null,
+          checkedAt: r.checkedAt,
           selected: new Set([...s.selected].filter((id) => ids.has(id))),
           activeId: s.activeId && ids.has(s.activeId) ? s.activeId : null,
         }));
@@ -273,7 +275,9 @@ export const useStore = create<State>((set, get) => {
       set({ busy: "idle" });
       void get().loadUsage();
       // checkUpdates runs the pending rescan itself when it finishes.
-      if (opts?.check ?? get().settings.autoCheck) await get().checkUpdates();
+      const { settings, checkedAt } = get();
+      const due = settings.autoCheck && Date.now() - (checkedAt ?? 0) >= (settings.checkInterval === "weekly" ? 7 : 1) * DAY_MS;
+      if (opts?.check === "due" ? due : (opts?.check ?? settings.autoCheck)) await get().checkUpdates();
       else runPending();
     },
 
@@ -411,7 +415,8 @@ export const useStore = create<State>((set, get) => {
         return { jobs: { ...s.jobs, [e.jobId]: next }, batchFrom, restartNeeded, confirmation };
       });
 
-      if (e.state === "success") pending = { check: true };
+      // Only these change what a check would say; the rescan keeps every other verdict.
+      if (e.state === "success") pending = { check: pending?.check || e.action === "update" || e.action === "install" };
       runPending();
     },
 

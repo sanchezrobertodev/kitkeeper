@@ -21,7 +21,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 #[cfg(target_os = "macos")]
 use tauri::RunEvent;
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
@@ -30,7 +30,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use actions::{ActionRequest, Finished, JobEvent, JobState, LastRun};
 use logs::Area;
-use model::{CheckInfo, CheckResult, Item, Kind, ScanResult, Status, now_ms};
+use model::{CheckInfo, CheckResult, Item, Kind, ScanResult, Status, Verdict, now_ms};
 use settings::Settings;
 
 struct AppState {
@@ -48,8 +48,11 @@ struct AppState {
     last_runs_file: PathBuf,
     /// Bumped by Stop: jobs queued under an older value are cancelled.
     cancel: tokio::sync::watch::Sender<u64>,
-    /// When the last update check finished (ms), or launch time before the first, for scheduled checks.
+    /// When the last update check finished (ms), also in an earlier run; 0 before the first.
     last_check: AtomicU64,
+    /// That check's verdicts, which rescans keep (scan::keep_verdicts).
+    verdicts: Mutex<Vec<Verdict>>,
+    verdicts_file: PathBuf,
     /// The last check's warnings, for a window that waited for that check.
     last_warnings: Mutex<Vec<String>>,
     /// Updates already announced, so each gets one notification.
@@ -91,10 +94,18 @@ async fn scan(state: State<'_, AppState>) -> Result<ScanResult, String> {
         }
         last.clone_from(&result.warnings);
     }
-    let mut items = state.items.lock().unwrap();
-    scan::keep_verdicts(&items, &mut result.items);
-    *items = result.items.clone();
+    scan::keep_verdicts(&state.verdicts.lock().unwrap(), &mut result.items);
+    result.checked_at = Some(state.last_check.load(Ordering::Relaxed)).filter(|&t| t > 0);
+    *state.items.lock().unwrap() = result.items.clone();
     Ok(result)
+}
+
+/// The last check, saved so the next launch shows its verdicts at once.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedCheck {
+    checked_at: u64,
+    verdicts: Vec<Verdict>,
 }
 
 /// check_updates' error while updates or installs hold the action lock.
@@ -111,13 +122,14 @@ async fn check_updates(app: AppHandle, state: State<'_, AppState>) -> Result<Che
             checked_at: state.last_check.load(Ordering::Relaxed),
         });
     };
-    // Refreshing the marketplaces pulls the clones `claude plugin update` installs from. No waiting
+    // Refreshing the marketplaces pulls the clones `claude plugin update` installs from, so it holds the
+    // action lock; check_all lets go once they're refreshed, and jobs run during the rest. No waiting
     // behind the queue: this check would use the items scanned before it, and the UI checks anyway
     // once the queue is done. The UI shows its own text for this code.
-    let _guard = state.action_lock.try_lock().map_err(|_| ACTIONS_RUNNING.to_string())?;
+    let guard = state.action_lock.try_lock().map_err(|_| ACTIONS_RUNNING.to_string())?;
     let items = state.items.lock().unwrap().clone();
     let started = Instant::now();
-    let result = updates::check_all(items).await;
+    let result = updates::check_all(items, guard).await;
     let updates = result
         .items
         .iter()
@@ -136,7 +148,16 @@ async fn check_updates(app: AppHandle, state: State<'_, AppState>) -> Result<Che
     }
     *state.items.lock().unwrap() = result.items.clone();
     *state.last_warnings.lock().unwrap() = result.warnings.clone();
-    state.last_check.store(now_ms(), Ordering::Relaxed);
+    state.last_check.store(result.checked_at, Ordering::Relaxed);
+    let saved = SavedCheck {
+        checked_at: result.checked_at,
+        verdicts: result.items.iter().map(Verdict::of).collect(),
+    };
+    // Best effort: without the file the next launch shows no verdicts until it checks.
+    if let Ok(json) = serde_json::to_vec(&saved) {
+        let _ = settings::write_atomic(&state.verdicts_file, &json);
+    }
+    *state.verdicts.lock().unwrap() = saved.verdicts;
     let text = state.tray_text.lock().unwrap().clone();
     let notify = state.settings.lock().unwrap().notifications;
     tray::announce(&app, &result.items, &state.announced_file, &text, notify);
@@ -741,6 +762,10 @@ pub fn run() {
             let _ = std::fs::create_dir_all(&data_dir);
             let last_runs_file = data_dir.join("last-runs.json");
             let announced_file = data_dir.join("announced.json");
+            let verdicts_file = data_dir.join("last-check.json");
+            let saved: SavedCheck = scan::read_json(&verdicts_file)
+                .and_then(|v| serde_json::from_value(v).ok())
+                .unwrap_or_default();
             let last_runs = scan::read_json(&last_runs_file)
                 .and_then(|v| serde_json::from_value(v).ok())
                 .unwrap_or_default();
@@ -755,8 +780,9 @@ pub fn run() {
                 last_runs: Mutex::new(last_runs),
                 last_runs_file,
                 cancel: tokio::sync::watch::channel(0).0,
-                // Counting from launch, auto-check turned on later still gets a check within a day.
-                last_check: AtomicU64::new(now_ms()),
+                last_check: AtomicU64::new(saved.checked_at),
+                verdicts: Mutex::new(saved.verdicts),
+                verdicts_file,
                 last_warnings: Mutex::new(Vec::new()),
                 announced_file,
                 tray_text: Mutex::new(HashMap::new()),
@@ -840,10 +866,12 @@ const HIDDEN: &str = "--hidden";
 const LOGIN_ITEM: &str = "Skillshelf";
 
 /// Asks the UI to rescan and check once the chosen interval has passed since the last check.
-/// Hourly ticks, compared with the wall clock, so a sleeping laptop catches up when it wakes.
+/// Hourly ticks, compared with the wall clock, so a sleeping laptop catches up when it wakes. The
+/// first is an hour after launch: the UI decides at launch itself.
 fn scheduled_checks(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
-        let mut tick = tokio::time::interval(Duration::from_secs(60 * 60));
+        let hour = Duration::from_secs(60 * 60);
+        let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + hour, hour);
         loop {
             tick.tick().await;
             let state = app.state::<AppState>();
@@ -867,7 +895,7 @@ mod smoke {
     async fn real_machine() {
         let scanned = crate::scan::scan_all(&crate::settings::Settings::default()).await;
         println!("warnings: {:?}", scanned.warnings);
-        let checked = crate::updates::check_all(scanned.items).await;
+        let checked = crate::updates::check_all(scanned.items, ()).await;
         println!("check warnings: {:?}", checked.warnings);
         for i in &checked.items {
             println!(

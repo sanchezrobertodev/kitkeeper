@@ -32,26 +32,32 @@ impl Outcome {
     }
 }
 
-pub async fn check_all(mut items: Vec<Item>) -> CheckResult {
+/// `held` (the action lock) is dropped once the marketplaces are refreshed, the only step that changes
+/// what jobs use. Skills and manifests are checked meanwhile; plugins once their marketplaces are fresh.
+pub async fn check_all(mut items: Vec<Item>, held: impl Send) -> CheckResult {
     let mut warnings = Vec::new();
 
     let has_marketplace = items.iter().any(|i| i.source == Source::Marketplace);
-    if has_marketplace && let Err(e) = plugins::refresh_marketplaces().await {
-        warnings.push(format!(
-            "Could not refresh marketplaces ({e}); using the last downloaded catalogs."
-        ));
-    }
-
-    let plugin_checks = futures::future::join_all(
-        items
-            .iter()
-            .enumerate()
-            .filter(|(_, i)| i.source == Source::Marketplace)
-            .map(|(idx, i)| {
-                let check = i.check.clone();
-                async move { (idx, plugins::check(&check).await) }
-            }),
-    );
+    let plugin_checks = async {
+        let refreshed = if has_marketplace {
+            plugins::refresh_marketplaces().await
+        } else {
+            Ok(())
+        };
+        drop(held);
+        let results = futures::future::join_all(
+            items
+                .iter()
+                .enumerate()
+                .filter(|(_, i)| i.source == Source::Marketplace)
+                .map(|(idx, i)| {
+                    let check = i.check.clone();
+                    async move { (idx, plugins::check(&check).await) }
+                }),
+        )
+        .await;
+        (results, refreshed.err())
+    };
     let skill_checks = skills::check(&items);
     let manifest_checks = futures::future::join_all(items.iter().enumerate().filter_map(|(idx, i)| match &i.check {
         CheckInfo::ReleaseManifest { url, version } if i.source != Source::SkillsCli => {
@@ -61,8 +67,13 @@ pub async fn check_all(mut items: Vec<Item>) -> CheckResult {
         _ => None,
     }));
 
-    let (plugin_results, (skill_results, skill_warnings), manifest_results) =
+    let ((plugin_results, refresh_error), (skill_results, skill_warnings), manifest_results) =
         tokio::join!(plugin_checks, skill_checks, manifest_checks);
+    if let Some(e) = refresh_error {
+        warnings.push(format!(
+            "Could not refresh marketplaces ({e}); using the last downloaded catalogs."
+        ));
+    }
     warnings.extend(skill_warnings);
 
     let mut outcomes: Vec<Option<Outcome>> = vec![None; items.len()];
