@@ -5,11 +5,6 @@
 import { Fragment, createElement, type ReactNode } from "react";
 import { create } from "zustand";
 import en from "./en.json";
-import es from "./es.json";
-import de from "./de.json";
-import fr from "./fr.json";
-import pt from "./pt.json";
-import ja from "./ja.json";
 
 const base = en;
 type Key = keyof typeof base;
@@ -29,15 +24,16 @@ export const languages = {
 export type Language = keyof typeof languages;
 export type LanguagePref = Language | "system";
 
-// `satisfies` makes the typecheck fail when a shipped language misses a key.
-const dicts: Record<Language, Record<string, string>> = {
-  en: base,
-  es: es satisfies Record<Key, string>,
-  de: de satisfies Record<Key, string>,
-  fr: fr satisfies Record<Key, string>,
-  pt: pt satisfies Record<Key, string>,
-  ja: ja satisfies Record<Key, string>,
+// Only the language in use is loaded. The type makes the typecheck fail when a shipped language misses a key.
+const loaders: Record<Exclude<Language, "en">, () => Promise<{ default: Record<Key, string> }>> = {
+  es: () => import("./es.json"),
+  de: () => import("./de.json"),
+  fr: () => import("./fr.json"),
+  pt: () => import("./pt.json"),
+  ja: () => import("./ja.json"),
 };
+const english: Record<string, string> = base;
+const dicts: Partial<Record<Language, Record<string, string>>> = { en: english };
 
 export function resolveLanguage(pref: LanguagePref): Language {
   if (pref !== "system") return pref;
@@ -54,8 +50,16 @@ const useLang = create<{ lang: Language }>(() => ({ lang: "en" }));
 let rules = new Intl.PluralRules("en");
 let numbers = new Intl.NumberFormat("en");
 
-export function applyLanguage(pref: LanguagePref) {
-  const lang = resolveLanguage(pref);
+/** Switches once the language's text has loaded; English when it can't be. */
+export async function applyLanguage(pref: LanguagePref) {
+  let lang = resolveLanguage(pref);
+  if (lang !== "en" && !dicts[lang]) {
+    try {
+      dicts[lang] = (await loaders[lang]()).default;
+    } catch {
+      lang = "en";
+    }
+  }
   rules = new Intl.PluralRules(lang);
   numbers = new Intl.NumberFormat(lang);
   document.documentElement.lang = lang;
@@ -65,8 +69,17 @@ export function applyLanguage(pref: LanguagePref) {
 /** BCP 47 tag for `toLocaleString` and `Intl`. */
 export const locale = () => useLang.getState().lang;
 
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+/** A date formatter in the current language, built once per set of options: building one is slow. */
+export function dateFormat(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = locale() + JSON.stringify(options);
+  let format = dateFormats.get(key);
+  if (!format) dateFormats.set(key, (format = new Intl.DateTimeFormat(locale(), options)));
+  return format;
+}
+
 function lookup(key: string, params?: Params): string {
-  const d = dicts[locale()];
+  const d = dicts[locale()] ?? english;
   const count = params?.count;
   if (typeof count === "number" && `${key}_other` in base) {
     const form = `${key}_${rules.select(count)}`;
@@ -103,6 +116,6 @@ export function useT() {
 
 /** Every key in a group (`tray.`), in the current language, for text built on the Rust side. */
 export function group(prefix: string): Record<string, string> {
-  const d = dicts[locale()];
+  const d = dicts[locale()] ?? english;
   return Object.fromEntries(Object.keys(base).filter((k) => k.startsWith(prefix)).map((k) => [k, d[k] ?? base[k as Key]]));
 }

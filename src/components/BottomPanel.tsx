@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, CircleAlert, FolderOpen, TriangleAlert } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { api } from "../api";
 import { type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
@@ -10,6 +10,9 @@ import type { LogEntry } from "../types";
 import { ActivityControls, ActivityList, ActivitySummary } from "./Activity";
 import { CopyLogButton, LogList } from "./Logs";
 import { Button, card, IconButton } from "./ui";
+
+/** As many as the backend sends at start (logs.rs `SHOWN`); the files keep the rest. */
+const MAX_LOGS = 2000;
 
 /** The tab strip's height (h-9): what's left of the panel when it's closed. */
 const STRIP = 36;
@@ -111,7 +114,7 @@ export function BottomPanel() {
     // Listen before reading the history, so entries written meanwhile aren't lost; drop the ones it also has.
     let early: LogEntry[] | null = [];
     let mounted = true;
-    const off = api.onLog((e) => (early ? early.push(e) : setLogs((l) => [e, ...l])));
+    const off = api.onLog((e) => (early ? early.push(e) : setLogs((l) => [e, ...l].slice(0, MAX_LOGS))));
     void off
       .then(() => api.logs())
       .catch(() => [] as LogEntry[])
@@ -134,7 +137,7 @@ export function BottomPanel() {
   }, [reading, newest, logSeen, setPanel]);
 
   const newErrors = reading ? 0 : logs.filter((e) => e.level === "error" && e.time > logSeen).length;
-  const shown = problems ? logs.filter((e) => e.level !== "info") : logs;
+  const shown = useMemo(() => (problems ? logs.filter((e) => e.level !== "info") : logs), [problems, logs]);
 
   return (
     <>

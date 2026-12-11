@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { create } from "zustand";
 import { ACTIONS_RUNNING, api, errorText } from "./api";
 import { useAppUpdate } from "./appUpdate";
@@ -145,6 +146,24 @@ export const launchedAt = Date.now();
 
 export const updatable = (items: Item[]) => items.filter((i) => i.status === "updateAvailable" && canUpdate(i));
 export const isActive = (j: Job) => j.state === "queued" || j.state === "running";
+
+/**
+ * Items with a queued or running job (only `action` ones, if given). The selector returns a string, so a
+ * component re-renders when that set changes, not on every line of job output.
+ */
+export function useBusyIds(action?: Job["action"]) {
+  const key = useStore((s) =>
+    Object.values(s.jobs)
+      .filter((j) => isActive(j) && (!action || j.action === action))
+      .map((j) => j.itemId)
+      .sort()
+      .join("\n"),
+  );
+  return useMemo(() => new Set(key ? key.split("\n") : []), [key]);
+}
+
+/** The check the catalog was read after (`loadCatalog`). */
+let catalogFor: number | null = null;
 
 function appUpdateLabel(): string | null {
   const { clone, update } = useAppUpdate.getState();
@@ -308,6 +327,10 @@ export const useStore = create<State>((set, get) => {
     },
 
     loadCatalog: async () => {
+      // Discover asks on every visit; the lists change only with a check (it refreshes the marketplaces).
+      const { catalog: had, checkedAt } = get();
+      if (had && catalogFor === checkedAt) return;
+      catalogFor = checkedAt;
       try {
         const catalog = await api.catalog();
         const seen = get().discoverSeen;
@@ -465,8 +488,9 @@ export const useStore = create<State>((set, get) => {
       set({ accent });
       persist();
     },
-    setLanguage: (language) => {
-      applyLanguage(language);
+    setLanguage: async (language) => {
+      // The store changes once the text has loaded, so the tray (rebuilt on store changes) gets the new language.
+      await applyLanguage(language);
       set({ language });
       persist();
     },
