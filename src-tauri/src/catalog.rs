@@ -1,18 +1,22 @@
 //! Discover: the plugins listed in the marketplaces you've added, read from their catalogs on
-//! disk (the copies the update check refreshes). Nothing is fetched or run.
+//! disk (the copies the update check refreshes). Nothing is run; a plugin whose files are on GitHub
+//! is looked up only when its review asks (`look_up`).
 
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
+use futures::stream::{self, StreamExt};
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::cost::{self, Cost};
-use crate::model::{CheckInfo, Child, Item, Kind, Source};
+use crate::model::{CheckInfo, Child, Item, Kind, Source, now_ms};
 use crate::paths;
 use crate::scan::plugins::{children, split_id};
 use crate::scan::read_json;
 use crate::updates::plugins::{locate, relative_source};
 use crate::updates::risk::{self, Risk};
+use crate::updates::skills::Github;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -115,16 +119,144 @@ fn local_contents(name: &str, location: &Path, rel: &str, entry: &Value) -> Opti
     if !dir.is_dir() {
         return None;
     }
+    Some(contents_in(&dir, name, entry))
+}
+
+fn contents_in(dir: &Path, name: &str, entry: &Value) -> Contents {
     // A `strict: false` entry declares its components in the catalog instead of a plugin.json.
     // shortcut: Claude Code merges the two when both exist, this takes plugin.json alone; merge if such a plugin lists wrong.
     let manifest = read_json(&dir.join(risk::PLUGIN_JSON)).unwrap_or_else(|| entry.clone());
     let mut item = Item::new(String::new(), Kind::Plugin, Source::Marketplace, name.to_string());
-    item.children = children(&dir, &manifest, None);
-    Some(Contents {
+    item.children = children(dir, &manifest, None);
+    Contents {
         cost: cost::estimate(&item),
         children: item.children,
-        risks: risk::in_folder(&dir, entry),
-    })
+        risks: risk::in_folder(dir, entry),
+    }
+}
+
+/// Files read from GitHub to look a plugin up: its .md and .json, which hold its skills, commands,
+/// agents, hooks and MCP servers. Other files only count by name (scripts), so they're left empty.
+const READ_EXTENSIONS: &[&str] = &["md", "json"];
+const MAX_READ: usize = 300;
+const MAX_FILES: usize = 5000;
+const MAX_BYTES: u64 = 512 * 1024;
+
+/// What a plugin whose files are on GitHub ships: a copy of its .md and .json files in a temp
+/// folder, read as a local plugin is. Nothing in it runs.
+pub async fn look_up(id: &str) -> Result<Contents, String> {
+    let (name, marketplace) = split_id(id);
+    let (_, entry) = locate(&marketplace, &name)?;
+    let (repo, folder, at) = github_source(&entry)
+        .ok_or_else(|| format!("`{name}` isn't on GitHub, so its files can't be read before you install it"))?;
+    let gh = Github::new().await;
+    let files = gh.files(&repo, &folder, &at).await?;
+    let files: Vec<(PathBuf, String, u64)> = files
+        .into_iter()
+        .filter_map(|(rel, size)| safe_relative(&rel).map(|p| (p, rel, size)))
+        .collect();
+    let prefix = if folder.is_empty() {
+        String::new()
+    } else {
+        format!("{folder}/")
+    };
+    // Owned paths: the command's future must be Send, which borrowed stream items trip up.
+    let read: Vec<(PathBuf, String)> = files
+        .iter()
+        .filter(|(p, _, size)| {
+            *size <= MAX_BYTES
+                && p.extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| READ_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+        })
+        .map(|(p, rel, _)| (p.clone(), format!("{prefix}{rel}")))
+        .collect();
+    if files.len() > MAX_FILES || read.len() > MAX_READ {
+        return Err("It has too many files to read from GitHub.".into());
+    }
+    let (gh, repo, at) = (&gh, repo.as_str(), at.as_str());
+    let reads: Vec<_> = read
+        .into_iter()
+        .map(|(p, path)| async move { gh.raw(repo, at, &path).await.map(|text| (p, text)) })
+        .collect();
+    let texts: Vec<Result<(PathBuf, String), String>> = stream::iter(reads).buffer_unordered(8).collect().await;
+
+    let tmp = TempDir::new()?;
+    for (p, _, _) in &files {
+        write(&tmp.0.join(p), "")?;
+    }
+    for text in texts {
+        let (p, text) = text?;
+        write(&tmp.0.join(p), &text)?;
+    }
+    Ok(contents_in(&tmp.0, &name, &entry))
+}
+
+/// `owner/repo`, the folder in it ("" for the whole repo) and the commit or ref to read, for a
+/// catalog entry whose files are on GitHub. Anything that could leave the repo is refused.
+fn github_source(entry: &Value) -> Option<(String, String, String)> {
+    let src = entry.get("source")?.as_object()?;
+    let get = |key: &str| src.get(key).and_then(Value::as_str);
+    let repo = match get("source")? {
+        "github" => get("repo")?.to_string(),
+        "url" | "git-subdir" => get("url")?
+            .strip_prefix("https://github.com/")?
+            .trim_end_matches('/')
+            .trim_end_matches(".git")
+            .to_string(),
+        _ => return None,
+    };
+    let part = |s: &str| {
+        !s.is_empty() && s != "." && s != ".." && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+    };
+    let (owner, name) = repo.split_once('/')?;
+    if !part(owner) || !part(name) {
+        return None;
+    }
+    let folder = get("path").unwrap_or_default().trim_matches('/').to_string();
+    if !folder.is_empty() && !folder.split('/').all(part) {
+        return None;
+    }
+    let at = get("sha").or_else(|| get("ref")).unwrap_or("HEAD").to_string();
+    if !at.split('/').all(part) {
+        return None;
+    }
+    Some((repo, folder, at))
+}
+
+/// A path from GitHub's tree as a relative path that stays inside the folder it's written to.
+fn safe_relative(rel: &str) -> Option<PathBuf> {
+    let p = PathBuf::from(rel);
+    p.components()
+        .all(|c| matches!(c, Component::Normal(_)))
+        .then_some(p)
+        .filter(|p| p.components().count() > 0)
+}
+
+fn write(path: &Path, text: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(path, text).map_err(|e| e.to_string())
+}
+
+/// A folder in the temp directory, removed when dropped.
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new() -> Result<Self, String> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("kitkeeper-lookup-{}-{}-{n}", std::process::id(), now_ms()));
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        Ok(TempDir(dir))
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 fn describe(kind: &str, src: &serde_json::Map<String, Value>) -> Option<String> {
@@ -255,7 +387,50 @@ mod tests {
         );
 
         assert_eq!(page(&catalog["plugins"][0]), None, "only https pages");
+        assert_eq!(
+            github_source(&catalog["plugins"][0]),
+            None,
+            "a local plugin isn't looked up"
+        );
         assert_eq!(page(&catalog["plugins"][1]).as_deref(), Some("https://github.com/o/r"));
         assert_eq!(page(&catalog["plugins"][2]).as_deref(), Some("https://github.com/o/c"));
+    }
+
+    #[test]
+    fn reads_github_sources_and_refuses_ones_that_leave_the_repo() {
+        let src = |s: Value| github_source(&json!({ "source": s }));
+        let some = |repo: &str, folder: &str, at: &str| Some((repo.to_string(), folder.to_string(), at.to_string()));
+        assert_eq!(
+            src(
+                json!({ "source": "git-subdir", "url": "https://github.com/o/r.git", "path": "/plugins/b/", "ref": "v1.5.5", "sha": "abc123" })
+            ),
+            some("o/r", "plugins/b", "abc123"),
+            "the pinned commit wins over the tag"
+        );
+        assert_eq!(
+            src(json!({ "source": "url", "url": "https://github.com/o/r.git", "ref": "release/2" })),
+            some("o/r", "", "release/2")
+        );
+        assert_eq!(
+            src(json!({ "source": "github", "repo": "o/c" })),
+            some("o/c", "", "HEAD")
+        );
+        for bad in [
+            json!({ "source": "url", "url": "https://gitlab.com/o/r.git" }),
+            json!({ "source": "url", "url": "https://github.com/o/r/extra" }),
+            json!({ "source": "github", "repo": "../r" }),
+            json!({ "source": "git-subdir", "url": "https://github.com/o/r", "path": "a/../../b" }),
+            json!({ "source": "github", "repo": "o/r", "ref": "main?x=1" }),
+            json!({ "source": "npm", "package": "p" }),
+        ] {
+            assert_eq!(src(bad.clone()), None, "{bad}");
+        }
+        assert_eq!(
+            safe_relative("skills/a/SKILL.md"),
+            Some(PathBuf::from("skills/a/SKILL.md"))
+        );
+        assert_eq!(safe_relative("../x"), None);
+        assert_eq!(safe_relative("/etc/x"), None);
+        assert_eq!(safe_relative(""), None);
     }
 }

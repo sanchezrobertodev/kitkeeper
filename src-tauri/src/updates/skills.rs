@@ -27,6 +27,9 @@ struct TreeEntry {
     #[serde(rename = "type")]
     kind: String,
     sha: String,
+    /// Bytes, for files.
+    #[serde(default)]
+    size: u64,
 }
 
 pub struct Github {
@@ -105,6 +108,49 @@ impl Github {
         parse_github_commits(&self.get(url.as_str()).await.ok()?)
             .into_iter()
             .next()
+    }
+
+    /// Every file under `folder` (the whole repo when it's empty) at the commit or ref `at`: its path
+    /// relative to the folder and its size in bytes.
+    pub async fn files(&self, repo: &str, folder: &str, at: &str) -> Result<Vec<(String, u64)>, String> {
+        // The folder's own tree, so a huge monorepo doesn't truncate it.
+        let tree_sha = if folder.is_empty() {
+            at.to_string()
+        } else {
+            self.folder_sha(repo, folder, Some(at))
+                .await?
+                .ok_or_else(|| format!("`{folder}` isn't in github.com/{repo}"))?
+        };
+        let v = self
+            .get(&format!(
+                "https://api.github.com/repos/{repo}/git/trees/{tree_sha}?recursive=1"
+            ))
+            .await?;
+        let tree: Tree = serde_json::from_value(v).map_err(|e| format!("Unexpected tree response: {e}"))?;
+        if tree.truncated {
+            return Err("It has too many files to read from GitHub.".into());
+        }
+        Ok(tree
+            .tree
+            .into_iter()
+            .filter(|e| e.kind == "blob")
+            .map(|e| (e.path, e.size))
+            .collect())
+    }
+
+    /// A file's text at the commit or ref `at`. raw.githubusercontent.com doesn't count against the API rate limit.
+    pub async fn raw(&self, repo: &str, at: &str, path: &str) -> Result<String, String> {
+        let mut req = self
+            .client
+            .get(format!("https://raw.githubusercontent.com/{repo}/{at}/{path}"));
+        if let Some(t) = &self.token {
+            req = req.bearer_auth(t);
+        }
+        let res = req.send().await.map_err(|e| format!("GitHub request failed: {e}"))?;
+        if !res.status().is_success() {
+            return Err(format!("GitHub returned {} for {path}", res.status()));
+        }
+        res.text().await.map_err(|e| format!("GitHub request failed: {e}"))
     }
 
     /// The tree hash of `folder` at a commit (HEAD when `at` is `None`). Also the fallback for huge
@@ -387,6 +433,7 @@ mod tests {
                     path: path.to_string(),
                     kind: kind.to_string(),
                     sha: format!("sha-{path}"),
+                    size: 0,
                 })
                 .collect(),
         }

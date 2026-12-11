@@ -6,6 +6,7 @@ import { check, type Update } from "@tauri-apps/plugin-updater";
 import type {
   ActionRequest,
   AppUpdate,
+  CatalogContents,
   CatalogEntry,
   Changelog,
   CheckResult,
@@ -51,6 +52,8 @@ const tauriApi = {
   mcpRemove: (name: string, scope: McpScope, folder: string | null) => invoke<void>("mcp_remove", { name, scope, folder }),
   /** Plugins your marketplaces list, from their catalogs on disk. */
   catalog: () => invoke<CatalogEntry[]>("catalog"),
+  /** What a listed plugin whose files are on GitHub ships, read from GitHub. */
+  catalogContents: (id: string) => invoke<CatalogContents>("catalog_contents", { id }),
   openCatalogPage: (id: string) => invoke<void>("open_catalog_page", { id }),
   /** Counts uses from local transcripts (only what was appended since the last run). */
   usage: () => invoke<UsageReport>("usage"),

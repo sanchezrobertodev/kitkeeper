@@ -19,7 +19,7 @@ import {
   type SortKey,
   type Theme,
 } from "./lib/prefs";
-import type { ActionRequest, CatalogEntry, Item, Job, JobEvent, McpReport, McpServer, Settings, TraySummary, Usage, UsageProgress } from "./types";
+import type { ActionRequest, CatalogContents, CatalogEntry, Item, Job, JobEvent, McpReport, McpServer, Settings, TraySummary, Usage, UsageProgress } from "./types";
 
 export type Busy = "idle" | "scanning" | "checking";
 export type Screen = "overview" | "library" | "discover" | "cleanup" | "mcp" | "settings";
@@ -68,6 +68,8 @@ interface State extends Prefs {
   mcpQuery: string;
   /** Plugins that appeared in a marketplace since Discover last read them; marked New until Kitkeeper restarts. */
   catalogNew: string[];
+  /** Contents read from GitHub for plugins whose files aren't in the marketplace copy, until Kitkeeper restarts. */
+  catalogLooked: Record<string, CatalogContents>;
   restartNeeded: boolean;
   confirmation: Confirmation | null;
   settings: Settings;
@@ -84,6 +86,8 @@ interface State extends Prefs {
   /** Sets the MCP report and keeps it for the next launch. */
   setMcp: (mcp: McpReport) => void;
   loadCatalog: () => Promise<void>;
+  /** Reads a listed plugin's contents from GitHub and keeps them; throws what went wrong. */
+  lookUpContents: (id: string) => Promise<void>;
   setDiscoverQuery: (q: string) => void;
   setMcpQuery: (q: string) => void;
   /** Hides plugins from Discover, or shows them again. */
@@ -203,6 +207,7 @@ export const useStore = create<State>((set, get) => {
     discoverQuery: "",
     mcpQuery: "",
     catalogNew: [],
+    catalogLooked: {},
     restartNeeded: false,
     confirmation: null,
     settings: { projects: [], autoCheck: true, checkInterval: "daily", closeToTray: true, notifications: true },
@@ -311,6 +316,10 @@ export const useStore = create<State>((set, get) => {
       } catch (e) {
         set({ catalogError: errorText(e) });
       }
+    },
+    lookUpContents: async (id) => {
+      const contents = await api.catalogContents(id);
+      set((s) => ({ catalogLooked: { ...s.catalogLooked, [id]: contents } }));
     },
     setDiscoverQuery: (discoverQuery) => set({ discoverQuery }),
     setMcpQuery: (mcpQuery) => set({ mcpQuery }),
