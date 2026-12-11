@@ -228,7 +228,13 @@ export interface CatalogEntry {
   /** Where its files come from when they aren't in the marketplace copy. */
   from: string | null;
   /** From its files in the marketplace copy; null when they come from elsewhere. */
-  contents: { children: Child[]; cost: Cost | null; risks: Risk[] } | null;
+  contents: CatalogContents | null;
+}
+
+export interface CatalogContents {
+  children: Child[];
+  cost: Cost | null;
+  risks: Risk[];
 }
 
 // Mirrors src-tauri/src/mcp.rs.

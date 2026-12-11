@@ -1,7 +1,8 @@
 import { ExternalLink, Gauge, LoaderCircle, Plus, PowerOff, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, errorText } from "../api";
 import { locale, tx, useT } from "../i18n";
+import { cx } from "../lib/cx";
 import { formatBytes, sourceLabel, uninstallEffect } from "../lib/format";
 import { useStore } from "../store";
 import type { CatalogEntry, Item, Job, McpServer } from "../types";
@@ -10,16 +11,48 @@ import { folderName, sameServer } from "./McpServers";
 import { ReviewSheet, RiskChip } from "./ReviewSheet";
 import { Button, KindIcon, Modal } from "./ui";
 
-const heading = "mt-4 mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-muted uppercase";
+/** The facts box's labels. */
+const factLabel = "mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-muted uppercase";
 
-/** What a listed plugin would add, before `claude plugin install` runs. */
+/**
+ * What a listed plugin would add, before `claude plugin install` runs: the facts first, then what it says about itself and
+ * what it ships. A plugin whose files are on GitHub is read from there when the review opens, once per launch.
+ */
 function InstallDialog({ entry }: { entry: CatalogEntry }) {
   const t = useT();
   const confirm = useStore((s) => s.confirm);
   const run = useStore((s) => s.run);
+  const lookUpContents = useStore((s) => s.lookUpContents);
+  const looked = useStore((s) => s.catalogLooked[entry.id]);
   const [error, setError] = useState<string | null>(null);
+  const [lookup, setLookup] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [more, setMore] = useState(false);
+  const [long, setLong] = useState(false);
+  const desc = useRef<HTMLParagraphElement>(null);
+  const started = useRef(false);
   const close = () => confirm(null);
-  const c = entry.contents;
+  const c = entry.contents ?? looked ?? null;
+  const onGithub = !!entry.from?.startsWith("github.com/");
+  const lookUp = () => {
+    setLookup({ busy: true, error: null });
+    lookUpContents(entry.id).then(
+      () => setLookup({ busy: false, error: null }),
+      (e) => setLookup({ busy: false, error: errorText(e) }),
+    );
+  };
+  // Once, even when StrictMode runs effects twice.
+  useEffect(() => {
+    if (!c && onGithub && !started.current) {
+      started.current = true;
+      lookUp();
+    }
+  });
+  useLayoutEffect(() => {
+    const el = desc.current;
+    if (el) setLong(el.scrollHeight > el.clientHeight + 1);
+  }, []);
+  const runs = (c?.risks ?? []).filter((r) => r.kind !== "scripts");
+  const scripts = c?.risks.find((r) => r.kind === "scripts");
   return (
     <Modal
       wide
@@ -27,6 +60,7 @@ function InstallDialog({ entry }: { entry: CatalogEntry }) {
       onClose={close}
       footer={
         <>
+          <p className="mr-auto self-center text-xs text-muted">{t("app.restartNeeded")}</p>
           <Button data-autofocus onClick={close}>
             {t("common.cancel")}
           </Button>
@@ -56,42 +90,60 @@ function InstallDialog({ entry }: { entry: CatalogEntry }) {
           </Button>
         )}
       </div>
-      {entry.description && <p className="mt-2 text-[13px] leading-relaxed">{entry.description}</p>}
       {error && (
         <p role="alert" className="mt-2 text-xs text-danger">
           {error}
         </p>
       )}
 
-      <h3 className={heading}>
-        <ShieldCheck aria-hidden className="size-3.5" />
-        {t("discover.runsLabel")}
-      </h3>
-      {c ? (
-        c.risks.length ? (
-          <div className="flex flex-wrap gap-1.5">
-            {c.risks.map((r) => (
-              <RiskChip key={r.kind} risk={r} tone="info" />
-            ))}
-          </div>
-        ) : (
-          <p className="text-[13px]">{t("discover.noRisks")}</p>
-        )
-      ) : (
-        <p className="text-[13px]">
-          {entry.source === "command" ? t("discover.fromCommand") : t("discover.unknown", { from: entry.from ?? entry.source })}
-        </p>
-      )}
-
-      {c?.cost && (
-        <>
-          <h3 className={heading}>
-            <Gauge aria-hidden className="size-3.5" />
-            {t("detail.cost")}
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-4 rounded-lg bg-surface-2 px-3 py-2.5">
+        <div aria-live="polite" className="min-w-0">
+          <h3 className={factLabel}>
+            <ShieldCheck aria-hidden className="size-3.5" />
+            {t("discover.runsLabel")}
           </h3>
-          <p className="text-[13px]">
-            {tx("detail.costSession", { total: <span className="font-mono font-medium">≈{c.cost.total.toLocaleString(locale())}</span> })}
+          {c ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {runs.length ? runs.map((r) => <RiskChip key={r.kind} risk={r} tone="info" />) : <span className="text-[13px]">{t("discover.runsNone")}</span>}
+              {scripts && <RiskChip risk={scripts} tone="muted" text={t("discover.hasScripts")} />}
+            </div>
+          ) : lookup.busy ? (
+            <p className="flex items-center gap-1.5 text-[13px] text-muted">
+              <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
+              {t("discover.lookingUp")}
+            </p>
+          ) : lookup.error ? (
+            <p className="text-[13px]">
+              {t("discover.lookupFailed", { error: lookup.error })}{" "}
+              <button type="button" onClick={lookUp} className="rounded font-medium text-accent hover:underline">
+                {t("review.tryAgain")}
+              </button>
+            </p>
+          ) : (
+            <p className="text-[13px]">{entry.source === "command" ? t("discover.fromCommand") : t("discover.unknown", { from: entry.from ?? entry.source })}</p>
+          )}
+        </div>
+        {c?.cost && (
+          <div className="text-right">
+            <h3 className={cx(factLabel, "justify-end")}>
+              <Gauge aria-hidden className="size-3.5" />
+              {t("detail.cost")}
+            </h3>
+            <p className="text-[13px]">{tx("detail.costSession", { total: <span className="font-mono font-medium">≈{c.cost.total.toLocaleString(locale())}</span> })}</p>
+          </div>
+        )}
+      </div>
+
+      {entry.description && (
+        <>
+          <p ref={desc} className={cx("mt-3 text-[13px] leading-relaxed", !more && "line-clamp-3")}>
+            {entry.description}
           </p>
+          {long && (
+            <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="mt-0.5 rounded text-xs font-medium text-accent hover:underline">
+              {more ? t("discover.less") : t("discover.more")}
+            </button>
+          )}
         </>
       )}
 
@@ -100,7 +152,6 @@ function InstallDialog({ entry }: { entry: CatalogEntry }) {
           <ChildGroups items={c.children} />
         </div>
       )}
-      <p className="mt-3 text-xs text-muted">{t("app.restartNeeded")}</p>
     </Modal>
   );
 }

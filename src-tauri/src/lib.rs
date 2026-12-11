@@ -536,6 +536,12 @@ async fn catalog() -> Result<Vec<catalog::Entry>, String> {
         .map_err(|e| e.to_string())
 }
 
+/// What a listed plugin whose files are on GitHub ships, read from GitHub for its review.
+#[tauri::command]
+async fn catalog_contents(id: String) -> Result<catalog::Contents, String> {
+    catalog::look_up(&id).await
+}
+
 /// Opens a listed plugin's homepage or repository.
 #[tauri::command]
 fn open_catalog_page(app: AppHandle, id: String) -> Result<(), String> {
@@ -798,6 +804,7 @@ pub fn run() {
             mcp_check,
             mcp_remove,
             catalog,
+            catalog_contents,
             open_catalog_page,
             usage,
             item_readme,
