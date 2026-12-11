@@ -161,6 +161,9 @@ export function useBusyIds(action?: Job["action"]) {
   return useMemo(() => new Set(key ? key.split("\n") : []), [key]);
 }
 
+/** The check the catalog was read after (`loadCatalog`). */
+let catalogFor: number | null = null;
+
 function appUpdateLabel(): string | null {
   const { clone, update } = useAppUpdate.getState();
   if (!clone) return update?.version ?? null;
@@ -182,8 +185,6 @@ function traySummary(s: State): TraySummary {
  * busy and the queue has drained, checking if any caller asked for a check.
  */
 let pending: { check?: boolean } | null = null;
-/** The check the catalog was read after. */
-let catalogFor: number | null = null;
 
 export const useStore = create<State>((set, get) => {
   const persist = () => {
