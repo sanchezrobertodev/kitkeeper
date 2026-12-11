@@ -28,7 +28,7 @@ Closing the window keeps Kitkeeper in the tray (menu bar on macOS), so scheduled
 | Marketplace plugin | `claude plugin list --json` + `~/.claude/plugins/installed_plugins.json` | Refreshes catalogs with `claude plugin marketplace update`, then compares semver. If the plugin has no version, it compares the installed commit (git) or the plugin's files with the catalog copy | `claude plugin update/enable/disable/uninstall` |
 | Org-synced plugin | same | Shown as **Managed** | enable/disable only |
 | Built-in plugin (`name@builtin`) | same | Shown as **Built in**: it ships with Claude Code and updates with it | enable/disable only |
-| `skills` CLI skill | `~/.agents/.skill-lock.json` | Compares the lockfile's folder hash with the folder's current git tree hash on GitHub (one API call per repo) | `npx skills@1 update <name> -g -y`, uninstall unlinks from Claude Code only (`-a claude-code`) |
+| `skills` CLI skill | `~/.agents/.skill-lock.json` | Compares the lockfile's folder hash with the folder's current git tree hash on GitHub (one API call per repo) | `npx skills@1 update <names> -g -y`, one run per repository, uninstall unlinks from Claude Code only (`-a claude-code`) |
 | Local / project skill | `SKILL.md` folders | **Untracked**, unless the skill ships a `skill-release.json` update manifest | Uninstall moves the folder to the OS trash |
 
 GitHub's anonymous API limit is 60 requests/hour, which is usually enough. If you are signed in with `gh` (or `GITHUB_TOKEN`/`GH_TOKEN` is set), Kitkeeper uses that token.

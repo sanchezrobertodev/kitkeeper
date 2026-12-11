@@ -69,9 +69,9 @@ impl AppState {
             .ok_or_else(|| format!("Unknown item `{id}`. Rescan and try again."))
     }
 
-    fn remember_run(&self, item_id: &str, run: LastRun) {
+    fn remember_runs(&self, finished: impl IntoIterator<Item = (String, LastRun)>) {
         let mut runs = self.last_runs.lock().unwrap();
-        runs.insert(item_id.to_string(), run);
+        runs.extend(finished);
         if let Ok(json) = serde_json::to_vec(&*runs) {
             let _ = settings::write_atomic(&self.last_runs_file, &json);
         }
@@ -232,112 +232,142 @@ fn set_autostart(app: AppHandle, on: bool) -> Result<(), String> {
     if on { launcher.enable() } else { launcher.disable() }.map_err(|e| e.to_string())
 }
 
-/// Queues the jobs; they report through `job` events.
+/// Queues the jobs; they report through `job` events. Skill updates from one repo share one run
+/// (`actions::shared_run`), and each still has its own job.
 #[tauri::command]
 async fn run_actions(app: AppHandle, state: State<'_, AppState>, requests: Vec<ActionRequest>) -> Result<(), String> {
+    let mut batches: Vec<Vec<(ActionRequest, Item)>> = Vec::new();
     for req in requests {
         // A plugin to install isn't in the scan yet: its job item comes from the marketplace's catalog.
-        let mut item = match req.action {
+        let item = match req.action {
             actions::Action::Install => catalog::install_item(&req.item_id)?,
             _ => state.item(&req.item_id)?,
         };
-        let job_id = state.next_job.fetch_add(1, Ordering::Relaxed);
-        let event = JobEvent {
-            job_id,
-            item_id: item.id.clone(),
-            item_name: item.name.clone(),
-            action: req.action,
-            state: JobState::Queued,
-            line: None,
-            message: None,
-            confirm: None,
-        };
-        let _ = app.emit("job", &event);
-
+        let repo = actions::shared_run(&item, &req).map(str::to_string);
+        let joins = batches
+            .iter_mut()
+            .find(|b| repo.is_some() && actions::shared_run(&b[0].1, &b[0].0) == repo.as_deref());
+        match joins {
+            Some(batch) => batch.push((req, item)),
+            None => batches.push(vec![(req, item)]),
+        }
+    }
+    for batch in batches {
+        let jobs = batch
+            .into_iter()
+            .map(|(req, item)| {
+                let event = JobEvent {
+                    job_id: state.next_job.fetch_add(1, Ordering::Relaxed),
+                    item_id: item.id.clone(),
+                    item_name: item.name.clone(),
+                    action: req.action,
+                    state: JobState::Queued,
+                    line: None,
+                    message: None,
+                    confirm: None,
+                };
+                let _ = app.emit("job", &event);
+                (event, req, item)
+            })
+            .collect();
         let generation = *state.cancel.borrow();
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move {
-            let state = app.state::<AppState>();
-            let _guard = state.action_lock.lock().await;
-            let mut stop = state.cancel.subscribe();
+        tauri::async_runtime::spawn(run_jobs(app.clone(), jobs, generation));
+    }
+    Ok(())
+}
+
+/// Runs one job, or skill updates that share a run: every line and the result go to each of them.
+async fn run_jobs(app: AppHandle, mut jobs: Vec<(JobEvent, ActionRequest, Item)>, generation: u64) {
+    let state = app.state::<AppState>();
+    let _guard = state.action_lock.lock().await;
+    let mut stop = state.cancel.subscribe();
+    let plan = match jobs.as_mut_slice() {
+        [(_, req, item)] => {
             // The data folder may have filled since the scan or while this job waited for the lock;
             // decide --keep-data on what's there now.
             if let CheckInfo::Plugin { plugin_id, .. } = &item.check {
                 item.data_bytes = paths::plugin_data_size(plugin_id);
             }
-            let plan = actions::plan(&item, &req);
-            let area = Area::from(event.action);
-            let name = &event.item_name;
-            let emit = |state: JobState, line: Option<String>, message: Option<String>, confirm| {
-                let _ = app.emit(
-                    "job",
-                    JobEvent {
-                        state,
-                        line,
-                        message,
-                        confirm,
-                        ..event.clone()
-                    },
-                );
-            };
-            let mut lines = Vec::new();
-            let finished = match plan {
-                _ if *stop.borrow() != generation => None,
-                Ok(plan) => {
-                    logs::info(
-                        area,
-                        match &plan {
-                            actions::Plan::Cli { program, args, .. } => {
-                                format!("{name}: $ {program} {}", args.join(" "))
-                            }
-                            actions::Plan::Trash(path) => format!("{name}: moving {} to the trash", path.display()),
-                        },
-                    );
-                    emit(JobState::Running, None, None, None);
-                    let run = actions::execute(plan, |l| {
-                        lines.push(l.to_string());
-                        emit(JobState::Log, Some(l.to_string()), None, None)
-                    });
-                    // Dropping the run kills its whole process tree (proc::run_streaming).
-                    tokio::select! {
-                        f = run => Some(f),
-                        _ = stop.wait_for(|g| *g != generation) => None,
-                    }
-                }
-                Err(e) => Some(Finished::Failed(e)),
-            };
-            let (job_state, message, confirm) = match finished {
-                Some(Finished::Success(m)) => (JobState::Success, m, None),
-                Some(Finished::Failed(m)) => (JobState::Failed, Some(m), None),
-                Some(Finished::NeedsConfirmation(c, m)) => (JobState::NeedsConfirmation, m, Some(c)),
-                None => (JobState::Cancelled, Some("Stopped".to_string()), None),
-            };
-            let said = message.as_deref().unwrap_or("done");
-            match job_state {
-                JobState::Failed => {
-                    for l in &lines[lines.len().saturating_sub(TAIL)..] {
-                        logs::info(area, format!("{name}: {l}"));
-                    }
-                    logs::error(area, format!("{name}: {said}"));
-                }
-                JobState::Success => logs::info(area, format!("{name}: {said}")),
-                _ => logs::warn(area, format!("{name}: {said}")),
-            }
-            lines.drain(..lines.len().saturating_sub(actions::MAX_LOG_LINES));
-            state.remember_run(
-                &event.item_id,
-                LastRun {
-                    action: event.action,
-                    state: job_state,
+            actions::plan(item, req)
+        }
+        shared => actions::plan_skill_updates(shared.iter().map(|(.., item)| item)),
+    };
+    let area = Area::from(jobs[0].0.action);
+    let name = jobs
+        .iter()
+        .map(|(e, ..)| e.item_name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let emit = |state: JobState, line: Option<String>, message: Option<String>, confirm: Option<actions::Confirm>| {
+        for (event, ..) in &jobs {
+            let _ = app.emit(
+                "job",
+                JobEvent {
+                    state,
+                    line: line.clone(),
                     message: message.clone(),
-                    lines,
-                    finished_at: now_ms(),
+                    confirm: confirm.clone(),
+                    ..event.clone()
                 },
             );
-            emit(job_state, None, message, confirm);
-        });
+        }
+    };
+    let mut lines = Vec::new();
+    let finished = match plan {
+        _ if *stop.borrow() != generation => None,
+        Ok(plan) => {
+            logs::info(
+                area,
+                match &plan {
+                    actions::Plan::Cli { program, args, .. } => {
+                        format!("{name}: $ {program} {}", args.join(" "))
+                    }
+                    actions::Plan::Trash(path) => format!("{name}: moving {} to the trash", path.display()),
+                },
+            );
+            emit(JobState::Running, None, None, None);
+            let run = actions::execute(plan, |l| {
+                lines.push(l.to_string());
+                emit(JobState::Log, Some(l.to_string()), None, None)
+            });
+            // Dropping the run kills its whole process tree (proc::run_streaming).
+            tokio::select! {
+                f = run => Some(f),
+                _ = stop.wait_for(|g| *g != generation) => None,
+            }
+        }
+        Err(e) => Some(Finished::Failed(e)),
+    };
+    let (job_state, message, confirm) = match finished {
+        Some(Finished::Success(m)) => (JobState::Success, m, None),
+        Some(Finished::Failed(m)) => (JobState::Failed, Some(m), None),
+        Some(Finished::NeedsConfirmation(c, m)) => (JobState::NeedsConfirmation, m, Some(c)),
+        None => (JobState::Cancelled, Some("Stopped".to_string()), None),
+    };
+    let said = message.as_deref().unwrap_or("done");
+    match job_state {
+        JobState::Failed => {
+            for l in &lines[lines.len().saturating_sub(TAIL)..] {
+                logs::info(area, format!("{name}: {l}"));
+            }
+            logs::error(area, format!("{name}: {said}"));
+        }
+        JobState::Success => logs::info(area, format!("{name}: {said}")),
+        _ => logs::warn(area, format!("{name}: {said}")),
     }
-    Ok(())
+    lines.drain(..lines.len().saturating_sub(actions::MAX_LOG_LINES));
+    let finished_at = now_ms();
+    state.remember_runs(jobs.iter().map(|(event, ..)| {
+        let run = LastRun {
+            action: event.action,
+            state: job_state,
+            message: message.clone(),
+            lines: lines.clone(),
+            finished_at,
+        };
+        (event.item_id.clone(), run)
+    }));
+    emit(job_state, None, message, confirm);
 }
 
 #[tauri::command]
