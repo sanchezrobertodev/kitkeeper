@@ -11,14 +11,24 @@ use crate::model::{Item, ScanResult, Status, Verdict, now_ms};
 use crate::settings::Settings;
 
 pub async fn scan_all(settings: &Settings) -> ScanResult {
+    // Skills are read while `claude plugin list` runs, which is most of a scan's time.
+    let settings = settings.clone();
+    let skills = tauri::async_runtime::spawn_blocking(move || {
+        let mut warnings = Vec::new();
+        let mut items = skills::scan(&settings, &mut warnings);
+        // It only judges skills, and every skill comes from here.
+        crate::health::check(&mut items);
+        (items, warnings)
+    });
     let mut warnings = Vec::new();
     let mut items: Vec<Item> = plugins::scan(&mut warnings).await;
-    items.extend(skills::scan(settings, &mut warnings));
+    let (skills, skill_warnings) = skills.await.expect("the skill scan panicked");
+    items.extend(skills);
+    warnings.extend(skill_warnings);
     items.sort_by_key(|a| a.name.to_lowercase());
     for item in &mut items {
         item.cost = crate::cost::estimate(item);
     }
-    crate::health::check(&mut items);
     ScanResult {
         items,
         warnings,

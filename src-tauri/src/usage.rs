@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, mpsc};
 
 use regex::bytes::Regex;
 use serde::{Deserialize, Serialize};
@@ -66,7 +66,7 @@ struct Index {
 
 /// Updates the cached index with what was appended to the transcripts, then credits each item.
 /// `on_progress(read, to_read)` is called as bytes are read, about every 1%.
-pub fn report(items: &[Item], cache: &Path, mut on_progress: impl FnMut(u64, u64)) -> Result<UsageReport, String> {
+pub fn report(items: &[Item], cache: &Path, on_progress: impl FnMut(u64, u64)) -> Result<UsageReport, String> {
     let mut index: Index = std::fs::read(cache)
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
@@ -78,6 +78,7 @@ pub fn report(items: &[Item], cache: &Path, mut on_progress: impl FnMut(u64, u64
     let mut sizes = Vec::new();
     for path in &files {
         let key = path.display().to_string();
+        // Not the length from the folder listing: on Windows it lags for a file still open for writing.
         let len = std::fs::metadata(path).map_or(0, |m| m.len());
         let state = index.files.entry(key.clone()).or_default();
         if len < state.offset {
@@ -88,29 +89,16 @@ pub fn report(items: &[Item], cache: &Path, mut on_progress: impl FnMut(u64, u64
     let keep: std::collections::HashSet<String> = sizes.iter().map(|(k, _)| k.clone()).collect();
     index.files.retain(|k, _| keep.contains(k));
 
-    let to_read: u64 = sizes.iter().map(|(_, n)| n).sum();
-    let step = (to_read / 100).max(1);
-    let (mut read, mut reported) = (0u64, 0u64);
-    for (key, new_bytes) in sizes {
-        if new_bytes == 0 {
-            continue;
-        }
-        let state = index.files.get_mut(&key).expect("added above");
-        // An unreadable file (locked, deleted meanwhile) is retried on the next run.
-        let _ = read_appended(Path::new(&key), state);
-        read += new_bytes;
-        if read - reported >= step {
-            reported = read;
-            on_progress(read, to_read);
-        }
-    }
-    on_progress(to_read, to_read);
+    let to_read = read_new(&mut index, sizes, on_progress);
 
-    if let Some(dir) = cache.parent() {
-        let _ = std::fs::create_dir_all(dir);
+    // Nothing new: the saved index is still right (files gone since are dropped again next run).
+    if to_read > 0 {
+        if let Some(dir) = cache.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let json = serde_json::to_vec(&index).map_err(|e| e.to_string())?;
+        crate::settings::write_atomic(cache, &json).map_err(|e| format!("Could not save the usage index: {e}"))?;
     }
-    let json = serde_json::to_vec(&index).map_err(|e| e.to_string())?;
-    crate::settings::write_atomic(cache, &json).map_err(|e| format!("Could not save the usage index: {e}"))?;
 
     let root = paths::claude_dir().join("projects");
     let all = totals(index.files.values());
@@ -175,6 +163,55 @@ fn transcript_folder(dir: &str) -> String {
 fn in_project(folder: &str, project: &str) -> bool {
     let (folder, project) = (folder.to_ascii_lowercase(), project.to_ascii_lowercase());
     folder == project || folder.starts_with(&format!("{project}-"))
+}
+
+/// Reads what was appended to each file (`(key, new bytes)`, its state in `index`), reporting progress
+/// about every 1%. Returns the bytes there were to read.
+fn read_new(index: &mut Index, sizes: Vec<(String, u64)>, mut on_progress: impl FnMut(u64, u64)) -> u64 {
+    let to_read: u64 = sizes.iter().map(|(_, n)| n).sum();
+    let step = (to_read / 100).max(1);
+    let (mut read, mut reported) = (0u64, 0u64);
+    // Largest first, so one big file doesn't finish last on its own.
+    let mut work: Vec<(String, FileState, u64)> = sizes
+        .into_iter()
+        .filter(|(_, n)| *n > 0)
+        .map(|(key, n)| {
+            let state = index.files.remove(&key).unwrap_or_default();
+            (key, state, n)
+        })
+        .collect();
+    work.sort_by_key(|(.., n)| std::cmp::Reverse(*n));
+    // Parsing is the slow part, so files are read on several threads.
+    let queue = Mutex::new(work.into_iter());
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
+    let (done, finished) = mpsc::channel();
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            let (queue, done) = (&queue, done.clone());
+            scope.spawn(move || {
+                loop {
+                    // Its own statement, so the lock is released before the file is read.
+                    let Some((key, mut state, n)) = queue.lock().unwrap().next() else {
+                        break;
+                    };
+                    // An unreadable file (locked, deleted meanwhile) is retried on the next run.
+                    let _ = read_appended(Path::new(&key), &mut state);
+                    let _ = done.send((key, state, n));
+                }
+            });
+        }
+        drop(done);
+        for (key, state, n) in finished {
+            index.files.insert(key, state);
+            read += n;
+            if read - reported >= step {
+                reported = read;
+                on_progress(read, to_read);
+            }
+        }
+    });
+    on_progress(to_read, to_read);
+    to_read
 }
 
 fn transcripts(root: &Path) -> Vec<PathBuf> {
@@ -422,6 +459,38 @@ mod tests {
         assert_eq!(mcp.days.values().sum::<u32>(), 2);
         assert_eq!(mcp.last.as_deref(), Some("2026-10-24T02:00:00Z"));
         assert_eq!(all["skill:ui-ux-pro-max:ui-ux-pro-max"].days.values().sum::<u32>(), 1);
+    }
+
+    #[test]
+    fn reads_every_file_with_new_lines_and_reports_progress() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut index = Index::default();
+        let mut sizes = Vec::new();
+        for (n, text) in [
+            format!("{SKILL}\n"),
+            format!("{SKILL}\n{MCP}\n"),
+            String::new(),
+            format!("{COMMAND}\n"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let file = dir.path().join(format!("{n}.jsonl"));
+            std::fs::write(&file, text).unwrap();
+            let key = file.display().to_string();
+            index.files.insert(key.clone(), FileState::default());
+            sizes.push((key, text.len() as u64));
+        }
+        let mut progress = Vec::new();
+        let total = read_new(&mut index, sizes.clone(), |read, of| progress.push((read, of)));
+        assert_eq!(total, sizes.iter().map(|(_, n)| n).sum::<u64>());
+        assert_eq!(progress.last(), Some(&(total, total)));
+        for (key, len) in &sizes {
+            assert_eq!(index.files[key].offset, *len, "{key} read to its end");
+        }
+        let all = totals(index.files.values());
+        assert_eq!(all["mcp:plugin_runpod_runpod"].days.values().sum::<u32>(), 1);
+        assert_eq!(all["command:runpod:runpod-mcp"].days.values().sum::<u32>(), 1);
     }
 
     #[test]
