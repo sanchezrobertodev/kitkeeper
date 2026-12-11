@@ -149,15 +149,17 @@ async fn check_updates(app: AppHandle, state: State<'_, AppState>) -> Result<Che
     *state.items.lock().unwrap() = result.items.clone();
     *state.last_warnings.lock().unwrap() = result.warnings.clone();
     state.last_check.store(result.checked_at, Ordering::Relaxed);
+    let verdicts: Vec<Verdict> = result.items.iter().map(Verdict::of).collect();
+    // Failed checks aren't saved: the next launch sees those items as unchecked and checks again.
     let saved = SavedCheck {
         checked_at: result.checked_at,
-        verdicts: result.items.iter().map(Verdict::of).collect(),
+        verdicts: verdicts.iter().filter(|v| v.status != Status::Error).cloned().collect(),
     };
     // Best effort: without the file the next launch shows no verdicts until it checks.
     if let Ok(json) = serde_json::to_vec(&saved) {
         let _ = settings::write_atomic(&state.verdicts_file, &json);
     }
-    *state.verdicts.lock().unwrap() = saved.verdicts;
+    *state.verdicts.lock().unwrap() = verdicts;
     let text = state.tray_text.lock().unwrap().clone();
     let notify = state.settings.lock().unwrap().notifications;
     tray::announce(&app, &result.items, &state.announced_file, &text, notify);

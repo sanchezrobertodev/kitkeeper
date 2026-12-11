@@ -202,6 +202,9 @@ pub struct ScanResult {
 pub struct Verdict {
     pub id: String,
     pub version: Option<String>,
+    /// When the install record says the item was last updated: a skill can be updated outside
+    /// Kitkeeper without its version changing.
+    pub updated_at: Option<String>,
     pub status: Status,
     pub latest: Option<String>,
     pub status_detail: Option<String>,
@@ -213,6 +216,7 @@ impl Verdict {
         Verdict {
             id: item.id.clone(),
             version: item.version.clone(),
+            updated_at: item.updated_at.clone(),
             status: item.status,
             latest: item.latest.clone(),
             status_detail: item.status_detail.clone(),

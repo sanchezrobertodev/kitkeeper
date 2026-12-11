@@ -37,14 +37,16 @@ pub async fn scan_all(settings: &Settings) -> ScanResult {
     }
 }
 
-/// Keeps the last check's verdict on items a rescan found at the same version, until the next check
-/// replaces it. A moved skill keeps `upstream`, so Reinstall still goes to where it lives now.
+/// Keeps the last check's verdict on items a rescan found at the same version and update time, until
+/// the next check replaces it. A moved skill keeps `upstream`, so Reinstall still goes to where it lives now.
 pub fn keep_verdicts(prev: &[Verdict], items: &mut [Item]) {
     for item in items.iter_mut().filter(|i| i.status == Status::Unchecked) {
-        if let Some(p) = prev
-            .iter()
-            .find(|p| p.id == item.id && p.version == item.version && p.status != Status::Unchecked)
-        {
+        if let Some(p) = prev.iter().find(|p| {
+            p.id == item.id
+                && p.version == item.version
+                && p.updated_at == item.updated_at
+                && p.status != Status::Unchecked
+        }) {
             item.status = p.status;
             item.latest = p.latest.clone();
             item.status_detail = p.status_detail.clone();
@@ -199,6 +201,12 @@ mod tests {
             (updated[0].status, updated[0].upstream.is_none()),
             (Status::Unchecked, true)
         );
+
+        // Updated outside Kitkeeper with the same declared version.
+        let mut same_version = [skill("1")];
+        same_version[0].updated_at = Some("2026-12-11T00:00:00Z".into());
+        keep_verdicts(&[Verdict::of(&checked)], &mut same_version);
+        assert_eq!(same_version[0].status, Status::Unchecked);
     }
 
     #[test]

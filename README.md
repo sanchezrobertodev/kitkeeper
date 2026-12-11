@@ -31,7 +31,7 @@ Closing the window keeps Kitkeeper in the tray (menu bar on macOS), so scheduled
 | `skills` CLI skill | `~/.agents/.skill-lock.json` | Compares the lockfile's folder hash with the folder's current git tree hash on GitHub (one API call per repo) | `npx skills@1 update <names> -g -y`, one run per repository, uninstall unlinks from Claude Code only (`-a claude-code`) |
 | Local / project skill | `SKILL.md` folders | **Untracked**, unless the skill ships a `skill-release.json` update manifest | Uninstall moves the folder to the OS trash |
 
-A check runs at launch when your check interval (daily or weekly) has passed or something is new since the last check, then on that schedule, after updates, installs and reinstalls, and when you press **Check updates** or F5. The last check's results are saved, so a launch shows them right away.
+A check runs at launch when your check interval (daily or weekly) has passed, or something is new or couldn't be checked last time, then on that schedule, after updates, installs and reinstalls, and when you press **Check updates** or F5. The last check's results are saved, so a launch shows them right away.
 
 GitHub's anonymous API limit is 60 requests/hour, which is usually enough. If you are signed in with `gh` (or `GITHUB_TOKEN`/`GH_TOKEN` is set), Kitkeeper uses that token.
 
