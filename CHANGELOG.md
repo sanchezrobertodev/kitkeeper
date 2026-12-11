@@ -9,14 +9,11 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 ### Changed
 
 - **Overview: numbers first, charts below.** Updates, MCP servers, Skill health, Changed upstream and Unused sit in one row of small tiles; a tile that has something to act on opens it on click. Context per session and Most used sit below, so the whole page fits the default window. The Library tile is gone.
-- **The window keeps up while updates run.** A line of output from an update or install no longer redraws the Library, Discover and Clean Up, and Discover redraws only the rows that change. Kitkeeper also loads less at start: the README viewer and the other languages load when first used.
 - **Overview: Unused counts skills too,** with the same rule as Clean Up and the Library, and splits the count into plugins and skills.
-- **Scans and usage counts are faster.** A scan (at start, after each action, on Refresh) reads skills and plugins while `claude plugin list` runs, about 0.4 s less each time. Counting uses from your sessions reads them on several threads, several times faster the first time, and Settings no longer holds up the window while it looks for programs.
 - **Overview: Updates and Changed upstream say "Checking…" until the first check is done,** instead of "None".
 - **Overview: the 30-day trend is wider and has dates.** Hover a day, or focus the chart and use the arrow keys, to read its uses.
 - **Overview: Context per session says how many skills load twice,** with **Show them** opening the Library filter.
 - **Overview: Skill health names the skill and its problem in a short label** instead of a cut-off sentence. The Updates tile splits updates into skills and plugins and no longer repeats the toolbar's orange Review button.
-- **Updating many skills at once is faster.** Skills from the same repository are updated in one `skills update` run, which downloads the repository once instead of once per skill. Each skill keeps its own row in Activity; they finish together.
 - **Discover: look inside plugins before you install them.** For a plugin whose files are on GitHub, which is most of them, its review now reads them from there, so it shows what runs without asking, the context cost and the contents instead of "Contents unknown".
 - **Discover: rows in columns.** Cost and what runs without asking line up in their own columns, the category gets a column on wide windows, and Install always fits, also at the smallest window. Install is a quieter button.
 - **Discover: sort by context cost.** A Sort menu in the list header puts the lightest plugins first.
@@ -25,6 +22,9 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 - **Update checks take seconds instead of half a minute.** Only the marketplaces that changed upstream are refreshed, and skills are checked meanwhile. Skills deleted upstream are looked up all at once, and only once per launch.
 - **Updates show as soon as Kitkeeper starts.** The last check's results are kept, and a launch checks again only once your check interval (daily or weekly) has passed, or when something was installed or changed since the last check.
 - **Turning a plugin on or off, or uninstalling it, no longer starts an update check,** and an update or install started during a check waits only for its first seconds, not the whole check.
+- **Updating many skills at once is faster.** Skills from the same repository are updated in one `skills update` run, which downloads the repository once instead of once per skill. Each skill keeps its own row in Activity; they finish together.
+- **Scans and usage counts are faster.** A scan (at start, after each action, on Refresh) reads skills and plugins while `claude plugin list` runs, about 0.4 s less each time. Counting uses from your sessions reads them on several threads, several times faster the first time, and Settings no longer holds up the window while it looks for programs.
+- **The window keeps up while updates run.** A line of output from an update or install no longer redraws the Library, Discover and Clean Up, and Discover redraws only the rows that change. Kitkeeper also loads less at start: the README viewer and the other languages load when first used.
 
 ### Fixed
 
