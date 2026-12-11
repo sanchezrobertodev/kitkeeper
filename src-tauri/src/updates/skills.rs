@@ -140,9 +140,7 @@ impl Github {
 
     /// A file's text at the commit or ref `at`. raw.githubusercontent.com doesn't count against the API rate limit.
     pub async fn raw(&self, repo: &str, at: &str, path: &str) -> Result<String, String> {
-        let mut req = self
-            .client
-            .get(format!("https://raw.githubusercontent.com/{repo}/{at}/{path}"));
+        let mut req = self.client.get(raw_url(repo, at, path));
         if let Some(t) = &self.token {
             req = req.bearer_auth(t);
         }
@@ -171,6 +169,17 @@ impl Github {
                 .map(str::to_string)
         }))
     }
+}
+
+/// A file's raw.githubusercontent.com link, each path part encoded so names with `#`, `?` or `%`
+/// stay file names.
+fn raw_url(repo: &str, at: &str, path: &str) -> reqwest::Url {
+    let mut url = reqwest::Url::parse("https://raw.githubusercontent.com/").expect("a valid URL");
+    url.path_segments_mut()
+        .expect("an https URL has a path")
+        .pop_if_empty()
+        .extend(repo.split('/').chain(at.split('/')).chain(path.split('/')));
+    url
 }
 
 async fn github_token() -> Option<String> {
@@ -421,6 +430,18 @@ mod tests {
         assert_eq!(o.status, Status::UpdateAvailable);
         assert_eq!(o.latest.as_deref(), Some("#def7654"));
         assert_eq!(compare_hash(Some("a"), None).status, Status::Unknown);
+    }
+
+    #[test]
+    fn raw_links_keep_odd_file_names() {
+        assert_eq!(
+            raw_url("o/r", "abc123", "docs/FAQ#1.md").as_str(),
+            "https://raw.githubusercontent.com/o/r/abc123/docs/FAQ%231.md"
+        );
+        assert_eq!(
+            raw_url("o/r", "release/2", "a?b/50% off.json").as_str(),
+            "https://raw.githubusercontent.com/o/r/release/2/a%3Fb/50%25%20off.json"
+        );
     }
 
     fn tree(entries: &[(&str, &str)]) -> Tree {

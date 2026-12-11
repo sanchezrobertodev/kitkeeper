@@ -160,15 +160,19 @@ pub async fn look_up(id: &str) -> Result<Contents, String> {
     } else {
         format!("{folder}/")
     };
+    let is_text = |p: &Path| {
+        p.extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| READ_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+    };
+    // Left empty, it could hide hooks, MCP servers or allowed tools, so the review would say none.
+    if let Some((_, rel, _)) = files.iter().find(|(p, _, size)| *size > MAX_BYTES && is_text(p)) {
+        return Err(format!("`{rel}` is too big to read from GitHub."));
+    }
     // Owned paths: the command's future must be Send, which borrowed stream items trip up.
     let read: Vec<(PathBuf, String)> = files
         .iter()
-        .filter(|(p, _, size)| {
-            *size <= MAX_BYTES
-                && p.extension()
-                    .and_then(|e| e.to_str())
-                    .is_some_and(|e| READ_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
-        })
+        .filter(|(p, _, _)| is_text(p))
         .map(|(p, rel, _)| (p.clone(), format!("{prefix}{rel}")))
         .collect();
     if files.len() > MAX_FILES || read.len() > MAX_READ {
