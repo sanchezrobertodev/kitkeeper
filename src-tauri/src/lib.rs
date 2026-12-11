@@ -615,7 +615,8 @@ struct Environment {
     autostart: bool,
 }
 
-#[tauri::command]
+// Off the main thread: finding four programs on PATH can take a moment, and it would freeze the window.
+#[tauri::command(async)]
 fn environment(app: AppHandle) -> Environment {
     let find = |p: &str| proc::resolve(p).map(|p| p.display().to_string());
     Environment {

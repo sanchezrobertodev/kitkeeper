@@ -74,7 +74,18 @@ pub async fn scan(warnings: &mut Vec<String>) -> Vec<Item> {
         }
     };
     let known = read_json(&paths::known_marketplaces_file()).unwrap_or(Value::Null);
-    listed.into_iter().map(|p| to_item(p, &installed, &known)).collect()
+    // Each plugin's skill, command and agent files are read side by side: opening them is the slow part.
+    let (installed, known) = (&installed, &known);
+    std::thread::scope(|s| {
+        let reads: Vec<_> = listed
+            .into_iter()
+            .map(|p| s.spawn(move || to_item(p, installed, known)))
+            .collect();
+        reads
+            .into_iter()
+            .map(|r| r.join().expect("reading a plugin panicked"))
+            .collect()
+    })
 }
 
 /// Used when the `claude` CLI isn't available.
