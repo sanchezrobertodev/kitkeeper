@@ -32,11 +32,11 @@ import {
   Workflow,
   type LucideIcon,
 } from "lucide-react";
-import { useDeferredValue, useEffect, useState, type ReactNode } from "react";
+import { memo, useDeferredValue, useEffect, useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { cx } from "../lib/cx";
 import { shortCount } from "../lib/insights";
-import { isActive, useStore } from "../store";
+import { useBusyIds, useStore } from "../store";
 import type { CatalogContents, CatalogEntry } from "../types";
 import { Group, toggle } from "./FilterSidebar";
 import { RiskChip } from "./ReviewSheet";
@@ -117,7 +117,8 @@ const columns =
 const rowCls = "col-span-full grid grid-cols-subgrid items-center px-4";
 const categoryCell = "hidden max-w-36 min-w-0 items-center gap-1.5 text-xs text-muted @min-[56rem]:flex";
 
-function Row({ entry, contents, installing, fresh, hidden }: { entry: CatalogEntry; contents: CatalogContents | null; installing: boolean; fresh: boolean; hidden: boolean }) {
+// Memo: typing and job output re-render the list, and most rows haven't changed.
+const Row = memo(function Row({ entry, contents, installing, fresh, hidden }: { entry: CatalogEntry; contents: CatalogContents | null; installing: boolean; fresh: boolean; hidden: boolean }) {
   const t = useT();
   const confirm = useStore((s) => s.confirm);
   const setHidden = useStore((s) => s.setHidden);
@@ -174,7 +175,7 @@ function Row({ entry, contents, installing, fresh, hidden }: { entry: CatalogEnt
       </Button>
     </li>
   );
-}
+});
 
 /** Plugins your marketplaces list that you haven't installed, each with a review before it installs. */
 export function Discover() {
@@ -182,7 +183,7 @@ export function Discover() {
   const catalog = useStore((s) => s.catalog);
   const error = useStore((s) => s.catalogError);
   const items = useStore((s) => s.items);
-  const jobs = useStore((s) => s.jobs);
+  const installing = useBusyIds("install");
   const checkedAt = useStore((s) => s.checkedAt);
   const hiddenIds = useStore((s) => s.discoverHidden);
   const newIds = useStore((s) => s.catalogNew);
@@ -200,7 +201,6 @@ export function Discover() {
   }, [checkedAt]);
 
   const installed = new Set(items.filter((i) => i.kind === "plugin").map((i) => `${i.name}@${i.origin}`));
-  const installing = new Set(Object.values(jobs).filter((j) => isActive(j) && j.action === "install").map((j) => j.itemId));
   const hidden = new Set(hiddenIds);
   const fresh = new Set(newIds);
   const available = (catalog ?? []).filter((e) => !installed.has(e.id)).sort((a, b) => a.name.localeCompare(b.name));

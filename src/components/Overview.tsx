@@ -10,7 +10,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
-import { locale, t as tt, useT } from "../i18n";
+import { dateFormat, locale, t as tt, useT } from "../i18n";
 import { cx } from "../lib/cx";
 import { kindLabel, relativeTime } from "../lib/format";
 import { loadsEverywhere, loadsTwice, sessionTokens, shortCount, unusedItem } from "../lib/insights";
@@ -173,8 +173,7 @@ function Trend({ daily }: { daily: number[] }) {
   const max = Math.max(1, ...daily);
   const last = daily.length - 1;
   // Usage is bucketed by UTC day (usage.rs).
-  const date = (i: number) =>
-    new Date(Date.now() - (last - i) * 86_400_000).toLocaleDateString(locale(), { month: "short", day: "numeric", timeZone: "UTC" });
+  const date = (i: number) => dateFormat({ month: "short", day: "numeric", timeZone: "UTC" }).format(Date.now() - (last - i) * 86_400_000);
   const busiest = daily.reduce((best, n, i) => (n > daily[best] ? i : best), 0);
   const total = daily.reduce((a, b) => a + b, 0);
   const onKey = (e: KeyboardEvent) => {

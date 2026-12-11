@@ -1,4 +1,4 @@
-import { locale, useT } from "../i18n";
+import { dateFormat, useT } from "../i18n";
 
 /** Daily bars for the last 30 days, oldest first. The label carries the numbers for screen readers. */
 export function Sparkline({ daily, className }: { daily: number[]; className?: string }) {
@@ -9,12 +9,12 @@ export function Sparkline({ daily, className }: { daily: number[]; className?: s
   const h = 28;
   const bar = w / daily.length;
   const busiest = daily.reduce((best, n, i) => (n > daily[best] ? i : best), 0);
-  const day = new Date(Date.now() - (daily.length - 1 - busiest) * 86_400_000).toLocaleDateString(locale(), {
+  const day = dateFormat({
     month: "short",
     day: "numeric",
     // Usage is bucketed by UTC day (usage.rs).
     timeZone: "UTC",
-  });
+  }).format(Date.now() - (daily.length - 1 - busiest) * 86_400_000);
   const label = total ? t("sparkline.label", { count: total, day, max: daily[busiest] }) : t("sparkline.none");
   return (
     <svg role="img" aria-label={label} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className={className}>

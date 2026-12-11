@@ -12,10 +12,11 @@ import { applyTheme, loadPrefs } from "./lib/prefs";
 
 const prefs = loadPrefs();
 applyTheme(prefs.theme, prefs.palette, prefs.accent);
-applyLanguage(prefs.language);
-
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
+// The first screen waits for its language's text (a few ms), so it never flashes in English.
+void applyLanguage(prefs.language).then(() =>
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>,
+  ),
 );

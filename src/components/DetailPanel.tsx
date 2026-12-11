@@ -100,7 +100,6 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
   const run = useStore((s) => s.run);
   const confirm = useStore((s) => s.confirm);
   const closeDetail = useStore((s) => s.closeDetail);
-  const jobs = useStore((s) => s.jobs);
   const width = useStore((s) => s.detailWidth);
   const starred = useStore((s) => s.favorites.includes(item.id));
   const setFavorite = useStore((s) => s.setFavorite);
@@ -110,9 +109,9 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const mine = Object.values(jobs).filter((j) => j.itemId === item.id);
-  const running = mine.some(isActive);
-  const finished = mine.length - mine.filter(isActive).length;
+  // Counts, so a line of job output doesn't re-render the panel.
+  const running = useStore((s) => Object.values(s.jobs).some((j) => j.itemId === item.id && isActive(j)));
+  const finished = useStore((s) => Object.values(s.jobs).filter((j) => j.itemId === item.id && !isActive(j)).length);
 
   const attempt = (fn: () => Promise<void>) => {
     setError(null);

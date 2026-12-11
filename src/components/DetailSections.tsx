@@ -1,13 +1,15 @@
 import { ChevronRight, CircleAlert, FileText, FolderSymlink, Gauge, History, LoaderCircle, Activity } from "lucide-react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { api, errorText } from "../api";
 import { locale, tx, type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
 import { issueText, relativeTime } from "../lib/format";
 import { hasHooks, loadsEverywhere } from "../lib/insights";
-import { useStore } from "../store";
+import { isActive, useStore } from "../store";
 import type { Item, LastRun, Readme } from "../types";
-import { ReadmeView } from "./ReadmeView";
+
+// Its Markdown renderer loads when a README is first opened, not at startup.
+const ReadmeView = lazy(() => import("./ReadmeView").then((m) => ({ default: m.ReadmeView })));
 import { Sparkline } from "./Sparkline";
 
 const heading = "mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-muted uppercase";
@@ -149,6 +151,12 @@ export function UsageSection({ item }: { item: Item }) {
 /** SKILL.md or README.md, loaded when opened. DetailPanel is keyed by item id, so another item starts closed. */
 export function ReadmeSection({ item }: { item: Item }) {
   const t = useT();
+  const loading = (
+    <p className="flex items-center gap-1.5 text-xs text-muted">
+      <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
+      {t("detail.loading")}
+    </p>
+  );
   const [open, setOpen] = useState(false);
   const [doc, setDoc] = useState<Readme | null | "loading" | { error: string }>(null);
   useEffect(() => {
@@ -176,15 +184,14 @@ export function ReadmeSection({ item }: { item: Item }) {
       {open && (
         <div className="rounded-md border border-border bg-bg p-3">
           {doc === "loading" || doc === null ? (
-            <p className="flex items-center gap-1.5 text-xs text-muted">
-              <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
-              {t("detail.loading")}
-            </p>
+            loading
           ) : "error" in doc ? (
             <p className="text-xs text-muted">{doc.error}</p>
           ) : (
             <>
-              <ReadmeView itemId={item.id} text={doc.text} dir={doc.dir} />
+              <Suspense fallback={loading}>
+                <ReadmeView itemId={item.id} text={doc.text} dir={doc.dir} />
+              </Suspense>
               {doc.truncated && <p className="mt-2 text-xs text-muted">{t("detail.readmeTruncated")}</p>}
             </>
           )}
@@ -210,13 +217,27 @@ const actionLabel: Record<LastRun["action"], TKey> = {
 };
 
 /** The last action's output, kept across restarts. `finished` changes when one of the item's jobs ends. */
+/** Every item's last run, read again only once a job has finished since: details open on every row change. */
+let runs: { finished: number; all: Promise<Record<string, LastRun>> } | null = null;
+function lastRuns() {
+  const finished = Object.values(useStore.getState().jobs).filter((j) => !isActive(j)).length;
+  if (runs?.finished !== finished) {
+    const all = api.lastRuns();
+    runs = { finished, all };
+    all.catch(() => {
+      if (runs?.all === all) runs = null;
+    });
+  }
+  return runs.all;
+}
+
 export function LastRunSection({ item, finished }: { item: Item; finished: number }) {
   const t = useT();
   const [run, setRun] = useState<LastRun | null>(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     let live = true;
-    api.lastRuns().then(
+    lastRuns().then(
       (r) => live && setRun(r[item.id] ?? null),
       () => live && setRun(null),
     );

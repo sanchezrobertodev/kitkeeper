@@ -1,6 +1,6 @@
 import { Check, CircleAlert, Copy, Info, TriangleAlert } from "lucide-react";
-import { useState } from "react";
-import { locale, useT } from "../i18n";
+import { memo, useState } from "react";
+import { dateFormat, useT } from "../i18n";
 import { cx } from "../lib/cx";
 import type { LogEntry, LogLevel } from "../types";
 import { Button } from "./ui";
@@ -42,24 +42,26 @@ export function CopyLogButton({ entries }: { entries: LogEntry[] }) {
 }
 
 /** Log entries, newest first, under a sticky header per day. */
-export function LogList({ entries, empty }: { entries: LogEntry[]; empty: string }) {
+// Memo: the panel re-renders while it's dragged, and the log can hold 2000 entries.
+export const LogList = memo(function LogList({ entries, empty }: { entries: LogEntry[]; empty: string }) {
   const t = useT();
   if (!entries.length) return <p className="px-4 py-6 text-center text-xs text-muted">{empty}</p>;
-  const day = (iso: string) => new Date(iso).toLocaleDateString(locale(), { weekday: "long", month: "short", day: "numeric" });
-  const time = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const dayFormat = dateFormat({ weekday: "long", month: "short", day: "numeric" });
+  const timeFormat = dateFormat({ hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const days = entries.map((e) => dayFormat.format(new Date(e.time)));
   return (
     <ol className="text-xs">
       {entries.map((e, i) => {
         const { icon: Icon, cls } = levelStyle[e.level];
-        const newDay = i === 0 || day(entries[i - 1].time) !== day(e.time);
+        const newDay = i === 0 || days[i - 1] !== days[i];
         return (
           <li key={e.time + i}>
             {newDay && (
-              <p className="sticky top-0 border-b border-border bg-surface-2 px-4 py-1 text-[11px] font-medium text-muted">{day(e.time)}</p>
+              <p className="sticky top-0 border-b border-border bg-surface-2 px-4 py-1 text-[11px] font-medium text-muted">{days[i]}</p>
             )}
             <div className={cx("grid grid-cols-[6rem_7.5rem_1fr] gap-3 px-4 py-1.5", !newDay && "border-t border-border")}>
               <time dateTime={e.time} className="font-mono text-muted tabular-nums">
-                {time(e.time)}
+                {timeFormat.format(new Date(e.time))}
               </time>
               <span className={cx("inline-flex min-w-0 items-start gap-1.5 font-medium", cls)}>
                 <Icon aria-hidden className="mt-px size-3.5 shrink-0" />
@@ -73,4 +75,4 @@ export function LogList({ entries, empty }: { entries: LogEntry[]; empty: string
       })}
     </ol>
   );
-}
+});

@@ -6,7 +6,7 @@ import { cx } from "../lib/cx";
 import { canToggle, canUninstall, fullDate, issueText, kindLabel, knownVersion, modKey, relativeTime, sourceLabel, statusLabel } from "../lib/format";
 import { loadsEverywhere, shortCount } from "../lib/insights";
 import { type ListColumn, listColumns, type SortKey } from "../lib/prefs";
-import { isActive, updatable, useStore } from "../store";
+import { updatable, useBusyIds, useStore } from "../store";
 import type { Item, Usage } from "../types";
 import { ContextMenu, Menu, type MenuTarget } from "./ContextMenu";
 import { Sparkline } from "./Sparkline";
@@ -397,13 +397,9 @@ export function ItemList({ rows, twice, short }: { rows: Item[]; twice: Map<stri
   const setSelected = useStore((s) => s.setSelected);
   const clearFilters = useStore((s) => s.clearFilters);
   const closeDetail = useStore((s) => s.closeDetail);
-  const jobs = useStore((s) => s.jobs);
   const filters = useStore((s) => s.filters);
   const noFavorites = useStore((s) => !s.favorites.length);
-  const busyIds = useMemo(
-    () => new Set(Object.values(jobs).filter(isActive).map((j) => j.itemId)),
-    [jobs],
-  );
+  const busyIds = useBusyIds();
   const [menu, setMenu] = useState<MenuTarget | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
 
