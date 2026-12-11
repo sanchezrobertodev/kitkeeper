@@ -189,7 +189,11 @@ fn read_new(index: &mut Index, sizes: Vec<(String, u64)>, mut on_progress: impl 
         for _ in 0..threads {
             let (queue, done) = (&queue, done.clone());
             scope.spawn(move || {
-                while let Some((key, mut state, n)) = queue.lock().unwrap().next() {
+                loop {
+                    // Its own statement, so the lock is released before the file is read.
+                    let Some((key, mut state, n)) = queue.lock().unwrap().next() else {
+                        break;
+                    };
                     // An unreadable file (locked, deleted meanwhile) is retried on the next run.
                     let _ = read_appended(Path::new(&key), &mut state);
                     let _ = done.send((key, state, n));
