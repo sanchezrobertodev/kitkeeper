@@ -77,7 +77,7 @@ interface State extends Prefs {
   settingsSection: SettingsSection;
 
   init: () => Promise<void>;
-  /** Rescans, then checks for updates: always with `check: true`, when the interval has passed with "due". */
+  /** Rescans, then checks for updates: always with `check: true`; with "due", when the interval has passed or an item has no verdict yet. */
   refresh: (opts?: { check?: boolean | "due" }) => Promise<void>;
   checkUpdates: () => Promise<void>;
   run: (requests: ActionRequest[]) => Promise<void>;
@@ -275,8 +275,11 @@ export const useStore = create<State>((set, get) => {
       set({ busy: "idle" });
       void get().loadUsage();
       // checkUpdates runs the pending rescan itself when it finishes.
-      const { settings, checkedAt } = get();
-      const due = settings.autoCheck && Date.now() - (checkedAt ?? 0) >= (settings.checkInterval === "weekly" ? 7 : 1) * DAY_MS;
+      const { settings, checkedAt, items } = get();
+      // An item new or changed since the last check (installed outside Kitkeeper, say) has no verdict to keep.
+      const due =
+        settings.autoCheck &&
+        (Date.now() - (checkedAt ?? 0) >= (settings.checkInterval === "weekly" ? 7 : 1) * DAY_MS || items.some((i) => i.status === "unchecked"));
       if (opts?.check === "due" ? due : (opts?.check ?? settings.autoCheck)) await get().checkUpdates();
       else runPending();
     },
@@ -416,7 +419,8 @@ export const useStore = create<State>((set, get) => {
       });
 
       // Only these change what a check would say; the rescan keeps every other verdict.
-      if (e.state === "success") pending = { check: pending?.check || e.action === "update" || e.action === "install" };
+      if (e.state === "success")
+        pending = { check: pending?.check || e.action === "update" || e.action === "install" || e.action === "reinstall" };
       runPending();
     },
 
