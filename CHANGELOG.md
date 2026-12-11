@@ -14,6 +14,7 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 - **Overview: the 30-day trend is wider and has dates.** Hover a day, or focus the chart and use the arrow keys, to read its uses.
 - **Overview: Context per session says how many skills load twice,** with **Show them** opening the Library filter.
 - **Overview: Skill health names the skill and its problem in a short label** instead of a cut-off sentence. The Updates tile splits updates into skills and plugins and no longer repeats the toolbar's orange Review button.
+- **Updating many skills at once is faster.** Skills from the same repository are updated in one `skills update` run, which downloads the repository once instead of once per skill. Each skill keeps its own row in Activity; they finish together.
 - **Discover: look inside plugins before you install them.** For a plugin whose files are on GitHub, which is most of them, its review now reads them from there, so it shows what runs without asking, the context cost and the contents instead of "Contents unknown".
 - **Discover: rows in columns.** Cost and what runs without asking line up in their own columns, the category gets a column on wide windows, and Install always fits, also at the smallest window. Install is a quieter button.
 - **Discover: sort by context cost.** A Sort menu in the list header puts the lightest plugins first.
