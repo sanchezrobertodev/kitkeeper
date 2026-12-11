@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::http;
@@ -23,7 +23,7 @@ const MAX_SECTION_CHARS: usize = 6000;
 /// Commits checked when looking for the one a skills CLI install matches.
 const MAX_HASH_LOOKUPS: usize = 30;
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
     pub sha: String,
@@ -1240,7 +1240,7 @@ mod smoke {
     #[ignore]
     async fn changelog_real_machine() {
         let scanned = crate::scan::scan_all(&crate::settings::Settings::default()).await;
-        let checked = crate::updates::check_all(scanned.items).await;
+        let checked = crate::updates::check_all(scanned.items, ()).await;
         for i in checked
             .items
             .iter()

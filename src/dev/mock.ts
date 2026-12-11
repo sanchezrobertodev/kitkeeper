@@ -356,7 +356,7 @@ export const mockApi = {
         ? { ...i, status: p.status, latest: p.latest, statusDetail: p.statusDetail, upstream: p.upstream }
         : { ...i, status: "unchecked", latest: null, statusDetail: null };
     });
-    return { items, warnings: [], scannedAt: Date.now() };
+    return { items, warnings: [], scannedAt: Date.now(), checkedAt: null };
   },
   checkUpdates: async (): Promise<CheckResult> => {
     await wait(1200);

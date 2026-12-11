@@ -2,6 +2,7 @@
 //! the lockfile with the folder's current tree hash on GitHub (one request per repo).
 
 use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -38,10 +39,17 @@ pub struct Github {
 }
 
 impl Github {
+    /// One HTTP client for the whole app, and the token asked for once it's found.
     pub async fn new() -> Self {
+        static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(http);
+        static TOKEN: OnceLock<String> = OnceLock::new();
+        let token = match TOKEN.get() {
+            Some(t) => Some(t.clone()),
+            None => github_token().await.inspect(|t| _ = TOKEN.set(t.clone())),
+        };
         Github {
-            client: http(),
-            token: github_token().await,
+            client: CLIENT.clone(),
+            token,
         }
     }
 
@@ -239,6 +247,7 @@ pub async fn check(items: &[Item]) -> (Vec<(usize, Outcome)>, Vec<String>) {
 
     let gh = Github::new().await;
     let mut warnings = Vec::new();
+    let mut gone = Vec::new();
     let fetched = futures::future::join_all(by_repo.into_iter().map(|(repo, skills)| {
         let gh = &gh;
         async move { (gh.tree(&repo).await, repo, skills) }
@@ -274,7 +283,7 @@ pub async fn check(items: &[Item]) -> (Vec<(usize, Outcome)>, Vec<String>) {
                     continue;
                 }
                 Located::Gone => {
-                    results.push((idx, removed(&repo, gh.last_commit(&repo, &folder).await)));
+                    gone.push((idx, repo.clone(), folder));
                     continue;
                 }
             };
@@ -285,7 +294,27 @@ pub async fn check(items: &[Item]) -> (Vec<(usize, Outcome)>, Vec<String>) {
             results.push((idx, outcome));
         }
     }
+    let commits = futures::future::join_all(gone.iter().map(|(_, repo, folder)| deleted_in(&gh, repo, folder))).await;
+    for ((idx, repo, _), commit) in gone.into_iter().zip(commits) {
+        results.push((idx, removed(&repo, commit)));
+    }
     (results, warnings)
+}
+
+/// The commit that deleted a skill's folder upstream. That never changes, so each is asked once per launch.
+async fn deleted_in(gh: &Github, repo: &str, folder: &str) -> Option<Entry> {
+    static FOUND: Mutex<Option<HashMap<String, Entry>>> = Mutex::new(None);
+    let key = format!("{repo}/{folder}");
+    if let Some(e) = FOUND.lock().unwrap().get_or_insert_default().get(&key) {
+        return Some(e.clone());
+    }
+    let commit = gh.last_commit(repo, folder).await?;
+    FOUND
+        .lock()
+        .unwrap()
+        .get_or_insert_default()
+        .insert(key, commit.clone());
+    Some(commit)
 }
 
 #[derive(Debug, PartialEq)]

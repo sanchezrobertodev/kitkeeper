@@ -19,6 +19,9 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 - **Discover: sort by context cost.** A Sort menu in the list header puts the lightest plugins first.
 - **Discover: rows flag only what runs without asking.** Hooks, MCP servers and allowed tools; scripts, which usually run behind a permission prompt, show in the review as "Has scripts".
 - **Discover: the review shows the facts first.** What runs without asking and the context cost come before a description cut to three lines, and the restart note sits next to the buttons.
+- **Update checks take seconds instead of half a minute.** Only the marketplaces that changed upstream are refreshed, and skills are checked meanwhile. Skills deleted upstream are looked up all at once, and only once per launch.
+- **Updates show as soon as Kitkeeper starts.** The last check's results are kept, and a launch checks again only once your check interval (daily or weekly) has passed, or when something was installed or changed since the last check.
+- **Turning a plugin on or off, or uninstalling it, no longer starts an update check,** and an update or install started during a check waits only for its first seconds, not the whole check.
 
 ### Fixed
 

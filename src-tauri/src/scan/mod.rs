@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::model::{Item, ScanResult, Status, now_ms};
+use crate::model::{Item, ScanResult, Status, Verdict, now_ms};
 use crate::settings::Settings;
 
 pub async fn scan_all(settings: &Settings) -> ScanResult {
@@ -23,12 +23,13 @@ pub async fn scan_all(settings: &Settings) -> ScanResult {
         items,
         warnings,
         scanned_at: now_ms(),
+        checked_at: None,
     }
 }
 
 /// Keeps the last check's verdict on items a rescan found at the same version, until the next check
 /// replaces it. A moved skill keeps `upstream`, so Reinstall still goes to where it lives now.
-pub fn keep_verdicts(prev: &[Item], items: &mut [Item]) {
+pub fn keep_verdicts(prev: &[Verdict], items: &mut [Item]) {
     for item in items.iter_mut().filter(|i| i.status == Status::Unchecked) {
         if let Some(p) = prev
             .iter()
@@ -178,12 +179,12 @@ mod tests {
         });
 
         let mut same = [skill("1")];
-        keep_verdicts(std::slice::from_ref(&checked), &mut same);
+        keep_verdicts(&[Verdict::of(&checked)], &mut same);
         assert_eq!(same[0].status, Status::Moved);
         assert_eq!(same[0].upstream.as_ref().unwrap().repo, "new/home");
 
         let mut updated = [skill("2")];
-        keep_verdicts(&[checked], &mut updated);
+        keep_verdicts(&[Verdict::of(&checked)], &mut updated);
         assert_eq!(
             (updated[0].status, updated[0].upstream.is_none()),
             (Status::Unchecked, true)

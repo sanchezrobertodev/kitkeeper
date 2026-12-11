@@ -62,6 +62,8 @@ function Banner({
   );
 }
 
+let started = false;
+
 export default function App() {
   const items = useStore((s) => s.items);
   const filters = useStore((s) => s.filters);
@@ -86,8 +88,12 @@ export default function App() {
 
   useEffect(() => {
     const s = useStore.getState();
-    void s.init();
-    void useAppUpdate.getState().check({ quiet: true });
+    // Once, even when StrictMode runs effects twice.
+    if (!started) {
+      started = true;
+      void s.init();
+      void useAppUpdate.getState().check({ quiet: true });
+    }
     const unlisten = api.onJob(s.onJob);
     return () => {
       void unlisten.then((f) => f());

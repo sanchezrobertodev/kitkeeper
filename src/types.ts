@@ -82,6 +82,8 @@ export interface ScanResult {
   items: Item[];
   warnings: string[];
   scannedAt: number;
+  /** When the verdicts the scan kept were checked, also in an earlier run; null before the first check. */
+  checkedAt: number | null;
 }
 
 export interface CheckResult {
