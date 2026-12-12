@@ -10,6 +10,10 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 - **Library: plugins and skills have their own colours.** Plugin icons are violet and skill icons teal, everywhere they show, and the Plugins and Skills tabs carry the same icons. The selected tab is highlighted in your accent colour, like the Favorites chip, and Up to date shows a green check.
 
+### Fixed
+
+- **Uninstalled skills no longer come back.** Uninstalling a skill installed with the skills CLI removes only Claude Code's link and keeps its shared copy for other agents, and Kitkeeper listed such skills again as "Link missing". It now lists only the skills Claude Code loads, so that warning is gone.
+
 ## [0.13.0] - 2026-12-11
 
 ### Changed

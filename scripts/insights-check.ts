@@ -39,7 +39,6 @@ assert.deepEqual(alsoIn({ ...design, description: null }, [design, kit]), [], "n
 assert.deepEqual(alsoIn(design, [design, { ...kit, enabled: false }]), [], "a plugin that's off doesn't load it");
 assert.deepEqual(alsoIn(design, [design, { ...kit, children: [{ kind: "command", name: "design" }] }]), [], "only skills count");
 assert.deepEqual(alsoIn(kit, [design, kit]), [], "plugins themselves aren't tagged");
-assert.deepEqual(alsoIn({ ...design, issues: [{ code: "link-missing" }] }, [design, kit]), [], "a skill Claude Code lost the link to doesn't load");
 const inA = { ...design, meta: { Project: "C:/a" } };
 assert.deepEqual(alsoIn(inA, [inA, { ...kit, meta: { Project: "C:/b" } }]), [], "installs in two different projects never share a session");
 assert.deepEqual(alsoIn(inA, [inA, { ...kit, meta: { Project: "C:/a" } }]).length, 1, "both in one project do");

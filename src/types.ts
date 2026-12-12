@@ -62,7 +62,6 @@ export interface Issue {
     | "bad-frontmatter"
     | "no-description"
     | "long-description"
-    | "link-missing"
     | "link-replaced"
     | "duplicate-name";
   /** English; the UI shows its own text for `code`, filled from `params`. */
