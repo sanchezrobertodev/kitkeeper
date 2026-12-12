@@ -1,8 +1,9 @@
 //! Plugins: `claude plugin list --json` is the source of truth, merged with
 //! installed_plugins.json for the commit each plugin was installed from.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -73,10 +74,16 @@ pub async fn scan(warnings: &mut Vec<String>) -> Vec<Item> {
             fallback_list(&installed)
         }
     };
+    let built_in: Vec<String> = listed
+        .iter()
+        .filter(|p| split_id(&p.id).1 == BUILT_IN)
+        .map(|p| p.id.clone())
+        .collect();
+    let descriptions = built_in_descriptions(built_in).await;
     let known = read_json(&paths::known_marketplaces_file()).unwrap_or(Value::Null);
     // Each plugin's skill, command and agent files are read side by side: opening them is the slow part.
     let (installed, known) = (&installed, &known);
-    std::thread::scope(|s| {
+    let mut items: Vec<Item> = std::thread::scope(|s| {
         let reads: Vec<_> = listed
             .into_iter()
             .map(|p| s.spawn(move || to_item(p, installed, known)))
@@ -85,7 +92,41 @@ pub async fn scan(warnings: &mut Vec<String>) -> Vec<Item> {
             .into_iter()
             .map(|r| r.join().expect("reading a plugin panicked"))
             .collect()
-    })
+    });
+    for item in items.iter_mut().filter(|i| i.description.is_none()) {
+        item.description = item.meta.get("Plugin id").and_then(|id| descriptions.get(id)).cloned();
+    }
+    items
+}
+
+/// Built-in plugins have no folder or plugin.json, so their descriptions come from `claude plugin details`.
+/// shortcut: kept for the app's life, so a Claude Code update that rewrites one shows after a restart.
+static BUILT_IN_DESCRIPTIONS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
+
+async fn built_in_descriptions(ids: Vec<String>) -> BTreeMap<String, String> {
+    let missing: Vec<String> = {
+        let known = BUILT_IN_DESCRIPTIONS.lock().unwrap();
+        ids.into_iter().filter(|id| !known.contains_key(id)).collect()
+    };
+    let found = futures::future::join_all(missing.into_iter().map(|id| async move {
+        let out = proc::run("claude", &["plugin", "details", &id], None, Duration::from_secs(30))
+            .await
+            .ok()?;
+        Some((id, details_description(&out.stdout)?))
+    }))
+    .await;
+    let mut known = BUILT_IN_DESCRIPTIONS.lock().unwrap();
+    known.extend(found.into_iter().flatten());
+    known.clone()
+}
+
+/// `claude plugin details` prints no JSON: the description is its "Description:" line.
+fn details_description(stdout: &str) -> Option<String> {
+    let text = stdout
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("Description:"))?
+        .trim();
+    (!text.is_empty()).then(|| text.to_string())
 }
 
 /// Used when the `claude` CLI isn't available.
@@ -400,6 +441,17 @@ mod tests {
             to_item(p("x@m"), &HashMap::new(), &Value::Null).status,
             Status::Unchecked
         );
+    }
+
+    #[test]
+    fn a_built_in_description_is_read_from_plugin_details() {
+        let out = "cc-plugin-easel\n  Description: Draws charts in the transcript\n  Source: cc-plugin-easel@builtin\n\nComponent inventory\n  Skills (0)\n";
+        assert_eq!(
+            details_description(out).as_deref(),
+            Some("Draws charts in the transcript")
+        );
+        assert_eq!(details_description("Plugin \"x\" not found"), None);
+        assert_eq!(details_description("  Description:  \n"), None);
     }
 
     #[test]
