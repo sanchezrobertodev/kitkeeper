@@ -86,10 +86,8 @@
   "healthShort.bad-frontmatter": "フロントマターが無効",
   "healthShort.no-description": "説明なし",
   "healthShort.long-description": "説明が長すぎます",
-  "healthShort.link-missing": "リンクなし",
   "healthShort.link-replaced": "リンクが置き換え済み",
   "healthShort.duplicate-name": "名前が重複",
-  "health.link-missing": "skills CLI でインストールされていますが、{folder} 内のリンクが見つからないため、Claude Code は読み込みません。再インストールするとリンクが復元されます。",
   "health.link-replaced": "このフォルダーが skills CLI のリンクを置き換えたため、更新は {folder} に入りますが、Claude Code はこのコピーを読み込み続けます。",
 
   "risk.why.hooks": "フックは Claude Code のイベントに応じて、確認なしで自動的にコマンドを実行します。",

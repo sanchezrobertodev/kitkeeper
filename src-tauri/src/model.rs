@@ -100,7 +100,7 @@ pub struct Item {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Issue {
-    /// no-frontmatter | bad-frontmatter | no-description | long-description | link-missing | link-replaced | duplicate-name
+    /// no-frontmatter | bad-frontmatter | no-description | long-description | link-replaced | duplicate-name
     pub code: String,
     /// English. The UI shows its own text for `code`, filled from `params`.
     pub message: String,

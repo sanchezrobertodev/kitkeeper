@@ -86,10 +86,8 @@
   "healthShort.bad-frontmatter": "Front matter inválido",
   "healthShort.no-description": "Sem descrição",
   "healthShort.long-description": "Descrição longa demais",
-  "healthShort.link-missing": "Link ausente",
   "healthShort.link-replaced": "Link substituído",
   "healthShort.duplicate-name": "Nome repetido",
-  "health.link-missing": "Instalada com a CLI de skills, mas o link dela em {folder} não existe, então o Claude Code não a carrega. Reinstale para restaurar o link.",
   "health.link-replaced": "Esta pasta substituiu o link da CLI de skills, então as atualizações vão para {folder} enquanto o Claude Code continua carregando esta cópia.",
 
   "risk.why.hooks": "Hooks executam comandos automaticamente em eventos do Claude Code, sem perguntar antes.",
