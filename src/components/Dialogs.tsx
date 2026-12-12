@@ -9,7 +9,7 @@ import type { CatalogEntry, Item, Job, McpServer } from "../types";
 import { ChildGroups } from "./DetailPanel";
 import { folderName, sameServer } from "./McpServers";
 import { ReviewSheet, RiskChip } from "./ReviewSheet";
-import { Button, KindIcon, Modal } from "./ui";
+import { AnthropicMark, Button, KindIcon, Modal } from "./ui";
 
 /** The facts box's labels. */
 const factLabel = "mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-muted uppercase";
@@ -83,6 +83,7 @@ function InstallDialog({ entry }: { entry: CatalogEntry }) {
             .filter(Boolean)
             .join(" · ")}
         </span>
+        {entry.byAnthropic && <AnthropicMark className="-ml-1" />}
         {entry.page && (
           <Button size="sm" variant="ghost" className="-my-1 h-7 text-info" onClick={() => api.openCatalogPage(entry.id).catch((e) => setError(errorText(e)))}>
             <ExternalLink aria-hidden className="size-3.5" />

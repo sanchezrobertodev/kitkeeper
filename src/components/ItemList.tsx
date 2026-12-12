@@ -10,7 +10,7 @@ import { updatable, useBusyIds, useStore } from "../store";
 import type { Item, Usage } from "../types";
 import { ContextMenu, Menu, type MenuTarget } from "./ContextMenu";
 import { Sparkline } from "./Sparkline";
-import { Button, card, Checkbox, IconButton, KindIcon, StatusBadge, Switch } from "./ui";
+import { AnthropicMark, Button, card, Checkbox, IconButton, KindIcon, StatusBadge, Switch } from "./ui";
 
 /** Columns left of Status, then right of it, in grid order. */
 const before: ListColumn[] = ["type", "source", "version"];
@@ -623,6 +623,7 @@ export function ItemList({ rows, twice, short }: { rows: Item[]; twice: Map<stri
                         <span className="truncate font-medium" title={compact ? (item.description ?? undefined) : undefined}>
                           {item.name}
                         </span>
+                        {item.byAnthropic && <AnthropicMark />}
                         {!cols.has("type") && (
                           <span className={short ? "shrink-0 text-xs text-muted" : "sr-only"}>
                             <span aria-hidden>· </span>

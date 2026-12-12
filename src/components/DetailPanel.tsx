@@ -11,7 +11,7 @@ import { isActive, useStore } from "../store";
 import type { Child, Item } from "../types";
 import { ChangelogPanel } from "./Changelog";
 import { CostSection, IssueList, LastRunSection, ReadmeSection, UpstreamNote, UsageSection } from "./DetailSections";
-import { Button, card, IconButton, KindIcon, StatusBadge } from "./ui";
+import { AnthropicMark, Button, card, IconButton, KindIcon, StatusBadge } from "./ui";
 
 const childMeta: Record<Child["kind"], { label: TKey; icon: typeof Bot }> = {
   skill: { label: "detail.children.skill", icon: ScrollText },
@@ -139,9 +139,12 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
       <div className="flex items-start gap-3 border-b border-border px-5 py-4">
         <KindIcon kind={item.kind} className="mt-1 size-5" />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base font-semibold" title={item.name}>
-            {item.name}
-          </h2>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h2 className="truncate text-base font-semibold" title={item.name}>
+              {item.name}
+            </h2>
+            {item.byAnthropic && <AnthropicMark className="size-4" />}
+          </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
             <StatusBadge status={item.status} checking={busy === "checking"} />
             {item.enabled === false && <span className="text-xs text-muted">{t("detail.disabled")}</span>}

@@ -87,6 +87,9 @@ pub struct Item {
     pub data_bytes: Option<u64>,
     /// A Claude Code mod: a plugin whose hook files (`hooks/hooks.json` or ones plugin.json declares) load UI modules.
     pub is_mod: bool,
+    /// Made by Anthropic: built into Claude Code, a skill from Anthropic's GitHub, or a plugin that names
+    /// Anthropic as its author and is synced or from a marketplace on Anthropic's GitHub (which also lists partners' plugins).
+    pub by_anthropic: bool,
     /// Rough tokens this item adds to every session while it's on.
     pub cost: Option<crate::cost::Cost>,
     /// Problems that stop the item from loading the way it should.
@@ -178,6 +181,7 @@ impl Item {
             meta: BTreeMap::new(),
             data_bytes: None,
             is_mod: false,
+            by_anthropic: false,
             cost: None,
             issues: Vec::new(),
             upstream: None,

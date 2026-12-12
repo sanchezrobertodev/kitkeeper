@@ -218,6 +218,7 @@
   "list.disabled": "Off",
   "list.modTitle": "Changes Claude Code itself: its hooks/hooks.json loads modules",
   "list.alsoIn": "Also in {name}",
+  "list.byAnthropic": "Made by Anthropic",
   "list.noVersion": "No version given",
   "list.issues_one": "{count} issue",
   "list.issues_other": "{count} issues",
