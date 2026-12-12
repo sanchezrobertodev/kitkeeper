@@ -25,6 +25,10 @@
   --warn-fg: #ffffff;
   --danger: #b91c1c;
   --info: #3b5b7a;
+  /* Plugin and skill icon colours, and the up-to-date check. Kept apart from the status colours above. */
+  --kind-plugin: #7048e8;
+  --kind-skill: #0c8577;
+  --ok: #2b8a3e;
   --ring: #7c3aed;
   --nav-active: #ede7fd;
   --nav-active-fg: #5b21b6;
@@ -60,6 +64,9 @@
   --warn-fg: #1c0a02;
   --danger: #f87171;
   --info: #93b4d4;
+  --kind-plugin: #b197fc;
+  --kind-skill: #38d9c0;
+  --ok: #69db7c;
   --ring: #c4b5fd;
   --nav-active: #241d4f;
   --nav-active-fg: #c4b5fd;
@@ -76,7 +83,7 @@
     radial-gradient(60% 50% at 80% 100%, rgb(236 72 153 / 0.1), transparent 70%);
 }
 
-/* Graphite: neutral zinc surfaces and a monochrome accent, so orange updates are the only colour. */
+/* Graphite: neutral zinc surfaces and a monochrome accent, so orange updates are the only colour among statuses. */
 [data-palette="graphite"] {
   color-scheme: light;
   --bg: #f4f4f5;
@@ -95,6 +102,9 @@
   --warn-fg: #ffffff;
   --danger: #b91c1c;
   --info: #3f5873;
+  --kind-plugin: #7048e8;
+  --kind-skill: #0c8577;
+  --ok: #2b8a3e;
   --ring: #27272a;
   --nav-active: #e4e4e7;
   --nav-active-fg: #18181b;
@@ -121,6 +131,9 @@
   --warn-fg: #1c0a02;
   --danger: #f87171;
   --info: #9fb6cf;
+  --kind-plugin: #b197fc;
+  --kind-skill: #38d9c0;
+  --ok: #69db7c;
   --ring: #e4e4e7;
   --nav-active: #27272a;
   --nav-active-fg: #fafafa;
@@ -148,6 +161,9 @@
   --warn-fg: #ffffff;
   --danger: #b91c1c;
   --info: #475569;
+  --kind-plugin: #7048e8;
+  --kind-skill: #0c8577;
+  --ok: #2b8a3e;
   --ring: #3b5bdb;
   --nav-active: #dbe4ff;
   --nav-active-fg: #2f44b5;
@@ -174,6 +190,9 @@
   --warn-fg: #1c0a02;
   --danger: #f87171;
   --info: #a9b8cf;
+  --kind-plugin: #b197fc;
+  --kind-skill: #38d9c0;
+  --ok: #69db7c;
   --ring: #bac8ff;
   --nav-active: #1c2a63;
   --nav-active-fg: #bac8ff;
@@ -201,6 +220,9 @@
   --warn-fg: #ffffff;
   --danger: #a51a1a;
   --info: #4a5a70;
+  --kind-plugin: #7048e8;
+  --kind-skill: #0c8577;
+  --ok: #2b8a3e;
   --ring: #be123c;
   --nav-active: #fbe1e6;
   --nav-active-fg: #9f1239;
@@ -227,6 +249,9 @@
   --warn-fg: #1c1003;
   --danger: #f87171;
   --info: #a9b8cf;
+  --kind-plugin: #b197fc;
+  --kind-skill: #38d9c0;
+  --ok: #69db7c;
   --ring: #fda4af;
   --nav-active: #3d1a24;
   --nav-active-fg: #fda4af;
@@ -254,6 +279,9 @@
   --warn-fg: #ffffff;
   --danger: #8a0000;
   --info: #1d3a5f;
+  --kind-plugin: #5f3dc4;
+  --kind-skill: #0a5c52;
+  --ok: #1f6b31;
   --ring: #000000;
   --nav-active: #000000;
   --nav-active-fg: #ffffff;
@@ -280,6 +308,9 @@
   --warn-fg: #000000;
   --danger: #ff8080;
   --info: #b8d4ff;
+  --kind-plugin: #d0bfff;
+  --kind-skill: #63e6be;
+  --ok: #8ce99a;
   --ring: #ffffff;
   --nav-active: #ffffff;
   --nav-active-fg: #000000;
@@ -416,6 +447,9 @@
   --color-warn-fg: var(--warn-fg);
   --color-danger: var(--danger);
   --color-info: var(--info);
+  --color-kind-plugin: var(--kind-plugin);
+  --color-kind-skill: var(--kind-skill);
+  --color-ok: var(--ok);
   --color-ring: var(--ring);
   --color-scrim: var(--scrim);
   --color-nav-active: var(--nav-active);

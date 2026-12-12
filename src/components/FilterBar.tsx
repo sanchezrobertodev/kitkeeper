@@ -9,6 +9,7 @@ import type { Filters, Flag } from "../lib/prefs";
 import { useStore } from "../store";
 import type { Kind, Source, Status } from "../types";
 import { Menu } from "./ContextMenu";
+import { KindIcon } from "./ui";
 
 interface Option<T extends string> {
   value: T;
@@ -172,11 +173,13 @@ export function FilterBar() {
             className={cx(
               "inline-flex items-center gap-1.5 px-3 text-[13px] font-medium transition-colors duration-150",
               i > 0 && "border-l border-border-strong",
-              kind === v ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface-hover hover:text-fg",
+              kind === v ? "bg-nav-active text-nav-active-fg" : "text-muted hover:bg-surface-hover hover:text-fg",
             )}
           >
+            {/* High contrast inverts the selected tab, so its icon takes the tab's text colour there. */}
+            {v && <KindIcon kind={v} className={cx("size-3.5", kind === v && "in-[[data-palette=contrast]]:text-current")} />}
             {label}
-            <span className="font-mono text-xs font-normal text-muted tabular-nums">{n}</span>
+            <span className={cx("font-mono text-xs font-normal tabular-nums", kind !== v && "text-muted")}>{n}</span>
           </button>
         ))}
       </div>

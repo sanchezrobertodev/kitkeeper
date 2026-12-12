@@ -261,7 +261,7 @@ function StatusCell({ item, busy }: { item: Item; busy: boolean }) {
   if (item.status === "upToDate")
     return (
       <span title={item.statusDetail ?? undefined} className="inline-flex items-center gap-1 text-xs text-muted">
-        <CircleCheck aria-hidden className="size-3.5 shrink-0" />
+        <CircleCheck aria-hidden className="size-3.5 shrink-0 text-ok" />
         {statusLabel.upToDate}
       </span>
     );

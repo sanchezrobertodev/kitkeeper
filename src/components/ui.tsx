@@ -76,12 +76,13 @@ export function IconButton({
   );
 }
 
-const statusStyle: Record<Status, { icon: typeof CircleCheck; cls: string }> = {
+const statusStyle: Record<Status, { icon: typeof CircleCheck; cls: string; iconCls?: string }> = {
   updateAvailable: { icon: CircleArrowUp, cls: "text-warn bg-warn/12 border-warn/35" },
   error: { icon: CircleAlert, cls: "text-danger bg-danger/10 border-danger/35" },
   unknown: { icon: CircleHelp, cls: "text-muted bg-surface-2 border-border" },
   unchecked: { icon: Clock, cls: "text-muted bg-surface-2 border-border" },
-  upToDate: { icon: CircleCheck, cls: "text-muted bg-surface-2 border-border" },
+  // Only the check is green: most items are up to date, so a green chip on every row would drown the updates.
+  upToDate: { icon: CircleCheck, cls: "text-muted bg-surface-2 border-border", iconCls: "text-ok" },
   managed: { icon: Building2, cls: "text-info bg-info/10 border-info/30" },
   builtIn: { icon: Box, cls: "text-info bg-info/10 border-info/30" },
   untracked: { icon: CircleDashed, cls: "text-muted bg-surface-2 border-border" },
@@ -92,7 +93,7 @@ const statusStyle: Record<Status, { icon: typeof CircleCheck; cls: string }> = {
 export function StatusBadge({ status, checking, title }: { status: Status; checking?: boolean; title?: string | null }) {
   const t = useT();
   const pending = checking && status === "unchecked";
-  const { icon: Icon, cls } = statusStyle[status];
+  const { icon: Icon, cls, iconCls } = statusStyle[status];
   return (
     <span
       title={title ?? undefined}
@@ -104,7 +105,7 @@ export function StatusBadge({ status, checking, title }: { status: Status; check
       {pending ? (
         <LoaderCircle aria-hidden className="size-3.5 shrink-0 animate-spin" />
       ) : (
-        <Icon aria-hidden className="size-3.5 shrink-0" />
+        <Icon aria-hidden className={cx("size-3.5 shrink-0", iconCls)} />
       )}
       <span className="truncate">{pending ? t("ui.checking") : statusLabel[status]}</span>
     </span>
@@ -113,7 +114,7 @@ export function StatusBadge({ status, checking, title }: { status: Status; check
 
 export function KindIcon({ kind, className }: { kind: Kind; className?: string }) {
   const Icon = kind === "plugin" ? Puzzle : ScrollText;
-  return <Icon aria-hidden className={cx("shrink-0", kind === "plugin" ? "text-info" : "text-muted", className)} />;
+  return <Icon aria-hidden className={cx("shrink-0", kind === "plugin" ? "text-kind-plugin" : "text-kind-skill", className)} />;
 }
 
 export function Checkbox({
