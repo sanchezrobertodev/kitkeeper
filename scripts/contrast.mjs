@@ -61,12 +61,14 @@ const pairs = [
   ["warn-fg", "warn"],
   ["warn-fg", "warn-hover"],
   ["nav-active-fg", "nav-active"],
+  // Icons, not text, need 3:1: the plugin and skill icons and the up-to-date check.
+  ...["kind-plugin", "kind-skill", "ok"].flatMap((c) => ["surface", "surface-2", "surface-hover"].map((b) => [c, b, 0, 3])),
 ];
 
 let failed = 0;
 for (const [name, v] of Object.entries(themes)) {
   const min = name.startsWith("contrast") ? 7 : 4.5;
-  for (const [fg, bg, alpha] of pairs) {
+  for (const [fg, bg, alpha, need = min] of pairs) {
     if (!v[fg] || !v[bg]) {
       console.log(`${name}: missing --${v[fg] ? bg : fg}`);
       failed++;
@@ -74,8 +76,8 @@ for (const [name, v] of Object.entries(themes)) {
     }
     const back = alpha ? tint(rgb(v[fg]), rgb(v[bg]), alpha) : rgb(v[bg]);
     const r = ratio(rgb(v[fg]), back);
-    if (r < min) {
-      console.log(`${name}: ${fg} on ${bg}${alpha ? ` tint ${alpha * 100}%` : ""} is ${r.toFixed(2)}:1, needs ${min}:1`);
+    if (r < need) {
+      console.log(`${name}: ${fg} on ${bg}${alpha ? ` tint ${alpha * 100}%` : ""} is ${r.toFixed(2)}:1, needs ${need}:1`);
       failed++;
     }
   }

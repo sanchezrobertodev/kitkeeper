@@ -6,6 +6,10 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+### Changed
+
+- **Library: plugins and skills have their own colours.** Plugin icons are violet and skill icons teal, everywhere they show, and the Plugins and Skills tabs carry the same icons. The selected tab is highlighted in your accent colour, like the Favorites chip, and Up to date shows a green check.
+
 ## [0.13.0] - 2026-12-11
 
 ### Changed
