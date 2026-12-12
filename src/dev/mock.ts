@@ -49,7 +49,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function load(): Promise<Item[]> {
   const loader = snapshots["./snapshot.json"];
   const loaded: Item[] = loader ? (await loader()).default.items : [];
-  const items = loaded.map((i) => ({ ...i, isMod: i.isMod ?? false, cost: i.cost ?? null, issues: i.issues ?? [], upstream: i.upstream ?? null }));
+  const items = loaded.map((i) => ({ ...i, isMod: i.isMod ?? false, byAnthropic: i.byAnthropic ?? i.status === "builtIn", cost: i.cost ?? null, issues: i.issues ?? [], upstream: i.upstream ?? null }));
   const cli = items.filter((i) => i.source === "skillsCli" && i.status === "upToDate");
   if (cli[1]) {
     const repo = cli[1].origin ?? "example/skills";
@@ -218,10 +218,10 @@ function mockChangelog(item: Item): Changelog {
 
 /** Discover's list: the installed marketplace plugins (hidden as installed) plus samples of each kind of source. */
 function mockCatalog(): CatalogEntry[] {
-  const base = { version: null, author: null, keywords: [], page: null, from: null, contents: null };
+  const base = { version: null, author: null, byAnthropic: false, keywords: [], page: null, from: null, contents: null };
   const installed: CatalogEntry[] = items
     .filter((i) => i.kind === "plugin" && i.source === "marketplace")
-    .map((i) => ({ ...base, id: `${i.name}@${i.origin}`, name: i.name, marketplace: i.origin ?? "", description: i.description, category: null, source: "local" }));
+    .map((i) => ({ ...base, id: `${i.name}@${i.origin}`, name: i.name, marketplace: i.origin ?? "", byAnthropic: i.byAnthropic, description: i.description, category: null, source: "local" }));
   const skill = (name: string, description: string) => ({ kind: "skill" as const, name, description });
   const samples: CatalogEntry[] = [
     {
@@ -232,6 +232,7 @@ function mockCatalog(): CatalogEntry[] {
       description: "Writes commit messages and pull request descriptions from your staged changes, in your repository's own style.",
       category: "development",
       author: "Anthropic",
+      byAnthropic: true,
       version: "1.2.0",
       page: "https://github.com/anthropics/claude-plugins-official",
       source: "local",

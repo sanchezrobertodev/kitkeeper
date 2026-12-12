@@ -6,6 +6,10 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+### Added
+
+- **A blue check marks what Anthropic makes,** in the Library, its side panel, Discover and the install review; hover it to read "Made by Anthropic". It shows on plugins built into Claude Code, skills from Anthropic's GitHub, and plugins that name Anthropic as their author when they're synced to you or come from a marketplace on Anthropic's GitHub. Partners' plugins in Anthropic's official marketplace don't get it.
+
 ### Changed
 
 - **Library: plugins and skills have their own colours.** Plugin icons are violet and skill icons teal, everywhere they show, and the Plugins and Skills tabs carry the same icons. The selected tab is highlighted in your accent colour, like the Favorites chip, and Up to date shows a green check.

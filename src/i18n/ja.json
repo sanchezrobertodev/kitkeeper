@@ -218,6 +218,7 @@
   "list.disabled": "オフ",
   "list.modTitle": "Claude Code 自体を変更します：hooks/hooks.json でモジュールを読み込みます",
   "list.alsoIn": "{name} にも含まれる",
+  "list.byAnthropic": "Anthropic 製",
   "list.noVersion": "バージョンの記載なし",
   "list.issues_one": "{count} 件の問題",
   "list.issues_other": "{count} 件の問題",

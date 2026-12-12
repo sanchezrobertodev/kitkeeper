@@ -149,6 +149,12 @@ pub fn read_front_matter(path: &Path) -> FrontMatter {
         .unwrap_or_default()
 }
 
+/// A repo on Anthropic's GitHub (`anthropics/…`).
+pub fn anthropic_repo(repo: &str) -> bool {
+    repo.split_once('/')
+        .is_some_and(|(owner, _)| owner.eq_ignore_ascii_case("anthropics"))
+}
+
 pub fn github_url(repo: &str) -> String {
     format!("https://github.com/{}", repo.trim_end_matches(".git"))
 }

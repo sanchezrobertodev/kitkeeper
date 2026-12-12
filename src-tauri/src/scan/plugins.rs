@@ -9,7 +9,7 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{github_repo_from_url, github_url, read_front_matter, read_json};
+use super::{anthropic_repo, github_repo_from_url, github_url, read_front_matter, read_json};
 use crate::model::{CheckInfo, Child, Item, Kind, Source, Status};
 use crate::{paths, proc};
 
@@ -213,12 +213,15 @@ fn to_item(p: CliPlugin, installed: &HashMap<String, Vec<InstalledEntry>>, known
     }
 
     if item.repo_url.is_none() {
-        item.repo_url = known
-            .get(&marketplace)
-            .and_then(|m| m.pointer("/source/repo"))
-            .and_then(Value::as_str)
-            .map(github_url);
+        item.repo_url = marketplace_repo(known, &marketplace).map(github_url);
     }
+    let anthropic_author = item
+        .meta
+        .get("Author")
+        .is_some_and(|a| a.eq_ignore_ascii_case("Anthropic"));
+    // Synced plugins come through the account's organisation, which Kitkeeper can't see past, so their author is taken at its word.
+    item.by_anthropic = marketplace == BUILT_IN
+        || anthropic_author && (synced || marketplace_repo(known, &marketplace).is_some_and(anthropic_repo));
 
     let project_path = p
         .project_path
@@ -250,6 +253,11 @@ fn to_item(p: CliPlugin, installed: &HashMap<String, Vec<InstalledEntry>>, known
         project_path,
     };
     item
+}
+
+/// The GitHub repo (`owner/repo`) a marketplace was added from, as known_marketplaces.json records it.
+pub fn marketplace_repo<'a>(known: &'a Value, marketplace: &str) -> Option<&'a str> {
+    known.get(marketplace)?.pointer("/source/repo")?.as_str()
 }
 
 pub fn split_id(id: &str) -> (String, String) {
@@ -452,6 +460,50 @@ mod tests {
         );
         assert_eq!(details_description("Plugin \"x\" not found"), None);
         assert_eq!(details_description("  Description:  \n"), None);
+    }
+
+    #[test]
+    fn only_anthropics_own_plugins_are_marked_as_made_by_anthropic() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".claude-plugin")).unwrap();
+        let author = |name: &str| {
+            std::fs::write(
+                dir.path().join(".claude-plugin/plugin.json"),
+                format!(r#"{{ "author": {{ "name": "{name}" }} }}"#),
+            )
+            .unwrap()
+        };
+        let known = serde_json::json!({
+            "official": { "source": { "source": "github", "repo": "anthropics/claude-plugins-official" } },
+            "other": { "source": { "source": "github", "repo": "someone/plugins" } }
+        });
+        let marked = |id: &str| {
+            let p = CliPlugin {
+                id: id.into(),
+                install_path: Some(dir.path().display().to_string()),
+                ..Default::default()
+            };
+            to_item(p, &HashMap::new(), &known).by_anthropic
+        };
+        author("Anthropic");
+        assert!(marked("a@official"));
+        assert!(!marked("a@other"), "anyone can name Anthropic as the author");
+        author("Google LLC");
+        assert!(
+            !marked("a@official"),
+            "Anthropic's marketplace also lists partners' plugins"
+        );
+        let built_in = CliPlugin {
+            id: "cc-plugin-privacy@builtin".into(),
+            ..Default::default()
+        };
+        assert!(to_item(built_in, &HashMap::new(), &Value::Null).by_anthropic);
+        assert!(!marked("a@synced"));
+        author("Anthropic");
+        assert!(marked("a@synced"), "a synced plugin is taken at its word");
+        assert!(anthropic_repo("anthropics/skills"));
+        assert!(!anthropic_repo("anthropics-fan/skills"));
+        assert!(!anthropic_repo("someone/anthropics"));
     }
 
     #[test]

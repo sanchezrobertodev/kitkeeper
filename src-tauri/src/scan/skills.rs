@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{github_url, read_front_matter, read_json};
+use super::{anthropic_repo, github_url, read_front_matter, read_json};
 use crate::model::{CheckInfo, Item, Kind, Source};
 use crate::settings::Settings;
 use crate::updates::plugins::folders_differ;
@@ -154,6 +154,7 @@ fn user_skill(dir: &Path, lock: &HashMap<String, LockEntry>) -> Item {
         .then(|| entry.source.clone())
         .flatten();
     if let Some(r) = &repo {
+        item.by_anthropic = anthropic_repo(r);
         item.repo_url = Some(github_url(r));
     } else if let Some(url) = &entry.source_url {
         item.repo_url = Some(url.trim_end_matches(".git").to_string());
