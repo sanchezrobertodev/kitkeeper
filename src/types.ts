@@ -44,6 +44,8 @@ export interface Item {
   dataBytes: number | null;
   /** A Claude Code mod: a plugin whose hooks/hooks.json loads UI modules. */
   isMod: boolean;
+  /** Made by Anthropic: built in, a skill from Anthropic's GitHub, or a plugin naming Anthropic as author in a marketplace from there. */
+  byAnthropic: boolean;
   /** Rough tokens added to every session while it's on (skill, command and agent listings). */
   cost: Cost | null;
   issues: Issue[];
@@ -220,6 +222,8 @@ export interface CatalogEntry {
   version: string | null;
   category: string | null;
   author: string | null;
+  /** Names Anthropic as its author, in a marketplace from Anthropic's GitHub. */
+  byAnthropic: boolean;
   /** Its keywords and tags, for search. */
   keywords: string[];
   /** Its homepage or repository (https). */

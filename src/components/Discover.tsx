@@ -40,7 +40,7 @@ import { useBusyIds, useStore } from "../store";
 import type { CatalogContents, CatalogEntry } from "../types";
 import { Group, toggle } from "./FilterSidebar";
 import { RiskChip } from "./ReviewSheet";
-import { Button, card, IconButton } from "./ui";
+import { AnthropicMark, Button, card, IconButton } from "./ui";
 
 type View = "all" | "new" | "hidden";
 type Sort = "name" | "lightest";
@@ -134,6 +134,7 @@ const Row = memo(function Row({ entry, contents, installing, fresh, hidden }: { 
         <button type="button" onClick={review} title={about} className="min-w-0 truncate rounded text-left text-[13px] font-medium hover:underline">
           {entry.name}
         </button>
+        {entry.byAnthropic && <AnthropicMark />}
         {fresh && (
           <span title={t("discover.newHint")} className="shrink-0 rounded-md bg-nav-active px-1.5 text-[11px] font-medium text-nav-active-fg">
             {t("discover.new")}

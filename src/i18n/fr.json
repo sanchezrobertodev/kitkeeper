@@ -218,6 +218,7 @@
   "list.disabled": "Désactivé",
   "list.modTitle": "Modifie Claude Code lui-même : son hooks/hooks.json charge des modules",
   "list.alsoIn": "Aussi dans {name}",
+  "list.byAnthropic": "Créé par Anthropic",
   "list.noVersion": "Aucune version indiquée",
   "list.issues_one": "{count} problème",
   "list.issues_other": "{count} problèmes",

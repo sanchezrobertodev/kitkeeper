@@ -12,8 +12,8 @@ use serde_json::Value;
 use crate::cost::{self, Cost};
 use crate::model::{CheckInfo, Child, Item, Kind, Source, now_ms};
 use crate::paths;
-use crate::scan::plugins::{children, split_id};
-use crate::scan::read_json;
+use crate::scan::plugins::{children, marketplace_repo, split_id};
+use crate::scan::{anthropic_repo, read_json};
 use crate::updates::plugins::{locate, relative_source};
 use crate::updates::risk::{self, Risk};
 use crate::updates::skills::Github;
@@ -29,6 +29,8 @@ pub struct Entry {
     pub version: Option<String>,
     pub category: Option<String>,
     pub author: Option<String>,
+    /// It names Anthropic as its author, in a marketplace from Anthropic's GitHub (which also lists partners' plugins).
+    pub by_anthropic: bool,
     /// Its keywords and tags, for search.
     pub keywords: Vec<String>,
     /// Its homepage or repository (https). Shown only: `open_catalog_page` looks it up again.
@@ -64,12 +66,13 @@ fn list_from(known: &Value) -> Vec<Entry> {
             continue;
         };
         let plugins = catalog.get("plugins").and_then(Value::as_array).into_iter().flatten();
-        out.extend(plugins.filter_map(|e| entry(marketplace, &location, e)));
+        let anthropic = marketplace_repo(known, marketplace).is_some_and(anthropic_repo);
+        out.extend(plugins.filter_map(|e| entry(marketplace, &location, e, anthropic)));
     }
     out
 }
 
-fn entry(marketplace: &str, location: &Path, e: &Value) -> Option<Entry> {
+fn entry(marketplace: &str, location: &Path, e: &Value, anthropic_marketplace: bool) -> Option<Entry> {
     let name = e.get("name")?.as_str()?.to_string();
     let text = |key: &str| e.get(key).and_then(Value::as_str).map(str::to_string);
     let (source, from, contents) = match e.get("source") {
@@ -80,16 +83,18 @@ fn entry(marketplace: &str, location: &Path, e: &Value) -> Option<Entry> {
         }
         _ => (String::new(), None, None),
     };
+    let author = e
+        .pointer("/author/name")
+        .or_else(|| e.get("author"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
     Some(Entry {
         id: format!("{name}@{marketplace}"),
         description: text("description"),
         version: text("version"),
         category: text("category"),
-        author: e
-            .pointer("/author/name")
-            .or_else(|| e.get("author"))
-            .and_then(Value::as_str)
-            .map(str::to_string),
+        by_anthropic: anthropic_marketplace && author.as_deref().is_some_and(|a| a.eq_ignore_ascii_case("Anthropic")),
+        author,
         keywords: ["keywords", "tags"]
             .iter()
             .filter_map(|k| e.get(k).and_then(Value::as_array))

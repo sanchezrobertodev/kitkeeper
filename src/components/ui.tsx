@@ -1,4 +1,5 @@
 import {
+  BadgeCheck,
   CircleAlert,
   CircleArrowUp,
   CircleCheck,
@@ -115,6 +116,17 @@ export function StatusBadge({ status, checking, title }: { status: Status; check
 export function KindIcon({ kind, className }: { kind: Kind; className?: string }) {
   const Icon = kind === "plugin" ? Puzzle : ScrollText;
   return <Icon aria-hidden className={cx("shrink-0", kind === "plugin" ? "text-kind-plugin" : "text-kind-skill", className)} />;
+}
+
+/** Shown on what Anthropic makes (`byAnthropic`): its tooltip and screen-reader name say so. */
+export function AnthropicMark({ className }: { className?: string }) {
+  const t = useT();
+  const label = t("list.byAnthropic");
+  return (
+    <span title={label} className="inline-flex shrink-0">
+      <BadgeCheck role="img" aria-label={label} className={cx("size-3.5 text-info", className)} />
+    </span>
+  );
 }
 
 export function Checkbox({
