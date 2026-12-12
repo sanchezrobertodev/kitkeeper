@@ -1,7 +1,7 @@
 //! Skills in ~/.claude/skills (tracked by the `skills` CLI lockfile or not) and
 //! in <project>/.claude/skills for each project folder in settings.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -35,33 +35,7 @@ pub fn read_lock(path: &Path) -> HashMap<String, LockEntry> {
 
 pub fn scan(settings: &Settings, warnings: &mut Vec<String>) -> Vec<Item> {
     let lock = read_lock(&paths::skill_lock_file());
-    let mut items = Vec::new();
-
-    let user_dir = paths::user_skills_dir();
-    let mut seen = HashSet::new();
-    for dir in skill_dirs(&user_dir) {
-        seen.insert(dir_name(&dir));
-        items.push(user_skill(&dir, &lock));
-    }
-
-    // Locked skills Claude Code can't see: the CLI's link in ~/.claude/skills is gone.
-    let mut unlinked: Vec<&String> = lock.keys().filter(|n| !seen.contains(*n)).collect();
-    unlinked.sort();
-    for name in unlinked {
-        let dir = paths::agents_skills_dir().join(name);
-        if dir.join("SKILL.md").is_file() {
-            let mut item = user_skill(&dir, &lock);
-            item.issues.push(health::issue(
-                "link-missing",
-                format!(
-                    "Installed with the skills CLI, but its link in {} is missing, so Claude Code doesn't load it. Reinstall it to restore the link.",
-                    user_dir.display()
-                ),
-            )
-            .with("folder", user_dir.display()));
-            items.push(item);
-        }
-    }
+    let mut items = user_skills(&paths::user_skills_dir(), &lock);
 
     for project in &settings.projects {
         let root = PathBuf::from(project);
@@ -74,6 +48,12 @@ pub fn scan(settings: &Settings, warnings: &mut Vec<String>) -> Vec<Item> {
         }
     }
     items
+}
+
+/// The skills Claude Code loads from ~/.claude/skills. A lockfile entry without a folder here isn't one: uninstalling
+/// for Claude Code (`skills remove -a claude-code`) removes only the link and keeps ~/.agents/skills for other agents.
+fn user_skills(dir: &Path, lock: &HashMap<String, LockEntry>) -> Vec<Item> {
+    skill_dirs(dir).iter().map(|d| user_skill(d, lock)).collect()
 }
 
 /// Folders that contain a SKILL.md (following symlinks/junctions).
@@ -255,5 +235,16 @@ mod tests {
         if cfg!(any(windows, target_os = "macos")) {
             assert!(local.installed_at.is_some());
         }
+    }
+
+    #[test]
+    fn a_locked_skill_without_its_folder_is_not_listed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let lock_path = tmp.path().join("lock.json");
+        std::fs::write(&lock_path, LOCK).unwrap();
+        // hyperframes stays in the lockfile after `skills remove -a claude-code`, but Claude Code no longer loads it.
+        let skills = tmp.path().join("skills");
+        std::fs::create_dir_all(&skills).unwrap();
+        assert!(user_skills(&skills, &read_lock(&lock_path)).is_empty());
     }
 }

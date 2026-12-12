@@ -47,8 +47,7 @@ const sameSessions = (a: Item, b: Item) => !a.meta.Project || !b.meta.Project ||
 
 /** Enabled plugins that ship this same skill (another version of it, not just one with its name), so Claude Code loads both copies. */
 export const alsoIn = (skill: Item, items: Item[]) =>
-  // A skill whose link Claude Code lost doesn't load, so it can't load twice.
-  skill.kind !== "skill" || skill.enabled === false || skill.issues.some((i) => i.code === "link-missing")
+  skill.kind !== "skill" || skill.enabled === false
     ? []
     : items.filter(
         (p) =>
