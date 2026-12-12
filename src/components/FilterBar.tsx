@@ -130,7 +130,7 @@ export function FilterBar() {
 
   const presentStatuses = [...new Set(items.map((i) => i.status))].sort((a, b) => statusOrder[a] - statusOrder[b]);
   const statusOpts: Option<Status>[] = presentStatuses.map((s) => ({ value: s, label: statusLabel[s], count: facets.statuses.get(s) ?? 0 }));
-  const sourceOpts: Option<Source>[] = (["marketplace", "synced", "skillsCli", "local", "project"] as Source[])
+  const sourceOpts: Option<Source>[] = (["marketplace", "synced", "desktop", "skillsCli", "local", "project"] as Source[])
     .filter((s) => items.some((i) => i.source === s))
     .map((s) => ({ value: s, label: sourceLabel[s], count: facets.sources.get(s) ?? 0, hint: sourceHelp[s] }));
   const originOpts: Option<string>[] = facets.allOrigins

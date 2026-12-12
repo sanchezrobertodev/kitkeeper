@@ -19,6 +19,8 @@ pub enum Source {
     Marketplace,
     /// Pushed to this machine by a claude.ai organization.
     Synced,
+    /// In the Claude desktop app's own plugin list, which only its Code sessions load; Claude Code doesn't know it.
+    Desktop,
     /// Installed with the `skills` CLI (tracked in ~/.agents/.skill-lock.json).
     SkillsCli,
     /// A folder in ~/.claude/skills that no installer tracks.

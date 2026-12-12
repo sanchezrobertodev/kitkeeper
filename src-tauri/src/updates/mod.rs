@@ -88,6 +88,7 @@ pub async fn check_all(mut items: Vec<Item>, held: impl Send) -> CheckResult {
                 None,
                 Some("Updated by your claude.ai organization".into()),
             ),
+            Source::Desktop => Outcome::new(Status::Managed, None, Some(crate::scan::plugins::DESKTOP_DETAIL.into())),
             Source::Local | Source::Project => Outcome::new(
                 Status::Untracked,
                 None,

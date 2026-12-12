@@ -23,7 +23,7 @@ import { api, errorText } from "../api";
 import { t, tx, useT } from "../i18n";
 import { cx } from "../lib/cx";
 import { relativeTime, statusLabel } from "../lib/format";
-import { hasHooks, isNew, loadsEverywhere, shortCount, unusedPlugin, unusedSkill } from "../lib/insights";
+import { hasHooks, isNew, loadsEverywhere, managedElsewhere, shortCount, unusedPlugin, unusedSkill } from "../lib/insights";
 import { useBusyIds, useStore } from "../store";
 import type { Item, McpServer } from "../types";
 import { CopyButton, loginCommand, pluginItem, usageKey } from "./McpServers";
@@ -522,7 +522,7 @@ export function CleanUp() {
   const plugins = unused(unusedPlugin);
   const skills = unused(unusedSkill);
   const mcpRows = useMcpWaiting(items);
-  const hooks = items.filter((i) => i.kind === "plugin" && hasHooks(i) && i.source !== "synced").sort(byCost);
+  const hooks = items.filter((i) => i.kind === "plugin" && hasHooks(i) && !managedElsewhere(i)).sort(byCost);
   const managed = items.filter((i) => i.source === "synced").sort(byCost);
   const moved = items.filter((i) => i.status === "moved");
   const removed = items.filter((i) => i.status === "removed");

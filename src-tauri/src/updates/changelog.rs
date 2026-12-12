@@ -124,6 +124,9 @@ async fn build(item: &Item) -> Result<Changelog, String> {
         _ if item.source == Source::Synced => Ok(Changelog::unavailable(
             "Your claude.ai organization updates this plugin and doesn't publish what changed.",
         )),
+        _ if item.source == Source::Desktop => Ok(Changelog::unavailable(
+            "The Claude desktop app updates this plugin and doesn't publish what changed.",
+        )),
         CheckInfo::Plugin {
             marketplace,
             name,
