@@ -13,6 +13,7 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 ### Changed
 
 - **Library: plugins and skills have their own colours.** Plugin icons are violet and skill icons teal, everywhere they show, and the Plugins and Skills tabs carry the same icons. The selected tab is highlighted in your accent colour, like the Favorites chip, and Up to date shows a green check.
+- **Library: plugins built into Claude Code say what they do.** They have no files of their own to read a description from, so Kitkeeper now asks Claude Code for it, instead of showing "No description".
 
 ### Fixed
 
