@@ -88,7 +88,7 @@ pub struct Item {
     /// A Claude Code mod: a plugin whose hook files (`hooks/hooks.json` or ones plugin.json declares) load UI modules.
     pub is_mod: bool,
     /// Made by Anthropic: built into Claude Code, a skill from Anthropic's GitHub, or a plugin that names
-    /// Anthropic as its author in a marketplace from Anthropic's GitHub (which also lists partners' plugins).
+    /// Anthropic as its author and is synced or from a marketplace on Anthropic's GitHub (which also lists partners' plugins).
     pub by_anthropic: bool,
     /// Rough tokens this item adds to every session while it's on.
     pub cost: Option<crate::cost::Cost>,

@@ -178,8 +178,9 @@ fn to_item(p: CliPlugin, installed: &HashMap<String, Vec<InstalledEntry>>, known
         .meta
         .get("Author")
         .is_some_and(|a| a.eq_ignore_ascii_case("Anthropic"));
+    // Synced plugins come through the account's organisation, which Kitkeeper can't see past, so their author is taken at its word.
     item.by_anthropic = marketplace == BUILT_IN
-        || anthropic_author && marketplace_repo(known, &marketplace).is_some_and(anthropic_repo);
+        || anthropic_author && (synced || marketplace_repo(known, &marketplace).is_some_and(anthropic_repo));
 
     let project_path = p
         .project_path
@@ -445,6 +446,9 @@ mod tests {
             ..Default::default()
         };
         assert!(to_item(built_in, &HashMap::new(), &Value::Null).by_anthropic);
+        assert!(!marked("a@synced"));
+        author("Anthropic");
+        assert!(marked("a@synced"), "a synced plugin is taken at its word");
         assert!(anthropic_repo("anthropics/skills"));
         assert!(!anthropic_repo("anthropics-fan/skills"));
         assert!(!anthropic_repo("someone/anthropics"));
