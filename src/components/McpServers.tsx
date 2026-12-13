@@ -60,7 +60,7 @@ export const scopeText = (s: McpServer) =>
   !s.scope ? null : s.folder ? t("mcp.inFolder", { scope: t(`mcp.scope.${s.scope}`), folder: folderName(s.folder) }) : t(`mcp.scope.${s.scope}`);
 /** A plugin's installs that apply in the home folder, where the check runs: not those of one project, which may be elsewhere. */
 const homeInstalls = (items: Item[], s: McpServer) =>
-  s.plugin ? items.filter((i) => i.kind === "plugin" && i.name === s.plugin && !i.meta.Project) : [];
+  s.plugin ? items.filter((i) => i.kind === "plugin" && i.source !== "desktop" && i.name === s.plugin && !i.meta.Project) : [];
 /** The enabled plugin item a server comes from; none when only a project's install has that name, so no action hits the wrong one. */
 export const pluginItem = (items: Item[], s: McpServer) => homeInstalls(items, s).find((i) => i.enabled !== false);
 
@@ -81,11 +81,16 @@ export function CopyButton({ text, label, name }: { text: string; label: string;
   );
 }
 
+function reveal(id: string) {
+  const store = useStore.getState();
+  if (store.scope.filter !== "any") store.setScope({ filter: "any" });
+  store.reveal(id);
+}
+
 function ServerRow({ server: s, onMenu }: { server: McpServer; onMenu: ((x: number, y: number) => void) | null }) {
   const t = useT();
   const usage = useStore((st) => st.mcpUsage);
-  const items = useStore((st) => st.items);
-  const reveal = useStore((st) => st.reveal);
+  const items = useStore((st) => st.raw);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canTest = useStore((st) => st.scope.agent === "claude" && !st.mcpBusy) && (s.agent ?? "claude") === "claude";
@@ -242,8 +247,8 @@ export function McpServers() {
   const busy = useStore((s) => s.mcpBusy);
   const error = useStore((s) => s.mcpError);
   const load = useStore((s) => s.loadMcp);
-  const items = useStore((s) => s.items);
-  const reveal = useStore((s) => s.reveal);
+  // Skill storage filters in Library do not describe MCP servers.
+  const items = useStore((s) => s.raw);
   const confirm = useStore((s) => s.confirm);
   const [view, setView] = useState<View>("all");
   const [states, setStates] = useState<McpState[]>([]);
@@ -269,7 +274,7 @@ export function McpServers() {
     ? [
         ...(configured ?? []),
         ...items
-          .filter((i) => i.kind === "plugin" && i.enabled && i.scope === "user")
+          .filter((i) => i.kind === "plugin" && i.enabled && i.scope === "user" && !i.meta.Project && i.source !== "desktop")
           .flatMap((i) =>
             i.children
               .filter((c) => c.kind === "mcp")

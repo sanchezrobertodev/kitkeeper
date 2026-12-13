@@ -119,3 +119,15 @@ test("An individual plugin check works before any full Claude report", async ({ 
   await expect(row.getByText("Connected", {exact:true})).toBeVisible();
   expect(await calls(page)).toEqual(["plugin:atlas-engineering-workflows:plugin-notes"]);
 });
+test("Library storage filters do not hide plugin MCP servers", async ({ page }) => {
+  await start(page);
+  const storage = page.getByRole("combobox", { name: "Storage" });
+  for (const value of ["shared", "copies"]) {
+    await storage.selectOption(value);
+    await page.getByText("MCP", { exact: true }).first().click();
+    await expect(page.getByRole("button", {name:"Test connection to plugin-notes"})).toBeVisible();
+    await page.getByText("Library", { exact: true }).first().click();
+    await expect(storage).toHaveValue(value);
+  }
+  expect(await calls(page)).toEqual([]);
+});
