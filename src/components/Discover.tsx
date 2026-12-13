@@ -152,7 +152,7 @@ const Row = memo(function Row({ entry, contents, installing, fresh, hidden }: { 
   const CategoryIcon = categoryIcon(key);
   const about = [entry.marketplace, category, entry.author && t("discover.by", { author: entry.author })].filter(Boolean).join(" · ");
   return (
-    <li className={cx(rowCls, "group h-11")}>
+    <li className={cx(rowCls, "group min-h-11 py-1.5")}>
       <span className="flex min-w-0 items-center gap-2">
         <button type="button" onClick={review} title={about} className="min-w-0 truncate rounded text-left text-[13px] font-medium hover:underline">
           {entry.name}
@@ -172,7 +172,7 @@ const Row = memo(function Row({ entry, contents, installing, fresh, hidden }: { 
           </>
         )}
       </span>
-      <p className="min-w-0 truncate text-xs text-muted" title={entry.description ?? undefined}>
+      <p className="line-clamp-2 min-w-0 text-xs break-words text-muted" title={entry.description ?? undefined}>
         {entry.description}
       </p>
       <span className="text-right font-mono text-[11px] text-muted">{cost ? `≈${shortCount(cost)}` : "–"}</span>
@@ -208,7 +208,8 @@ export function Discover() {
   const error = useStore((s) => s.catalogError);
   const items = useStore((s) => s.items);
   const installing = useBusyIds("install");
-  const checkedAt = useStore((s) => s.checkedAt);
+  const revision = useStore((s) => s.catalogRevision);
+  const checking = useStore((s) => s.busy === "checking");
   const hiddenIds = useStore((s) => s.discoverHidden);
   const newIds = useStore((s) => s.catalogNew);
   const looked = useStore((s) => s.catalogLooked);
@@ -221,8 +222,8 @@ export function Discover() {
 
   // A check refreshes the marketplaces, so their lists are read again after one.
   useEffect(() => {
-    void useStore.getState().loadCatalog();
-  }, [checkedAt]);
+    if (!checking) void useStore.getState().loadCatalog();
+  }, [revision, checking]);
 
   const installed = new Set(items.filter((i) => i.kind === "plugin").map((i) => `${i.name}@${i.origin}`));
   const hidden = new Set(hiddenIds);

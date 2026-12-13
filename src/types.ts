@@ -129,6 +129,7 @@ export interface Job {
 }
 
 export interface Settings {
+  pauseUsage: boolean;
   projects: string[];
   /** Off: check only when asked. */
   autoCheck: boolean;
@@ -285,6 +286,10 @@ export interface Usage {
 }
 
 export interface UsageReport {
+  coverage: "unavailable" | "partial" | "usable";
+  skipped: number;
+  firstDay: number | null;
+  lastDay: number | null;
   byItem: Record<string, Usage>;
   /** Each MCP server by the name its tools carry: `plugin_<plugin>_<server>`, or its own name. */
   byMcp: Record<string, Usage>;
@@ -308,6 +313,8 @@ export interface Readme {
 
 /** What the tray menu and window title show; sent to the backend whenever it changes. */
 export interface TraySummary {
+  manual: number;
+  incomplete: number;
   /** [item id, name] of each pending update. */
   updates: [string, string][];
   checking: boolean;

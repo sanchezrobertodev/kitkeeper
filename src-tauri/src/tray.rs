@@ -23,6 +23,8 @@ const LISTED: usize = 8;
 pub struct TrayState {
     /// `(item id, name)` of each pending update.
     pub updates: Vec<(String, String)>,
+    pub manual: usize,
+    pub incomplete: usize,
     pub checking: bool,
     /// Estimated tokens per session from everything that's on.
     pub tokens: Option<u32>,
@@ -117,7 +119,7 @@ pub fn update(app: &AppHandle, state: &TrayState) -> tauri::Result<()> {
         return Ok(());
     };
     tray.set_menu(Some(menu(app, state)?))?;
-    let tip = match state.updates.len() {
+    let tip = match state.updates.len() + state.manual {
         0 => "Kitkeeper".to_string(),
         n => text.count("tray.tooltip", n, &[]),
     };
@@ -144,11 +146,20 @@ fn menu(app: &AppHandle, s: &TrayState) -> tauri::Result<Menu<Wry>> {
     let menu = Menu::new(app)?;
     let item = |id: &str, text: &str, enabled: bool| MenuItem::with_id(app, id, text, enabled, None::<&str>);
     let t = Text(&s.text);
-    let header = match s.updates.len() {
+    let header = match s.updates.len() + s.manual {
+        0 if s.incomplete > 0 => t.get("tray.partial", &[]),
         0 => t.get("tray.none", &[]),
         n => t.count("tray.header", n, &[]),
     };
     menu.append(&item("noop", &header, false)?)?;
+    for (id, key, count) in [
+        ("manual", "tray.manual", s.manual),
+        ("incomplete", "tray.incomplete", s.incomplete),
+    ] {
+        if count > 0 {
+            menu.append(&item(id, &t.get(key, &[("count", &count.to_string())]), true)?)?;
+        }
+    }
     for (id, name) in s.updates.iter().take(LISTED) {
         menu.append(&item(
             &format!("review:{id}"),
@@ -266,6 +277,20 @@ mod tests {
         let (new, seen) = fresh(&newer, &seen);
         assert_eq!(new.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["a"]);
         assert_eq!(seen.len(), 2);
+    }
+
+    #[test]
+    fn notifications_include_manual_updates_but_exclude_failed_checks() {
+        let mut manual = update("manual", "1.2");
+        manual.source = Source::Local;
+        let mut failed = update("offline", "");
+        failed.status = Status::Error;
+        let items = [manual, failed, update("auto", "2.0")];
+        let (new, _) = fresh(&items, &HashMap::new());
+        assert_eq!(
+            new.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),
+            ["manual", "auto"]
+        );
     }
 
     #[test]

@@ -216,12 +216,14 @@ export function Modal({
   children,
   footer,
   wide,
+  focusTitle,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  focusTitle?: boolean;
 }) {
   const t = useT();
   const panel = useRef<HTMLDivElement>(null);
@@ -241,7 +243,7 @@ export function Modal({
         if (!f.length) return;
         const first = f[0];
         const last = f[f.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
+        if (e.shiftKey && (document.activeElement === first || document.activeElement?.id === "modal-title")) {
           e.preventDefault();
           last.focus();
         } else if (!e.shiftKey && document.activeElement === last) {
@@ -272,7 +274,7 @@ export function Modal({
         )}
       >
         <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
-          <h2 id="modal-title" className="text-base font-semibold">
+          <h2 id="modal-title" tabIndex={-1} data-autofocus={focusTitle || undefined} className="text-base font-semibold">
             {title}
           </h2>
           <IconButton label={t("common.close")} onClick={onClose} className="-mr-2">

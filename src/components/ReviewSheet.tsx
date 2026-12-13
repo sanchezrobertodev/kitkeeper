@@ -1,5 +1,5 @@
 import { ChevronRight, Download, FileCode, LoaderCircle, Plug, ShieldCheck, Webhook, Wrench } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useId, useRef, useState } from "react";
 import { api, errorText } from "../api";
 import { type TKey, tx, useT } from "../i18n";
 import { changelogCounts, isEmpty, newestChange, useChangelog } from "../lib/changelog";
@@ -81,11 +81,19 @@ export function RiskChip({ risk, tone = "warn", iconOnly, text }: { risk: Risk; 
   );
 }
 
-function Changes({ item, lookup, onError }: { item: Item; lookup: boolean; onError: (e: string) => void }) {
+type Result = "pending" | "clear" | "flagged" | "unknown";
+
+function Changes({ item, lookup, onError, report }: { report: (id: string, result: Result) => void; item: Item; lookup: boolean; onError: (e: string) => void }) {
   const t = useT();
   const [wanted, setWanted] = useState(lookup);
   const [open, setOpen] = useState(false);
   const { state, retry } = useChangelog(item, wanted);
+
+  const result: Result = !wanted || state.status === "error" ? "unknown"
+    : state.status !== "ready" ? "pending"
+    : state.log.risks?.length ? "flagged"
+    : state.log.risks === null || state.log.retryable ? "unknown" : "clear";
+  useLayoutEffect(() => report(item.id, result), [item.id, report, result]);
 
   if (!wanted)
     return (
@@ -128,9 +136,11 @@ function Changes({ item, lookup, onError }: { item: Item; lookup: boolean; onErr
           {t("review.latest", { change: newest })}
         </p>
       )}
-      {log.risks === null ? (
-        <p className="text-xs text-muted">{t("review.risksFailed")}</p>
-      ) : log.risks.length ? (
+      {result === "unknown" ? (
+        <p className="text-xs text-muted">{t("review.risksFailed")}{" "}
+          {log.retryable && <button className="text-accent hover:underline" onClick={retry}>{t("review.tryAgain")}</button>}
+        </p>
+      ) : log.risks?.length ? (
         <ul aria-label={t("review.risksLabel")} className="flex flex-wrap gap-1.5">
           {log.risks.map((r) => (
             <li key={r.kind}>
@@ -193,30 +203,44 @@ export function ReviewSheet({ items }: { items: Item[] }) {
   const t = useT();
   const confirm = useStore((s) => s.confirm);
   const run = useStore((s) => s.run);
-  const [ticked, setTicked] = useState(() => new Set(items.map((i) => i.id)));
+  const refreshing = useStore((s) => s.busy !== "idle");
+  const [results, setResults] = useState(() => new Map(items.map((item, idx) =>
+    [item.id, (item.status === "updateAvailable" && idx < LOOKUPS ? "pending" : "unknown") as Result])));
+  const report = useCallback((id: string, result: Result) => {
+    setResults((old) => old.get(id) === result ? old : new Map(old).set(id, result));
+  }, []);
+  // Keep deselections, and ask again if an unknown change later reveals a flag.
+  const [choices, setChoices] = useState(new Map<string, Result | false>());
   const [error, setError] = useState<string | null>(null);
   const close = () => confirm(null);
   const many = items.length > 1;
-  const chosen = items.filter((i) => ticked.has(i.id));
-  const toggle = (id: string) =>
-    setTicked((t) => {
-      const next = new Set(t);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+  const checked = (id: string) => {
+    const result = results.get(id);
+    const choice = choices.get(id);
+    return result !== "pending" && (choice === undefined ? result === "clear" : choice === result);
+  };
+  const chosen = items.filter((i) => checked(i.id));
+  const count = (status: Result) => items.filter((i) => results.get(i.id) === status).length;
+  const toggle = (id: string) => setChoices(new Map(choices).set(id, checked(id) ? false : results.get(id)!));
 
   return (
     <Modal
+      focusTitle
       wide
       title={many ? t("review.title", { count: items.length }) : t("review.titleOne", { name: items[0].name })}
       onClose={close}
       footer={
         <>
+          <div role="status" className="mr-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium">
+            <span className="text-muted">{t("review.checked")} {count("clear")}</span>
+            <span className={count("flagged") ? "text-warn" : "text-muted"}>{t("review.flagged")} {count("flagged")}</span>
+            <span className="text-muted">{t("review.pending")} {count("pending")}</span>
+            <span className="text-muted">{t("status.unknown")} {count("unknown")}</span>
+          </div>
           <Button onClick={close}>{t("common.cancel")}</Button>
           <Button
-            data-autofocus
             variant="update"
-            disabled={!chosen.length}
+            disabled={refreshing || !chosen.length}
             onClick={() => {
               close();
               void run(chosen.map((i) => ({ itemId: i.id, action: "update" as const })));
@@ -232,20 +256,20 @@ export function ReviewSheet({ items }: { items: Item[] }) {
         </>
       }
     >
+      <p className="mb-3 text-[13px] text-muted">{t("review.selection")}</p>
       <ul className="divide-y divide-border rounded-md border border-border">
         {items.map((i, idx) => (
-          <li key={i.id} className="flex gap-3 px-3 py-2.5">
-            {many && (
-              <input
-                type="checkbox"
-                aria-label={t("review.updateItem", { name: i.name })}
-                checked={ticked.has(i.id)}
-                onChange={() => toggle(i.id)}
-                className="mt-0.5 size-4 shrink-0 cursor-pointer accent-[var(--accent)]"
-              />
-            )}
+          <li key={i.id} className={cx("flex gap-3 px-3 py-2.5", results.get(i.id) === "flagged" && "bg-warn/5")}>
+            <input
+              type="checkbox"
+              aria-label={t("review.updateItem", { name: i.name })}
+              disabled={results.get(i.id) === "pending"}
+              checked={checked(i.id)}
+              onChange={() => toggle(i.id)}
+              className="mt-0.5 size-4 shrink-0 cursor-pointer accent-[var(--accent)]"
+            />
             <KindIcon kind={i.kind} className="mt-0.5 size-4" />
-            <div className={cx("min-w-0 flex-1 space-y-1", many && !ticked.has(i.id) && "opacity-60")}>
+            <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-baseline gap-x-2 text-[13px] font-medium">
                 <span className="truncate">{i.name}</span>
                 <span className="font-mono text-xs font-normal text-muted">
@@ -253,7 +277,7 @@ export function ReviewSheet({ items }: { items: Item[] }) {
                 </span>
               </div>
               {i.status === "updateAvailable" ? (
-                <Changes item={i} lookup={idx < LOOKUPS} onError={setError} />
+                <Changes report={report} item={i} lookup={idx < LOOKUPS} onError={setError} />
               ) : (
                 <p className="text-xs text-muted">{t("review.noUpdate")}</p>
               )}

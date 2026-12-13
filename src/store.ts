@@ -20,7 +20,7 @@ import {
   type SortKey,
   type Theme,
 } from "./lib/prefs";
-import type { ActionRequest, CatalogContents, CatalogEntry, Item, Job, JobEvent, McpReport, McpServer, Settings, TraySummary, Usage, UsageProgress } from "./types";
+import type { ActionRequest, CatalogContents, CatalogEntry, Item, Job, JobEvent, McpReport, McpServer, Settings, TraySummary, Usage, UsageProgress, UsageReport } from "./types";
 
 export type Busy = "idle" | "scanning" | "checking";
 export type Screen = "overview" | "library" | "discover" | "cleanup" | "mcp" | "settings";
@@ -55,6 +55,8 @@ interface State extends Prefs {
   /** Uses of each MCP server, by the name its tools carry. */
   mcpUsage: Record<string, Usage> | null;
   usageProgress: UsageProgress | null;
+  usageInfo: Omit<UsageReport, "byItem" | "byMcp"> | null;
+  resetUsage: (rebuild: boolean) => Promise<void>;
   /** The last MCP check, kept between launches. */
   mcp: McpReport | null;
   /** Servers read from the config, shown while a check runs. */
@@ -64,12 +66,13 @@ interface State extends Prefs {
   /** Plugins your marketplaces list; null until Discover first opens. */
   catalog: CatalogEntry[] | null;
   catalogError: string | null;
+  catalogRevision: number;
   /** Discover's search, apart from the Library's. */
   discoverQuery: string;
   mcpQuery: string;
   /** Plugins that appeared in a marketplace since Discover last read them; marked New until Kitkeeper restarts. */
   catalogNew: string[];
-  /** Contents read from GitHub for plugins whose files aren't in the marketplace copy, until Kitkeeper restarts. */
+  /** Contents read from GitHub for plugins whose files aren't in the marketplace copy, until the next update check. */
   catalogLooked: Record<string, CatalogContents>;
   restartNeeded: boolean;
   confirmation: Confirmation | null;
@@ -145,6 +148,20 @@ function loadLastMcp(): McpReport | null {
 export const launchedAt = Date.now();
 
 export const updatable = (items: Item[]) => items.filter((i) => i.status === "updateAvailable" && canUpdate(i));
+export function updateSummary(items: Item[]) {
+  const available = items.filter((i) => i.status === "updateAvailable");
+  const manual = available.filter((i) => !canUpdate(i));
+  const incomplete = items.filter((i) => ["unknown", "unchecked", "error"].includes(i.status));
+  return { available, manual, automatic: updatable(available), incomplete };
+}
+
+export function showManualUpdates() {
+  const s = useStore.getState();
+  const { manual } = updateSummary(s.items);
+  if (manual.length === 1) s.reveal(manual[0].id);
+  else if (manual.length) s.browse({ statuses: ["updateAvailable"], sources: [...new Set(manual.map((i) => i.source))] });
+}
+
 export const isActive = (j: Job) => j.state === "queued" || j.state === "running";
 
 /**
@@ -162,8 +179,21 @@ export function useBusyIds(action?: Job["action"]) {
   return useMemo(() => new Set(key ? key.split("\n") : []), [key]);
 }
 
-/** The check the catalog was read after (`loadCatalog`). */
-let catalogFor: number | null = null;
+/** A marketplace refresh may change files even if the check fails or its timestamp stays the same. */
+function invalidateCatalog(s: State) {
+  return { catalogRevision: s.catalogRevision + 1, catalog: null, catalogError: null, catalogLooked: {},
+    confirmation: s.confirmation?.type === "install" ? null : s.confirmation };
+}
+
+function keepReview(s: State, items: Item[]) {
+  const review = s.confirmation;
+  if (review?.type !== "update") return review;
+  const byId = new Map(items.map((i) => [i.id, i]));
+  return review.items.every((i) => {
+    const current = byId.get(i.id);
+    return current && current.version === i.version && current.latest === i.latest && current.status === i.status;
+  }) ? review : null;
+}
 
 function appUpdateLabel(): string | null {
   const { clone, update } = useAppUpdate.getState();
@@ -172,8 +202,11 @@ function appUpdateLabel(): string | null {
 }
 
 function traySummary(s: State): TraySummary {
+  const summary = updateSummary(s.items);
   return {
-    updates: updatable(s.items).map((i) => [i.id, i.name]),
+    manual: summary.manual.length,
+    incomplete: s.checkedAt ? summary.incomplete.length : 0,
+    updates: summary.automatic.map((i) => [i.id, i.name]),
     checking: s.busy === "checking",
     tokens: s.items.length ? sessionTokens(s.items) : null,
     unused: s.usage ? s.items.filter((i) => isUnused(i, s.usage)).length : null,
@@ -219,19 +252,21 @@ export const useStore = create<State>((set, get) => {
     usage: null,
     mcpUsage: null,
     usageProgress: null,
+    usageInfo: null,
     mcp: loadLastMcp(),
     mcpConfigured: null,
     mcpBusy: false,
     mcpError: null,
     catalog: null,
     catalogError: null,
+    catalogRevision: 0,
     discoverQuery: "",
     mcpQuery: "",
     catalogNew: [],
     catalogLooked: {},
     restartNeeded: false,
     confirmation: null,
-    settings: { projects: [], autoCheck: true, checkInterval: "daily", closeToTray: true, notifications: true },
+    settings: { pauseUsage: false, projects: [], autoCheck: true, checkInterval: "daily", closeToTray: true, notifications: true },
     screen: "library",
     settingsSection: "general",
 
@@ -253,10 +288,15 @@ export const useStore = create<State>((set, get) => {
       void api.onTray((id) => {
         const s = get();
         if (id === "check") void s.refresh({ check: true });
-        else if (id === "review-all") s.confirm({ type: "update", items: updatable(s.items) });
+        else if (id === "manual") showManualUpdates();
+        else if (id === "incomplete") s.browse({ statuses: ["error", "unchecked", "unknown"] });
+        else if (id === "review-all") {
+          const items = updatable(s.items);
+          if (items.length) s.confirm({ type: "update", items });
+        }
         else if (id.startsWith("review:")) {
           const item = s.items.find((i) => i.id === id.slice("review:".length));
-          if (item) s.confirm({ type: "update", items: [item] });
+          if (item && updatable([item]).length) s.confirm({ type: "update", items: [item] });
         } else if (id === "overview" || id === "cleanup") s.setScreen(id);
         else if (id === "app-update") useAppUpdate.getState().setNotesOpen(true);
       });
@@ -279,6 +319,8 @@ export const useStore = create<State>((set, get) => {
         const r = await api.scan();
         const ids = new Set(r.items.map((i) => i.id));
         set((s) => ({
+          ...(r.checkedAt !== s.checkedAt ? invalidateCatalog(s) : {}),
+          ...(s.confirmation?.type === "update" ? { confirmation: keepReview(s, r.items) } : {}),
           items: r.items,
           warnings: r.warnings,
           scannedAt: r.scannedAt,
@@ -328,11 +370,11 @@ export const useStore = create<State>((set, get) => {
 
     loadCatalog: async () => {
       // Discover asks on every visit; the lists change only with a check (it refreshes the marketplaces).
-      const { catalog: had, checkedAt } = get();
-      if (had && catalogFor === checkedAt) return;
-      catalogFor = checkedAt;
+      const { catalog, catalogRevision, busy } = get();
+      if (catalog || busy === "checking") return;
       try {
         const catalog = await api.catalog();
+        if (catalogRevision !== get().catalogRevision) return;
         const seen = get().discoverSeen;
         const known = new Set(seen);
         const fresh = seen ? catalog.filter((e) => !known.has(e.id)).map((e) => e.id) : [];
@@ -344,11 +386,13 @@ export const useStore = create<State>((set, get) => {
         }));
         persist();
       } catch (e) {
-        set({ catalogError: errorText(e) });
+        if (catalogRevision === get().catalogRevision) set({ catalogError: errorText(e) });
       }
     },
     lookUpContents: async (id) => {
+      const { catalogRevision } = get();
       const contents = await api.catalogContents(id);
+      if (catalogRevision !== get().catalogRevision) return;
       set((s) => ({ catalogLooked: { ...s.catalogLooked, [id]: contents } }));
     },
     setDiscoverQuery: (discoverQuery) => set({ discoverQuery }),
@@ -358,14 +402,27 @@ export const useStore = create<State>((set, get) => {
       persist();
     },
 
-    loadUsage: async () => {
+    resetUsage: async (rebuild) => {
       if (get().usageProgress) return;
       set({ usageProgress: { read: 0, total: 0 } });
       try {
-        const r = await api.usage();
-        set({ usage: r.byItem, mcpUsage: r.byMcp });
+        await api.clearUsage();
+        set({ usageInfo: null, usage: null, mcpUsage: null });
+      } finally {
+        set({ usageProgress: null });
+      }
+      if (rebuild) await get().loadUsage();
+    },
+
+    loadUsage: async () => {
+      if (get().settings.pauseUsage || get().usageProgress) return;
+      set({ usageProgress: { read: 0, total: 0 } });
+      try {
+        const { byItem, byMcp, ...usageInfo } = await api.usage();
+        const usable = usageInfo.coverage === "usable" && !get().settings.pauseUsage;
+        set({ usageInfo, usage: usable ? byItem : null, mcpUsage: usable ? byMcp : null });
       } catch (e) {
-        set((s) => ({ warnings: [...s.warnings, t("app.usageFailed", { error: errorText(e) })] }));
+        set((s) => ({ usageInfo: null, usage: null, mcpUsage: null, warnings: [...s.warnings, t("app.usageFailed", { error: errorText(e) })] }));
       } finally {
         set({ usageProgress: null });
       }
@@ -378,10 +435,15 @@ export const useStore = create<State>((set, get) => {
         pending = { check: true };
         return;
       }
-      set({ busy: "checking", error: null, checkBlocked: false });
+      set((s) => ({ ...invalidateCatalog(s), busy: "checking", error: null, checkBlocked: false }));
       try {
         const r = await api.checkUpdates();
-        set((s) => ({ items: r.items, checkedAt: r.checkedAt, warnings: [...new Set([...s.warnings, ...r.warnings])] }));
+        set((s) => ({
+          items: r.items,
+          checkedAt: r.checkedAt,
+          confirmation: keepReview(s, r.items),
+          warnings: [...new Set([...s.warnings, ...r.warnings])],
+        }));
       } catch (e) {
         const text = errorText(e);
         set(text === ACTIONS_RUNNING ? { checkBlocked: true } : { error: text });
@@ -540,8 +602,10 @@ export const useStore = create<State>((set, get) => {
     saveSettings: async (settings) => {
       const projectsChanged = settings.projects.join("\n") !== get().settings.projects.join("\n");
       await api.saveSettings(settings);
-      set({ settings });
+      const resumed = get().settings.pauseUsage && !settings.pauseUsage;
+      set(settings.pauseUsage ? { settings, usage: null, mcpUsage: null } : { settings });
       if (projectsChanged) await get().refresh();
+      else if (resumed) await get().loadUsage();
     },
   };
 });

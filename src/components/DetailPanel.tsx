@@ -5,7 +5,7 @@ import { type TKey, useT } from "../i18n";
 import { showsChangelog } from "../lib/changelog";
 import { cx } from "../lib/cx";
 import { canReinstall, canToggle, canUninstall, canUpdate, fullDate, kindLabel, knownVersion, sourceHelp, sourceLabel } from "../lib/format";
-import { alsoIn, shortCount } from "../lib/insights";
+import { alsoIn } from "../lib/insights";
 import { detailWidths } from "../lib/prefs";
 import { isActive, useStore } from "../store";
 import type { Child, Item } from "../types";
@@ -94,6 +94,34 @@ function ResizeHandle() {
   );
 }
 
+function CompareCopy({ skill, plugin, running }: { skill: Item; plugin: Item; running: boolean }) {
+  const t = useT();
+  const reveal = useStore((s) => s.reveal);
+  const confirm = useStore((s) => s.confirm);
+  const [result, setResult] = useState<"idle" | "loading" | "identical" | "variant" | "unknown">("idle");
+  const compare = async () => {
+    setResult("loading");
+    const same = await api.compareSkill(skill.id, plugin.id).catch(() => null);
+    setResult(same == null ? "unknown" : same ? "identical" : "variant");
+  };
+  return (
+    <div className="space-y-2">
+      <p>{t("detail.twice", { count: 1, plugins: plugin.name })}</p>
+      {result !== "idle" && <p role="status" className="font-medium">{t(`detail.${result}`)}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" onClick={() => reveal(plugin.id)}>{t("detail.showPlugin")}</Button>
+        <Button size="sm" disabled={running || result === "loading"} onClick={() => void compare()}>{t("detail.compare")}</Button>
+        {result === "identical" && canUninstall(skill) && (
+          <Button size="sm" variant="danger" disabled={running} onClick={() => confirm({ type: "uninstall", items: [skill] })}>
+            <Trash2 aria-hidden className="size-3.5" />
+            {t("detail.uninstallCopy")}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean }) {
   const t = useT();
   const busy = useStore((s) => s.busy);
@@ -103,8 +131,22 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
   const width = useStore((s) => s.detailWidth);
   const starred = useStore((s) => s.favorites.includes(item.id));
   const setFavorite = useStore((s) => s.setFavorite);
-  const reveal = useStore((s) => s.reveal);
   const items = useStore((s) => s.items);
+  const scannedAt = useStore((s) => s.scannedAt);
+  const panel = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!overlay) return;
+    panel.current?.focus({ preventScroll: true });
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector('[role="dialog"]')) closeDetail();
+    };
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("keydown", escape);
+      const restore = panel.current?.contains(document.activeElement);
+      if (restore) requestAnimationFrame(() => document.getElementById("library-grid")?.focus({ preventScroll: true }));
+    };
+  }, [overlay, closeDetail]);
   const alsoBy = alsoIn(item, items);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -132,15 +174,17 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
   return (
     <aside
       aria-label={t("detail.label", { name: item.name })}
-      style={{ width }}
+      ref={panel}
+      tabIndex={-1}
+      style={overlay ? { width: "100%" } : { width, maxWidth: "calc(100% - 510px)" }}
       className={cx("flex max-w-full shrink-0 flex-col overflow-hidden", card, overlay ? "absolute inset-y-0 right-0 z-30 shadow-2xl" : "relative")}
     >
-      <ResizeHandle />
+      {!overlay && <ResizeHandle />}
       <div className="flex items-start gap-3 border-b border-border px-5 py-4">
         <KindIcon kind={item.kind} className="mt-1 size-5" />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
-            <h2 className="truncate text-base font-semibold" title={item.name}>
+            <h2 className="line-clamp-2 text-base font-semibold break-words" title={item.name}>
               {item.name}
             </h2>
             {item.byAnthropic && <AnthropicMark className="size-4" />}
@@ -241,22 +285,11 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
         {alsoBy.length > 0 && (
           <div className="mb-5 flex gap-2 rounded-md border border-info/30 bg-info/10 px-3 py-2 text-[13px]">
             <Copy aria-hidden className="mt-0.5 size-4 shrink-0 text-info" />
-            <div className="min-w-0 flex-1">
-              <p>
-                {t("detail.twice", { count: alsoBy.length, plugins: alsoBy.map((p) => p.name).join(", ") })}{" "}
-                {item.cost?.total ? t("detail.twiceCost", { tokens: shortCount(item.cost.total) }) : t("detail.twiceBoth")}
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => reveal(alsoBy[0].id)}>
-                  {t("detail.showPlugin")}
-                </Button>
-                {canUninstall(item) && (
-                  <Button size="sm" variant="danger" disabled={running} onClick={() => confirm({ type: "uninstall", items: [item] })}>
-                    <Trash2 aria-hidden className="size-3.5" />
-                    {t("detail.uninstallCopy")}
-                  </Button>
-                )}
-              </div>
+            <div className="min-w-0 flex-1 space-y-3">
+              {alsoBy.map((plugin) => (
+                <CompareCopy key={JSON.stringify([scannedAt, plugin.id, plugin.version, plugin.updatedAt, item.version, item.updatedAt])}
+                  skill={item} plugin={plugin} running={running} />
+              ))}
             </div>
           </div>
         )}

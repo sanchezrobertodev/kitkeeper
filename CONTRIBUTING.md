@@ -20,7 +20,9 @@ The browser mode is the quickest way to work on the UI. It reads `src/dev/snapsh
 
 ## Before you open a pull request
 
-Run `make check`. It runs the typecheck with the production frontend build, the theme contrast check, the translation check, `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test`. CI runs the same checks except clippy and rustfmt on every pull request. It also builds the installers on Windows, macOS and Linux when the pull request changes `src-tauri/`, `package.json`, `package-lock.json` or `.github/`.
+Install the test browser once with `npx playwright install chromium --only-shell`. Run `npm run test:ui` for the browser suite alone. It uses a synthetic inventory and runs without Claude or a snapshot. Set `KITKEEPER_EVIDENCE` to a folder to save screenshots.
+
+Run `make check`. It runs the typecheck with the production frontend build, the theme contrast check, the translation check, insight rules, browser tests, `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test`. CI runs the same checks except clippy and rustfmt on every pull request. It also builds the installers on Windows, macOS and Linux when the pull request changes `src-tauri/`, `package.json`, `package-lock.json` or `.github/`.
 
 - Keep a pull request to one change, and say in its description how you checked it.
 - Add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for anything a user would notice. That section becomes the release notes.

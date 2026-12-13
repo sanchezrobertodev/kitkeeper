@@ -21,6 +21,7 @@ import { cx } from "../lib/cx";
 import { accentAttr, accents, type FilterPlacement, ownAccent, type Palette, palettes, type Theme } from "../lib/prefs";
 import { type SettingsSection, useStore } from "../store";
 import type { Environment, Settings as SettingsData } from "../types";
+import { UsageInfo } from "./UsageNotice";
 import { AppUpdateSettings } from "./AppUpdate";
 import { Button, card, IconButton, Switch } from "./ui";
 
@@ -231,6 +232,9 @@ export function Settings() {
   const t = useT();
   const settings = useStore((s) => s.settings);
   const save = useStore((s) => s.saveSettings);
+  const reset = useStore((s) => s.resetUsage);
+  const counting = useStore((s) => !!s.usageProgress);
+  const [editingUsage, setEditingUsage] = useState(false);
   const language = useStore((s) => s.language);
   const setLanguage = useStore((s) => s.setLanguage);
   const palette = useStore((s) => s.palette);
@@ -249,6 +253,19 @@ export function Settings() {
   const change = (patch: Partial<SettingsData>) => {
     setError(null);
     save({ ...settings, ...patch }).catch((e) => setError(t("settings.saveFailed", { error: errorText(e) })));
+  };
+
+  const editUsage = async (action: "toggle" | "clear" | "rebuild") => {
+    setEditingUsage(true);
+    setError(null);
+    try {
+      if (action === "toggle") await save({ ...settings, pauseUsage: !settings.pauseUsage });
+      else await reset(action === "rebuild");
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setEditingUsage(false);
+    }
   };
 
   const setAutostart = (on: boolean) => {
@@ -311,6 +328,16 @@ export function Settings() {
         <Row label={t("settings.autostart")} help={t("settings.autostartHelp")}>
           <Switch label={t("settings.autostart")} checked={!!env?.autostart} disabled={!env || !tray} onChange={() => setAutostart(!env?.autostart)} />
         </Row>
+        <Row label={t("usage.pause")} help={t("detail.usageHelp")}>
+          <Switch label={t("usage.pause")} checked={settings.pauseUsage} disabled={editingUsage || counting} onChange={() => void editUsage("toggle")} />
+        </Row>
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <UsageInfo />
+          <div className="flex gap-2">
+            <Button size="sm" disabled={counting || editingUsage} onClick={() => void editUsage("clear")}>{t("usage.clear")}</Button>
+            <Button size="sm" disabled={settings.pauseUsage || counting || editingUsage} onClick={() => void editUsage("rebuild")}>{t("usage.rebuild")}</Button>
+          </div>
+        </div>
       </>
     ),
     appearance: (

@@ -17,6 +17,7 @@ pub struct Settings {
     pub close_to_tray: bool,
     /// Announce new updates with an OS notification.
     pub notifications: bool,
+    pub pause_usage: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -44,6 +45,7 @@ impl Default for Settings {
             check_interval: CheckInterval::Daily,
             close_to_tray: true,
             notifications: true,
+            pause_usage: false,
         }
     }
 }

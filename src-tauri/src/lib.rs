@@ -1,5 +1,6 @@
 mod actions;
 mod catalog;
+mod compare;
 mod cost;
 mod health;
 mod logs;
@@ -545,11 +546,44 @@ struct UsageProgress {
     total: u64,
 }
 
+#[tauri::command]
+async fn compare_skill(state: State<'_, AppState>, item_id: String, plugin_id: String) -> Result<Option<bool>, String> {
+    let skill = state.item(&item_id)?;
+    let plugin = state.item(&plugin_id)?;
+    if skill.kind != Kind::Skill || plugin.kind != Kind::Plugin || plugin.enabled == Some(false) {
+        return Ok(None);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let copy = scan::plugins::skill_folder(&PathBuf::from(plugin.path?), &skill.name)?;
+        compare::identical(&PathBuf::from(skill.path?), &copy)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn clear_usage(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    let _guard = state.usage_lock.lock().await;
+    let cache = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("usage-index.json");
+    match std::fs::remove_file(cache) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 /// Counts uses from the local transcripts (only what was appended since the last run).
 /// Emits `usage-progress` while it reads.
 #[tauri::command]
 async fn usage(app: AppHandle, state: State<'_, AppState>) -> Result<usage::UsageReport, String> {
     let _guard = state.usage_lock.lock().await;
+    if state.settings.lock().unwrap().pause_usage {
+        return Err("Usage indexing paused".into());
+    }
     let items = state.items.lock().unwrap().clone();
     let cache = app
         .path()
@@ -866,6 +900,8 @@ pub fn run() {
             catalog_contents,
             open_catalog_page,
             usage,
+            clear_usage,
+            compare_skill,
             item_readme,
             open_readme_link,
             last_runs,

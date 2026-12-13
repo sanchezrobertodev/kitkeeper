@@ -27,9 +27,11 @@ import { hasHooks, isNew, loadsEverywhere, managedElsewhere, shortCount, unusedP
 import { useBusyIds, useStore } from "../store";
 import type { Item, McpServer } from "../types";
 import { CopyButton, loginCommand, pluginItem, usageKey } from "./McpServers";
+import { UsageInfo, useUsageNotice } from "./UsageNotice";
 import { Button, card, KindIcon, Switch } from "./ui";
 
 const byCost = (a: Item, b: Item) => (b.cost?.total ?? 0) - (a.cost?.total ?? 0);
+
 const costOf = (list: Item[]) => list.reduce((n, i) => n + (i.cost?.total ?? 0), 0);
 /** Rows an Unused section shows before Show more. */
 const FIRST = 10;
@@ -316,7 +318,8 @@ function McpWaiting({ rows }: { rows: { server: McpServer; item: Item }[] | null
                       {s.name}
                     </button>
                     <p className="truncate text-xs text-muted">
-                      {t("mcp.plugin", { name: item.name })} · {uses ? t("cleanup.pluginUsed", { count: uses }) : t("cleanup.pluginUnused")}
+                      {t("mcp.plugin", { name: item.name })}
+                      {uses !== undefined && ` · ${uses ? t("cleanup.pluginUsed", { count: uses }) : t("cleanup.pluginUnused")}`}
                     </p>
                   </div>
                   <CopyButton text={loginCommand(s)} label={t("cleanup.copySignIn")} name={s.name} />
@@ -506,6 +509,7 @@ function Clear({ lines, managed }: { lines: string[]; managed: Item[] }) {
 }
 
 export function CleanUp() {
+  const notice = useUsageNotice();
   const t = useT();
   const items = useStore((s) => s.items);
   const usage = useStore((s) => s.usage);
@@ -553,10 +557,10 @@ export function CleanUp() {
         </p>
       )}
 
-      <Summary jumps={jumps} free={costOf([...(plugins?.rows ?? []), ...(skills?.rows ?? [])])} counting={!usage} />
-      {(!plugins || plugins.rows.length > 0) && <Unused kind="plugin" rows={plugins?.rows ?? null} recent={plugins?.recent ?? 0} />}
+      {notice ? <div className={cx(card, "shrink-0 p-4")}><UsageInfo /></div> : <Summary jumps={jumps} free={costOf([...(plugins?.rows ?? []), ...(skills?.rows ?? [])])} counting={!usage} />}
+      {!notice && (!plugins || plugins.rows.length > 0) && <Unused kind="plugin" rows={plugins?.rows ?? null} recent={plugins?.recent ?? 0} />}
       {!!skills?.rows.length && <Unused kind="skill" rows={skills.rows} recent={skills.recent} />}
-      {!(mcpRows?.length === 0) && <McpWaiting rows={mcpRows} />}
+      {!notice && !(mcpRows?.length === 0) && <McpWaiting rows={mcpRows} />}
 
       {hooks.length > 0 && (
         <Section anchor="cleanup-hooks" title={t("cleanup.hooks")} icon={Hammer} count={hooks.length} description={t("cleanup.hooksHelp")}>

@@ -5,6 +5,7 @@ import { locale, tx, type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
 import { issueText, relativeTime } from "../lib/format";
 import { hasHooks, loadsEverywhere } from "../lib/insights";
+import { UsageInfo, useUsageNotice } from "./UsageNotice";
 import { isActive, useStore } from "../store";
 import type { Item, LastRun, Readme } from "../types";
 
@@ -97,9 +98,10 @@ export function CostSection({ item }: { item: Item }) {
       {parts.length > 1 && (
         <ul className="mt-2 space-y-1">
           {parts.slice(0, PARTS_SHOWN).map((p) => (
-            <li key={p.kind + p.name} className="grid grid-cols-[1fr_56px_44px] items-center gap-2 text-xs">
-              <span className="truncate font-mono" title={`${t(`detail.part.${p.kind}`)}: ${p.name}`}>
-                {p.name}
+            <li key={p.kind + p.name} className="grid grid-cols-[minmax(0,1fr)_56px_44px] items-center gap-2 text-xs">
+              <span tabIndex={0} className="group/cost truncate font-mono focus:whitespace-normal focus:break-all" title={`${t(`detail.part.${p.kind}`)}: ${p.name}`}>
+                <span className="group-focus/cost:hidden">{item.kind === "plugin" && p.name.startsWith(item.name + ":") ? p.name.slice(item.name.length + 1) : p.name}</span>
+                <span className="hidden group-focus/cost:inline">{p.name}</span>
               </span>
               <span aria-hidden className="h-1.5 rounded-full bg-surface-2">
                 <span className="block h-full rounded-full bg-accent" style={{ width: `${(p.tokens / max) * 100}%` }} />
@@ -120,13 +122,14 @@ export function UsageSection({ item }: { item: Item }) {
   const usage = useStore((s) => s.usage);
   const progress = useStore((s) => s.usageProgress);
   const u = usage?.[item.id];
+  const notice = useUsageNotice();
   return (
     <section className="mb-6">
       <h3 className={heading}>
         <Activity aria-hidden className="size-3.5" />
         {t("detail.usage")}
       </h3>
-      {!usage ? (
+      {notice ? <UsageInfo /> : !usage ? (
         <p className="flex items-center gap-1.5 text-xs text-muted">
           <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
           {progress?.total ? t("detail.countingProgress", { percent: Math.floor((progress.read / progress.total) * 100) }) : t("detail.counting")}

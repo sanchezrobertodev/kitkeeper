@@ -3,10 +3,10 @@
 
 CARGO_MANIFEST := --manifest-path src-tauri/Cargo.toml
 
-.PHONY: check install typecheck contrast i18n test lint fmt fmt-check dev build
+.PHONY: check test-ui install typecheck contrast i18n test lint fmt fmt-check dev build
 
 ## check: everything CI runs before bundling, plus clippy and rustfmt
-check: typecheck contrast i18n fmt-check lint test
+check: typecheck contrast i18n fmt-check lint test test-ui
 
 install:
 	npm ci
@@ -27,6 +27,9 @@ i18n:
 test:
 	node --experimental-strip-types --no-warnings scripts/insights-check.ts
 	cargo test $(CARGO_MANIFEST)
+
+test-ui:
+	npm run test:ui
 
 lint:
 	cargo clippy $(CARGO_MANIFEST) --all-targets -- -D warnings
