@@ -18,6 +18,8 @@ export function Toolbar() {
   const t = useT();
   const screen = useStore((s) => s.screen);
   // Discover searches the plugins you can install, MCP its servers; everywhere else searches the Library.
+  const previewing = useStore((s) => s.previewing);
+  const agent = useStore((s) => s.scope.agent);
   const readOnly = useStore((s) => s.scope.agent !== "claude");
   const discover = !readOnly && screen === "discover";
   const mcp = !readOnly && screen === "mcp";
@@ -34,7 +36,8 @@ export function Toolbar() {
   const libraryShortcut = screen === "settings" || (readOnly && screen !== "library");
   const { automatic: toUpdate, manual, incomplete } = updateSummary(items);
   const browse = useStore((s) => s.browse);
-  const showCoverage = (screen === "overview" || screen === "library") && checkedAt && (manual.length || incomplete.length);
+  const deferred = items.filter((i) => i.deferred && i.status === "updateAvailable" && !i.readOnly).length;
+  const showCoverage = (screen === "overview" || screen === "library") && checkedAt && (manual.length || incomplete.length || deferred);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -60,11 +63,11 @@ export function Toolbar() {
   }, [refresh, libraryShortcut]);
 
   const status =
-    busy === "scanning"
+    previewing ? t("detail.loading") : busy === "scanning"
       ? t("toolbar.scanning")
       : busy === "checking"
         ? t("toolbar.checking")
-        : readOnly ? t("tray.readOnly") : checkedAt
+        : readOnly ? t(agent === "codex" ? "plan.codex" : "tray.readOnly") : checkedAt
           ? t("toolbar.checked", { time: relativeTime(checkedAt) })
           : t("toolbar.notChecked");
 
@@ -120,13 +123,14 @@ export function Toolbar() {
           <Download aria-hidden className="size-4" />
           {toUpdate.length
             ? t("toolbar.review", { count: toUpdate.length })
-            : busy === "idle" && checkedAt && !manual.length && !incomplete.length
+            : busy === "idle" && checkedAt && !manual.length && !incomplete.length && !deferred
               ? t("toolbar.noUpdates")
               : t("toolbar.reviewUpdates")}
         </Button>}
       </header>
       {!!showCoverage && (
         <div className="mx-5 mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-border bg-surface px-3 py-2 text-xs">
+          {!!deferred && <button className="text-accent hover:underline" onClick={() => useStore.getState().defer()}>{t("plan.reset")} · {deferred}</button>}
           {!!manual.length && (
             <button className="font-medium text-accent hover:underline" onClick={showManualUpdates}>
               {t("tray.manual", { count: manual.length })}

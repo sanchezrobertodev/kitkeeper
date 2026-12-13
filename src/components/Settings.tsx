@@ -1,3 +1,4 @@
+import { History } from "./Operations";
 import { AgentSettings } from "./Agents";
 import {
   Check,
@@ -366,6 +367,8 @@ export function Settings() {
     ),
     updates: (
       <>
+        <History />
+        <div className="py-3"><Button size="sm" onClick={() => useStore.getState().defer()}>{t("plan.reset")}</Button></div>
         <Row label={t("settings.checkEvery")} htmlFor={ids.check} help={t("settings.checkHelp")}>
           <select
             id={ids.check}

@@ -98,12 +98,12 @@ export function formatBytes(n: number): string {
 
 /** Moved and removed skills can't be updated in place: they're reinstalled from the new location or uninstalled. */
 export function canUpdate(i: Item) {
-  if (i.readOnly) return false;
+  if (i.readOnly || (i.source === "skillsCli" && !i.meta["Links to"])) return false;
   return (i.source === "marketplace" || i.source === "skillsCli") && i.status !== "moved" && i.status !== "removed" && i.status !== "builtIn";
 }
 
 export function canReinstall(i: Item) {
-  if (i.readOnly) return false;
+  if (i.readOnly || (i.source === "skillsCli" && !i.meta["Links to"])) return false;
   return i.status === "moved" && i.source === "skillsCli";
 }
 
@@ -113,7 +113,7 @@ export function canToggle(i: Item) {
 }
 
 export function canUninstall(i: Item) {
-  if (i.readOnly) return false;
+  if (i.readOnly || (i.source === "skillsCli" && !i.meta["Links to"])) return false;
   return !managedElsewhere(i) && i.status !== "builtIn";
 }
 
@@ -122,7 +122,7 @@ export function uninstallEffect(i: Item): string {
     case "marketplace":
       return t("uninstall.marketplace");
     case "skillsCli":
-      return t("uninstall.skillsCli");
+      return t("plan.unlink");
     case "local":
     case "project":
       return t("uninstall.folder");

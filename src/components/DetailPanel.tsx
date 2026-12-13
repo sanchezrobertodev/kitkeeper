@@ -261,6 +261,10 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
             </Button>
           )}
         </div>}
+        {item.status === "updateAvailable" && item.latest && !item.readOnly && !item.deferred && <div className="mb-4 flex flex-wrap gap-2">
+            <Button size="sm" variant="ghost" onClick={() => useStore.getState().defer(item)}>{t("plan.skip")}</Button>
+            <Button size="sm" variant="ghost" onClick={() => useStore.getState().defer(item, 7)}>{t("plan.snooze")}</Button>
+        </div>}
         <Bindings item={item} />
         {error && (
           <p role="alert" className="mb-4 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-[13px] text-danger">

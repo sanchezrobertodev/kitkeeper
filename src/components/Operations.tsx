@@ -1,0 +1,110 @@
+import { useEffect, useState } from "react";
+import { GitBranch, Undo2 } from "lucide-react";
+import { api, errorText } from "../api";
+import { useT } from "../i18n";
+import { clients } from "../lib/inventory";
+import { useStore } from "../store";
+import type { Binding, Operation, Preview, SkillCandidate } from "../types";
+import { Button, Modal } from "./ui";
+
+export function PreviewDialog({ plan }: { plan: Preview }) {
+  const t = useT();
+  const close = () => useStore.getState().confirm(null);
+  return <Modal wide focusTitle onClose={close} title={t("plan.title")} footer={<>
+    <Button onClick={close}>{t("common.cancel")}</Button>
+    <Button variant="primary" onClick={() => void useStore.getState().applyPlan(plan)}>{t("plan.apply")}</Button>
+  </>}>
+    <ul className="divide-y divide-border text-[13px]">
+      {plan.rows.map((r) => <li key={r.id} className="space-y-1.5 py-3 first:pt-0">
+        <div className="flex items-start justify-between gap-4">
+          <strong className="break-all">{r.name}</strong>
+          <span className="shrink-0 text-accent">{t(`queue.action.${r.action}`)}</span>
+        </div>
+        <p className={r.clients.length > 1 ? "text-warn" : "text-muted"}>
+          {r.clients.map((a) => clients[a]).join(" · ")} · {r.scope === "global" ? t("agents.global") : r.scope}
+        </p>
+        {r.path && <code className="block break-all text-xs">{r.path}</code>}
+        {(r.version || r.next) && <p className="break-all font-mono text-xs">{r.version ?? "—"} → {r.next ?? "—"}</p>}
+        <p className="text-xs text-muted">{t(`plan.${r.effect}`)}</p>
+        {r.archive && <p className="break-all text-xs text-muted">{t("plan.archive")} · {r.archive}</p>}
+        {r.deleteData && <p className="text-xs text-danger">{t("plan.data")}</p>}
+      </li>)}
+    </ul>
+  </Modal>;
+}
+
+export function CodexControl({ binding }: { binding: Binding }) {
+  const t = useT();
+  const scanned = useStore((s) => s.scannedAt);
+  const scope = useStore((s) => s.scope);
+  const run = useStore((s) => s.run);
+  const [undo, setUndo] = useState<string | null>(null);
+  const available = scope.agent === "codex" && binding.agent === "codex" && !binding.project
+    && binding.origin !== "admin" && binding.observation.result !== "unknown";
+  useEffect(() => {
+    let current = true;
+    if (available) api.undoTarget().then((path) => { if (current) setUndo(path); }, () => setUndo(null));
+    return () => { current = false; };
+  }, [available, scanned]);
+  if (!available) return <p className="mt-1 text-muted">{t("tray.readOnly")}</p>;
+  const disabled = binding.observation.result === "disabled";
+  const toggle = (prefix: string) => void run([{ itemId: prefix + binding.path, action: disabled ? "enable" : "disable" }]);
+  return <div className="mt-2 flex flex-wrap gap-2">
+    <Button size="sm" onClick={() => toggle("codex:")}>{t(disabled ? "plan.enable" : "plan.disable")}</Button>
+    {undo === binding.path && <Button size="sm" onClick={() => toggle("undo:")}><Undo2 className="size-3.5" />{t("plan.undoLabel")}</Button>}
+  </div>;
+}
+
+export function FindSkills() {
+  const t = useT();
+  const [url, setUrl] = useState("");
+  const [show, setShow] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [failure, setFailure] = useState("");
+  const [items, setItems] = useState<SkillCandidate[]>([]);
+  const run = useStore((s) => s.run);
+  const load = async () => {
+    setLoading(true); setFailure(""); setItems([]);
+    try {
+      const found = await api.standaloneSkills(url);
+      setItems(found);
+      if (!found.length) setFailure(t("plan.none"));
+    } catch (e) { setFailure(errorText(e)); }
+    finally { setLoading(false); }
+  };
+  return <>
+    <Button size="sm" onClick={() => setShow(true)}><GitBranch className="size-3.5" />{t("plan.find")}</Button>
+    {show && <Modal wide title={t("plan.find")} onClose={() => setShow(false)}>
+      <p className="mb-3 text-sm text-muted">{t("plan.findHelp")}</p>
+      <form className="mb-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); void load(); }}>
+        <input type="url" aria-label="GitHub" required placeholder="https://github.com/owner/repo" value={url} disabled={loading}
+          className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-sm"
+          onChange={(e) => {setUrl(e.target.value); setItems([]); setFailure("");}} />
+        <Button type="submit" disabled={loading || !url}>{t(loading ? "detail.loading" : "plan.inspect")}</Button>
+      </form>
+      {failure && <p role="alert" className="text-sm text-warn">{failure}</p>}
+      {items.map((i) => <details key={i.id} open={items.length === 1} className="border-t border-border py-3">
+        <summary className="cursor-pointer text-sm font-semibold">{i.name} · {i.revision.slice(0, 7)}</summary>
+        <p className="my-2 break-all text-xs text-muted">{i.source}</p>
+        <pre className="mb-3 max-h-60 overflow-auto rounded-lg bg-surface-2 p-3 text-xs whitespace-pre-wrap break-all">{i.content}</pre>
+        <Button onClick={() => { setShow(false); void run([{ itemId: i.id, action: "install" }]); }}>{t("plan.title")}</Button>
+      </details>)}
+    </Modal>}
+  </>;
+}
+
+export function History() {
+  const t = useT();
+  const scanned = useStore((s) => s.scannedAt);
+  const [entries, setEntries] = useState<Operation[]>([]);
+  useEffect(() => { void api.operationHistory().then(setEntries); }, [scanned]);
+  if (!entries.length) return null;
+  return <details className="border-t border-border py-3 text-[13px]">
+    <summary className="cursor-pointer">{t("plan.history")}</summary>
+    {entries.slice(-30).reverse().map((e, index) => <div key={index} className="mt-3">
+      <p>{t(`queue.action.${e.action}`)} · {e.name} · {t(`queue.state.${e.state}`)}</p>
+      <p className="break-all text-xs text-muted">{new Date(e.at).toLocaleString()} · {e.path || e.scope}</p>
+      {e.archive && <code className="block break-all text-xs text-muted">{e.archive}</code>}
+    </div>)}
+  </details>;
+}

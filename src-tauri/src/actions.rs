@@ -11,7 +11,7 @@ use crate::model::{CheckInfo, Item, Kind, Source};
 use crate::proc;
 
 /// The `skills` CLI major version these flags were written against.
-const SKILLS_CLI: &str = "skills@1";
+const SKILLS_CLI: &str = "skills@1.10.1";
 const ACTION_TIMEOUT: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,6 +94,19 @@ pub enum Plan {
         cwd: Option<PathBuf>,
     },
     Trash(PathBuf),
+    Codex {
+        file: PathBuf,
+        enabled: bool,
+        undo: bool,
+    },
+    Standalone {
+        destination: PathBuf,
+        content: String,
+    },
+    Unlink {
+        link: PathBuf,
+        target: PathBuf,
+    },
 }
 
 fn valid_plugin_id(s: &str) -> bool {
@@ -113,7 +126,9 @@ fn valid_repo(s: &str) -> bool {
 }
 
 fn valid_skill_name(s: &str) -> bool {
-    !s.is_empty() && !s.starts_with('-') && s.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+    !matches!(s, "" | "." | "..")
+        && !s.starts_with('-')
+        && s.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
 }
 
 /// The repo a skill update came from, when it can share one `skills update` run with the other
@@ -159,8 +174,16 @@ pub fn plan(item: &Item, req: &ActionRequest) -> Result<Plan, String> {
             let from = item.upstream.as_ref().map(|u| &u.repo).or(repo.as_ref());
             let args: Vec<&str> = match req.action {
                 Action::Update => vec!["--yes", SKILLS_CLI, "update", name, "-g", "-y"],
-                // Only unlink from Claude Code; other agents that share the skill keep it.
-                Action::Uninstall => vec!["--yes", SKILLS_CLI, "remove", name, "-g", "-a", "claude-code", "-y"],
+                // skills@1.10.1 remove -a claude-code can delete the shared folder and lock entry.
+                Action::Uninstall => {
+                    let link = crate::paths::user_skills_dir().join(name);
+                    let target = crate::paths::agents_skills_dir().join(name);
+                    if item.path.as_deref().map(std::path::Path::new) != Some(link.as_path()) {
+                        return Err("Unrecognized Claude skill path".into());
+                    }
+                    verify_link(&link, &target)?;
+                    return Ok(Plan::Unlink { link, target });
+                }
                 Action::Reinstall => {
                     let repo = from.ok_or("Only skills installed from GitHub can be reinstalled")?;
                     if !valid_repo(repo) {
@@ -193,7 +216,7 @@ pub fn plan(item: &Item, req: &ActionRequest) -> Result<Plan, String> {
         (Kind::Skill, Source::Local | Source::Project) => match req.action {
             Action::Uninstall => {
                 let path = PathBuf::from(item.path.as_deref().ok_or("Skill has no folder")?);
-                if std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
+                if is_link(&path) {
                     return Err(
                         "This skill is a link to another folder; remove it with the tool that created it".into(),
                     );
@@ -269,6 +292,39 @@ fn plugin_plan(item: &Item, req: &ActionRequest) -> Result<Plan, String> {
     })
 }
 
+pub(crate) fn is_link(path: &std::path::Path) -> bool {
+    let Ok(meta) = path.symlink_metadata() else {
+        return false;
+    };
+    #[cfg(windows)]
+    if std::os::windows::fs::MetadataExt::file_attributes(&meta) & 0x400 != 0 {
+        return true;
+    }
+    meta.is_symlink()
+}
+
+pub(crate) fn verify_link(link: &std::path::Path, target: &std::path::Path) -> Result<(), String> {
+    let bad = "Expected a Claude link to the shared skill. No files were removed.";
+    if !is_link(link)
+        || is_link(target)
+        || !target.join("SKILL.md").is_file()
+        || link.canonicalize().map_err(|_| bad)? != target.canonicalize().map_err(|_| bad)?
+        || link.parent().and_then(|p| p.canonicalize().ok()) == target.parent().and_then(|p| p.canonicalize().ok())
+    {
+        return Err(bad.into());
+    }
+    Ok(())
+}
+
+fn unlink(link: &std::path::Path, target: &std::path::Path) -> Result<(), String> {
+    verify_link(link, target)?;
+    #[cfg(windows)]
+    let result = std::fs::remove_dir(link);
+    #[cfg(not(windows))]
+    let result = std::fs::remove_file(link);
+    result.map_err(|e| e.to_string())
+}
+
 pub enum Finished {
     Success(Option<String>),
     Failed(String),
@@ -277,6 +333,15 @@ pub enum Finished {
 
 pub async fn execute(plan: Plan, mut on_line: impl FnMut(&str)) -> Finished {
     match plan {
+        Plan::Codex { .. } | Plan::Standalone { .. } => {
+            Finished::Failed("A reviewed local operation is required".into())
+        }
+        Plan::Unlink { link, target } => match unlink(&link, &target) {
+            Ok(()) => Finished::Success(Some(
+                "Unlinked from Claude Code. The shared folder and lock entry were kept.".into(),
+            )),
+            Err(e) => Finished::Failed(e),
+        },
         Plan::Trash(path) => match trash::delete(&path) {
             Ok(()) => Finished::Success(Some(format!("Moved {} to the trash", path.display()))),
             Err(e) => Finished::Failed(format!("Could not move to trash: {e}")),
@@ -454,8 +519,26 @@ mod tests {
         assert!(plan(&plugin("user", Source::Marketplace), &r).is_err());
     }
 
-    #[test]
-    fn skills_cli_uninstall_only_unlinks_claude() {
+    #[cfg(windows)]
+    async fn make_junction(target: &std::path::Path, link: &std::path::Path) {
+        let output = crate::proc::run(
+            "node",
+            &[
+                "-e",
+                "require('fs').symlinkSync(process.argv[1],process.argv[2],'junction')",
+                target.to_str().unwrap(),
+                link.to_str().unwrap(),
+            ],
+            None,
+            std::time::Duration::from_secs(10),
+        )
+        .await
+        .unwrap();
+        assert!(output.success(), "{}", output.stderr);
+    }
+
+    #[tokio::test]
+    async fn skills_cli_uninstall_only_unlinks_claude() {
         let mut item = Item::new("skill:a".into(), Kind::Skill, Source::SkillsCli, "a".into());
         item.check = CheckInfo::SkillsCli {
             name: "a".into(),
@@ -463,10 +546,35 @@ mod tests {
             skill_path: "SKILL.md".into(),
             folder_hash: None,
         };
-        let Plan::Cli { args, .. } = plan(&item, &req(Action::Uninstall)).unwrap() else {
-            panic!()
-        };
-        assert!(args.windows(2).any(|w| w == ["-a", "claude-code"]));
+        assert!(plan(&item, &req(Action::Uninstall)).is_err());
+        let temp = tempfile::tempdir().unwrap();
+        let link = temp.path().join("claude/a");
+        let target = temp.path().join("agents/a");
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(target.join("SKILL.md"), "shared").unwrap();
+        assert!(unlink(&target, &target).is_err());
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        #[cfg(windows)]
+        make_junction(&target, &link).await;
+        let other = temp.path().join("other");
+        std::fs::create_dir(&other).unwrap();
+        std::fs::write(other.join("SKILL.md"), "untouched").unwrap();
+        verify_link(&link, &target).unwrap();
+        let before = crate::operations::stamp(&link).unwrap();
+        unlink(&link, &target).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&other, &link).unwrap();
+        #[cfg(windows)]
+        make_junction(&other, &link).await;
+        assert_ne!(before, crate::operations::stamp(&link).unwrap());
+        assert!(unlink(&link, &target).is_err());
+        assert_eq!(std::fs::read_to_string(link.join("SKILL.md")).unwrap(), "untouched");
+        let target = other;
+        unlink(&link, &target).unwrap();
+        assert!(link.symlink_metadata().is_err());
+        assert!(target.join("SKILL.md").is_file());
     }
 
     #[test]
@@ -488,7 +596,7 @@ mod tests {
         let Plan::Cli { args, .. } = plan_skill_updates([&a, &b].into_iter()).unwrap() else {
             panic!()
         };
-        assert_eq!(args.join(" "), "--yes skills@1 update a b -g -y");
+        assert_eq!(args.join(" "), "--yes skills@1.10.1 update a b -g -y");
         assert!(plan_skill_updates([&skill("-x", Some("o/r"))].into_iter()).is_err());
     }
 
@@ -508,7 +616,7 @@ mod tests {
         };
         assert_eq!(
             args(&item).unwrap(),
-            "--yes skills@1 add old/repo -s a -g -a claude-code -y"
+            "--yes skills@1.10.1 add old/repo -s a -g -a claude-code -y"
         );
         item.upstream = Some(crate::model::Upstream {
             repo: "new-owner/repo".into(),

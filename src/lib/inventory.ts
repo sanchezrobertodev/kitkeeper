@@ -1,5 +1,19 @@
 import type { Agent, Binding, Inventory, Item, Installation, Settings } from "../types";
 
+const deferredKey = "kitkeeper.deferred.v1";
+function deferrals(): Record<string, { version: string; until: number }> {
+  try { return JSON.parse(localStorage.getItem(deferredKey) || "{}") ?? {}; } catch { return {}; }
+}
+
+export function setDeferral(item?: Item, days?: number) {
+  const saved = deferrals();
+  if (!item) localStorage.removeItem(deferredKey);
+  else if (item.latest) {
+    saved[item.id] = { version: item.latest, until: days ? Date.now() + days * 86400000 : 0 };
+    localStorage.setItem(deferredKey, JSON.stringify(saved));
+  }
+}
+
 export type Client = Agent | "desktop" | "all";
 export type Scope = { agent: Client; project: string; filter: "any" | "shared" | "copies" };
 export const initialScope: Scope = { agent: "claude", project: "*", filter: "any" };
@@ -51,13 +65,16 @@ export function projectInventory(raw: Item[], inventory: Inventory | undefined, 
     if (install.bindings.some((b) => inScope(b.project, scope.project))) copies.set(install.name, (copies.get(install.name) ?? 0) + 1);
   }
   const rows: Item[] = [];
+  const saved = deferrals();
   for (const i of raw) {
     if (!inScope(i.meta.Project, scope.project)) continue;
     const agent = i.source === "desktop" ? "desktop" : "claude";
     if (scope.agent !== agent && scope.agent !== "all") continue;
     const installation = byId.get(i.id);
     if (scope.agent === "all" && installation) continue;
-    rows.push({ ...i, installation, readOnly: scope.agent !== "claude" });
+    const d = saved[i.id];
+    const deferred = !!(d && d.version === i.latest && (!d.until || d.until > Date.now()));
+    rows.push({ ...i, deferred, installation, readOnly: scope.agent !== "claude" });
   }
   if (scope.agent !== "claude" && scope.agent !== "desktop") {
     for (const install of installs) {

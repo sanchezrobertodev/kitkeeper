@@ -50,8 +50,7 @@ pub fn scan(settings: &Settings, warnings: &mut Vec<String>) -> Vec<Item> {
     items
 }
 
-/// The skills Claude Code loads from ~/.claude/skills. A lockfile entry without a folder here isn't one: uninstalling
-/// for Claude Code (`skills remove -a claude-code`) removes only the link and keeps ~/.agents/skills for other agents.
+/// Claude Code loads folders here. The shared installer lock may outlive a Claude link.
 pub(crate) fn user_skills(dir: &Path, lock: &HashMap<String, LockEntry>) -> Vec<Item> {
     skill_dirs(dir).iter().map(|d| user_skill(d, lock)).collect()
 }
@@ -90,7 +89,7 @@ fn base_item(dir: &Path, id: String, source: Source) -> Item {
     if fm.name.is_some_and(|n| n != folder) {
         item.meta.insert("Folder".into(), folder);
     }
-    if std::fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink())
+    if crate::actions::is_link(dir)
         && let Ok(target) = std::fs::read_link(dir)
     {
         item.meta.insert("Links to".into(), target.display().to_string());
@@ -136,7 +135,10 @@ fn user_skill(dir: &Path, lock: &HashMap<String, LockEntry>) -> Item {
     item.scope = Some("global".into());
     // A real folder where the CLI's link should be: updates go to ~/.agents/skills and Claude Code keeps this copy.
     let managed = paths::agents_skills_dir().join(&folder);
-    let is_link = std::fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink());
+    let is_link = crate::actions::is_link(dir);
+    if crate::actions::verify_link(dir, &managed).is_err() {
+        item.meta.remove("Links to");
+    }
     if !is_link && dir != managed && managed.is_dir() && folders_differ(dir, &managed) {
         item.issues.push(health::issue(
             "link-replaced",

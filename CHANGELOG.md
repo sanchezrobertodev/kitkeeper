@@ -8,13 +8,16 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ### Added
 
-- Browse local Codex and Cursor skills alongside Claude Code. Choose an agent and project, inspect shared folders and separate copies, and see which other agents a Claude update could affect. The new views are read-only.
-
+- Review targets before applying changes and see recent results in Settings. Undo the most recent personal Codex skill toggle if the configuration is unchanged.
+- Inspect single-file skills from public GitHub repositories in Discover. Skip a version or snooze updates for seven days.
+- Browse local Codex and Cursor skills alongside Claude Code. Choose an agent and project, inspect shared folders and separate copies, and see which other agents a Claude update could affect.
 - Update reviews show pending, flagged and unknown changes. Only completed checks without flags are preselected. Install reviews also ask before proceeding with flagged or unverified contents.
 - Settings shows the dates covered by local usage history and lets you pause indexing, clear the index or rebuild it. Clean Up hides unused suggestions when history is limited or unavailable.
 - Compare skill folders, including scripts and references, before removing a possible duplicate.
 
 ### Fixed
+
+- Removing a verified Claude skill link preserves the shared folder and installer lock. Separate copies are protected from installer actions. Removing a skill that disappeared upstream saves a local archive first.
 
 - Library actions follow visible results. Optional columns adapt to the available space, and narrow windows return to the same row after closing details.
 - Manual updates and incomplete checks are visible separately from automatic updates. Plugins with inline hooks are protected from unused suggestions.

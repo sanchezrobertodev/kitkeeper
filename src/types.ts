@@ -46,6 +46,7 @@ export interface Inventory {
 export interface Item {
   installation?: Installation;
   readOnly?: boolean;
+  deferred?: boolean;
   id: string;
   kind: Kind;
   source: Source;
@@ -121,6 +122,22 @@ export interface CheckResult {
 
 export type Action = "update" | "enable" | "disable" | "uninstall" | "reinstall" | "install";
 
+export interface PreviewRow {
+  id: string;
+  name: string;
+  action: Action;
+  scope: string;
+  path: string | null;
+  clients: Agent[];
+  version: string | null;
+  next: string | null;
+  archive?: string | null;
+  effect: "cli" | "unlink" | "toggle" | "undo" | "add" | "trash" | "archive";
+  deleteData: boolean;
+}
+export interface Preview { id: number; rows: PreviewRow[] }
+export interface SkillCandidate { id: string; name: string; source: string; content: string; revision: string }
+export interface Operation { id: string; name: string; action: Action; scope: string; state: Exclude<JobState, "log">; at: number; path: string | null; archive?: string | null }
 export interface ActionRequest {
   itemId: string;
   action: Action;

@@ -28,7 +28,7 @@ Closing the window keeps Kitkeeper in the tray (menu bar on macOS), so scheduled
 | Marketplace plugin | `claude plugin list --json` + `~/.claude/plugins/installed_plugins.json` | Refreshes the catalogs that changed upstream (`git ls-remote` per marketplace, then `claude plugin marketplace update <name>`), then compares semver. If the plugin has no version, it compares the installed commit (git) or the plugin's files with the catalog copy | `claude plugin update/enable/disable/uninstall` |
 | Org-synced plugin | same | Shown as **Managed** | enable/disable only |
 | Built-in plugin (`name@builtin`) | same | Shown as **Built in**: it ships with Claude Code and updates with it | enable/disable only |
-| `skills` CLI skill | `~/.agents/.skill-lock.json` | Compares the lockfile's folder hash with the folder's current git tree hash on GitHub (one API call per repo) | `npx skills@1 update <names> -g -y`, one run per repository, uninstall unlinks from Claude Code only (`-a claude-code`) |
+| `skills` CLI skill | `~/.agents/.skill-lock.json` | Compares the lockfile's folder hash with the folder's current git tree hash on GitHub (one API call per repo) | `npx skills@1.10.1 update <names> -g -y` for compatible batches. Uninstall directly removes a verified Claude link and preserves the shared skill and lock entry. |
 | Local / project skill | `SKILL.md` folders | **Untracked**, unless the skill ships a `skill-release.json` update manifest | Uninstall moves the folder to the OS trash |
 
 A check runs at launch when your check interval (daily or weekly) has passed, or something is new or couldn't be checked last time, then on that schedule, after updates, installs and reinstalls, and when you press **Check updates** or F5. The last check's results are saved, so a launch shows them right away.
@@ -83,7 +83,8 @@ Use one heading per release with the version in it (`## 1.4.0`, `## [1.4.0] - 20
 
 Use **Settings → Agents** to include or exclude local scanners. Add working directories under **Project folders**. In the Library, select a client and a project to see global skills plus relevant project additions. **Shared** groups paths that resolve to the same folder across agents. **Different copies** finds separate folders with the same skill name, even when their contents happen to match.
 
-- Claude Code keeps its existing controls. Claude Desktop plugins are shown separately. **All agents**, Codex, Cursor and Desktop are read-only. Use **Available to** to inspect the paths behind each skill.
+- Claude Code keeps its existing controls. Claude Desktop plugins are shown separately. Use **Available to** to inspect skill paths. The Codex view offers reviewed personal skill overrides and one-step Undo. Project bindings, **All agents**, Cursor and Desktop remain read-only.
+- Review the affected clients, revisions and paths before applying changes. **Settings** shows local operation history. **Discover → Skill from GitHub** can inspect and install a standalone Markdown skill into your personal Claude folder. See [supported operations and recovery](docs/reviewed-operations.md).
 - **Found on disk** is evidence of a local file. The client may still ignore it because of trust, settings or version differences. No agent server is launched by the new adapters. See the [discovery notes and checks](docs/agent-discovery.md).
 - Usage, cleanup recommendations and context estimates are specific to Claude Code. Other clients do not inherit them.
 

@@ -1,17 +1,20 @@
 mod actions;
 mod agents;
 mod catalog;
+mod codex_edit;
 mod compare;
 mod cost;
 mod health;
 mod logs;
 mod mcp;
 mod model;
+mod operations;
 mod paths;
 mod proc;
 mod scan;
 mod selfupdate;
 mod settings;
+mod standalone;
 mod tray;
 mod updates;
 mod usage;
@@ -32,10 +35,11 @@ use tauri_plugin_opener::OpenerExt;
 
 use actions::{ActionRequest, Finished, JobEvent, JobState, LastRun};
 use logs::Area;
-use model::{CheckInfo, CheckResult, Item, Kind, ScanResult, Status, Verdict, now_ms};
+use model::{CheckResult, Item, Kind, ScanResult, Status, Verdict, now_ms};
 use settings::Settings;
 
 struct AppState {
+    operations: operations::Book,
     items: Mutex<Vec<Item>>,
     settings: Mutex<Settings>,
     settings_file: PathBuf,
@@ -257,30 +261,67 @@ fn set_autostart(app: AppHandle, on: bool) -> Result<(), String> {
     if on { launcher.enable() } else { launcher.disable() }.map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn preview_actions(app: AppHandle, requests: Vec<ActionRequest>) -> Result<operations::Preview, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let live = operations::Live::read(&state);
+        let changes = requests
+            .into_iter()
+            .map(|req| live.resolve(&state, &req).map(|(_, _, row)| (req, row)))
+            .collect::<Result<Vec<_>, _>>()?;
+        state.operations.issue(changes)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn undo_target(state: State<'_, AppState>) -> Option<String> {
+    codex_edit::undo_target(
+        &state.operations.data,
+        &paths::AgentRoots::local().codex.join("config.toml"),
+    )
+}
+
+#[tauri::command]
+fn operation_history(state: State<'_, AppState>) -> Vec<operations::Entry> {
+    state.operations.history()
+}
+
+#[tauri::command]
+async fn standalone_skills(state: State<'_, AppState>, url: String) -> Result<Vec<standalone::Candidate>, String> {
+    let found = standalone::list(&url).await?;
+    *state.operations.candidates.lock().unwrap() = found.iter().map(|c| (c.id.clone(), c.clone())).collect();
+    Ok(found)
+}
+
 /// Queues the jobs; they report through `job` events. Skill updates from one repo share one run
 /// (`actions::shared_run`), and each still has its own job.
 #[tauri::command]
-async fn run_actions(app: AppHandle, state: State<'_, AppState>, requests: Vec<ActionRequest>) -> Result<(), String> {
-    let mut batches: Vec<Vec<(ActionRequest, Item)>> = Vec::new();
-    for req in requests {
-        // A plugin to install isn't in the scan yet: its job item comes from the marketplace's catalog.
-        let item = match req.action {
-            actions::Action::Install => catalog::install_item(&req.item_id)?,
-            _ => state.item(&req.item_id)?,
-        };
+async fn run_actions(app: AppHandle, state: State<'_, AppState>, plan_id: u64) -> Result<(), String> {
+    let mut batches: Vec<Vec<(ActionRequest, Item, operations::Row)>> = Vec::new();
+    for (req, row) in state.operations.take(plan_id)? {
+        let item = state
+            .item(&req.item_id)
+            .unwrap_or_else(|_| Item::new(req.item_id.clone(), Kind::Skill, model::Source::Local, row.name.clone()));
         let repo = actions::shared_run(&item, &req).map(str::to_string);
-        let joins = batches
-            .iter_mut()
-            .find(|b| repo.is_some() && actions::shared_run(&b[0].1, &b[0].0) == repo.as_deref());
+        let joins = batches.iter_mut().find(|b| {
+            repo.is_some()
+                && row.scope == b[0].2.scope
+                && row.clients == b[0].2.clients
+                && actions::shared_run(&b[0].1, &b[0].0) == repo.as_deref()
+        });
         match joins {
-            Some(batch) => batch.push((req, item)),
-            None => batches.push(vec![(req, item)]),
+            Some(batch) => batch.push((req, item, row)),
+            None => batches.push(vec![(req, item, row)]),
         }
     }
     for batch in batches {
+        let rows = batch.iter().map(|(_, _, r)| r.clone()).collect();
         let jobs = batch
             .into_iter()
-            .map(|(req, item)| {
+            .map(|(req, item, _)| {
                 let event = JobEvent {
                     job_id: state.next_job.fetch_add(1, Ordering::Relaxed),
                     item_id: item.id.clone(),
@@ -296,27 +337,47 @@ async fn run_actions(app: AppHandle, state: State<'_, AppState>, requests: Vec<A
             })
             .collect();
         let generation = *state.cancel.borrow();
-        tauri::async_runtime::spawn(run_jobs(app.clone(), jobs, generation));
+        tauri::async_runtime::spawn(run_jobs(app.clone(), jobs, rows, generation));
     }
     Ok(())
 }
 
 /// Runs one job, or skill updates that share a run: every line and the result go to each of them.
-async fn run_jobs(app: AppHandle, mut jobs: Vec<(JobEvent, ActionRequest, Item)>, generation: u64) {
+async fn run_jobs(
+    app: AppHandle,
+    jobs: Vec<(JobEvent, ActionRequest, Item)>,
+    rows: Vec<operations::Row>,
+    generation: u64,
+) {
     let state = app.state::<AppState>();
     let _guard = state.action_lock.lock().await;
     let mut stop = state.cancel.subscribe();
-    let plan = match jobs.as_mut_slice() {
-        [(_, req, item)] => {
-            // The data folder may have filled since the scan or while this job waited for the lock;
-            // decide --keep-data on what's there now.
-            if let CheckInfo::Plugin { plugin_id, .. } = &item.check {
-                item.data_bytes = paths::plugin_data_size(plugin_id);
+    let plan = (|| {
+        let live = operations::Live::read(&state);
+        let mut plans = jobs
+            .iter()
+            .zip(&rows)
+            .map(|((_, req, _), row)| live.verify(&state, req, row))
+            .collect::<Result<Vec<_>, _>>()?;
+        let plan = if plans.len() == 1 {
+            plans.pop().unwrap()
+        } else {
+            actions::plan_skill_updates(jobs.iter().map(|(.., item)| item))?
+        };
+        state.operations.record(&rows, JobState::Running)?;
+        if *stop.borrow() == generation {
+            for row in &rows {
+                row.archive()?;
             }
-            actions::plan(item, req)
+            if rows.iter().any(|r| r.archive.is_some()) {
+                let fresh = operations::Live::read(&state);
+                for ((_, req, _), row) in jobs.iter().zip(&rows) {
+                    fresh.verify(&state, req, row)?;
+                }
+            }
         }
-        shared => actions::plan_skill_updates(shared.iter().map(|(.., item)| item)),
-    };
+        Ok::<_, String>(plan)
+    })();
     let area = Area::from(jobs[0].0.action);
     let name = jobs
         .iter()
@@ -338,6 +399,7 @@ async fn run_jobs(app: AppHandle, mut jobs: Vec<(JobEvent, ActionRequest, Item)>
         }
     };
     let mut lines = Vec::new();
+    let launched = plan.is_ok() && *stop.borrow() == generation;
     let finished = match plan {
         _ if *stop.borrow() != generation => None,
         Ok(plan) => {
@@ -347,18 +409,40 @@ async fn run_jobs(app: AppHandle, mut jobs: Vec<(JobEvent, ActionRequest, Item)>
                     actions::Plan::Cli { program, args, .. } => {
                         format!("{name}: $ {program} {}", args.join(" "))
                     }
+                    actions::Plan::Codex { .. } | actions::Plan::Standalone { .. } => {
+                        format!("{name}: applying reviewed local change")
+                    }
+                    actions::Plan::Unlink { .. } => format!("{name}: unlink from Claude Code"),
                     actions::Plan::Trash(path) => format!("{name}: moving {} to the trash", path.display()),
                 },
             );
             emit(JobState::Running, None, None, None);
-            let run = actions::execute(plan, |l| {
-                lines.push(l.to_string());
-                emit(JobState::Log, Some(l.to_string()), None, None)
-            });
-            // Dropping the run kills its whole process tree (proc::run_streaming).
-            tokio::select! {
-                f = run => Some(f),
-                _ = stop.wait_for(|g| *g != generation) => None,
+            let local = match &plan {
+                actions::Plan::Codex { file, enabled, undo } => Some(codex_edit::apply(
+                    &state.operations.data,
+                    &paths::AgentRoots::local().codex.join("config.toml"),
+                    file,
+                    *enabled,
+                    *undo,
+                    &rows[0].config,
+                )),
+                actions::Plan::Standalone { destination, content } => Some(standalone::install(destination, content)),
+                _ => None,
+            };
+            if let Some(result) = local {
+                Some(match result {
+                    Ok(()) => Finished::Success(None),
+                    Err(e) => Finished::Failed(e),
+                })
+            } else {
+                let run = actions::execute(plan, |l| {
+                    lines.push(l.to_string());
+                    emit(JobState::Log, Some(l.to_string()), None, None)
+                });
+                tokio::select! {
+                    f = run => Some(f),
+                    _ = stop.wait_for(|g| *g != generation) => None,
+                }
             }
         }
         Err(e) => Some(Finished::Failed(e)),
@@ -382,17 +466,41 @@ async fn run_jobs(app: AppHandle, mut jobs: Vec<(JobEvent, ActionRequest, Item)>
     }
     lines.drain(..lines.len().saturating_sub(actions::MAX_LOG_LINES));
     let finished_at = now_ms();
-    state.remember_runs(jobs.iter().map(|(event, ..)| {
-        let run = LastRun {
-            action: event.action,
-            state: job_state,
-            message: message.clone(),
-            lines: lines.clone(),
-            finished_at,
+    let mut finished_runs = vec![];
+    let mut events = vec![];
+    for ((event, ..), row) in jobs.iter().zip(&rows) {
+        let (outcome, note) = if launched {
+            row.outcome(&paths::skill_lock_file(), job_state)
+        } else {
+            (job_state, None)
         };
-        (event.item_id.clone(), run)
-    }));
-    emit(job_state, None, message, confirm);
+        let detail = note.or_else(|| message.clone());
+        finished_runs.push((
+            event.item_id.clone(),
+            LastRun {
+                action: event.action,
+                state: outcome,
+                message: detail.clone(),
+                lines: lines.clone(),
+                finished_at,
+            },
+        ));
+        if let Err(e) = state.operations.record(std::slice::from_ref(row), outcome) {
+            logs::warn(area, format!("Cannot save job outcome: {e}"));
+        }
+        events.push(JobEvent {
+            state: outcome,
+            line: None,
+            message: detail,
+            confirm: confirm.clone(),
+            ..event.clone()
+        });
+    }
+    state.remember_runs(finished_runs);
+    state.operations.release(&rows);
+    for event in events {
+        let _ = app.emit("job", event);
+    }
 }
 
 #[tauri::command]
@@ -838,6 +946,7 @@ pub fn run() {
                 .and_then(|v| serde_json::from_value(v).ok())
                 .unwrap_or_default();
             app.manage(AppState {
+                operations: operations::Book::new(&data_dir),
                 items: Mutex::new(Vec::new()),
                 settings: Mutex::new(Settings::load(&settings_file)),
                 settings_file,
@@ -887,6 +996,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             scan,
             check_updates,
+            preview_actions,
+            standalone_skills,
+            operation_history,
+            undo_target,
             run_actions,
             open_item_folder,
             open_item_repo,

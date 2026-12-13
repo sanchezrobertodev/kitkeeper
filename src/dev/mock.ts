@@ -37,6 +37,12 @@ const scenario = import.meta.env.MODE === "test" ? new URLSearchParams(location.
 let failedLookup = false;
 let checkedOnce = false;
 const fixtureRequests: ActionRequest[] = [];
+let previewId = 0;
+let prepared: ActionRequest[] = [];
+let mockInstalled = false;
+const simulatedSettings = new Map<string, boolean>();
+const sampleSkill = { name: "release-notes", source: "example/tools/skills/release-notes/SKILL.md", id: "standalone:example",
+  revision: "e11af3a", content: "---\nname: release-notes\ndescription: Draft release notes from reviewed changes.\n---\nSummarize the changes for users." };
 if (scenario) Object.assign(window, { fixtureRequests });
 
 const snapshots = import.meta.glob<{ default: CheckResult }>("./snapshot.json");
@@ -368,8 +374,13 @@ export const mockApi = {
         ? { ...i, status: p.status, latest: p.latest, statusDetail: p.statusDetail, upstream: p.upstream }
         : { ...i, status: "unchecked", latest: null, statusDetail: null };
     });
+    if (mockInstalled && items[0]) items.push({ ...items[0], id: "skill:release-notes", name: sampleSkill.name, source: "local", kind: "skill", status: "untracked", latest: null });
     if (settings.excludedAgents?.includes("claude")) items = [];
-    return { items, inventory: fixtureInventory(scenario, settings.excludedAgents), warnings: [], scannedAt: Date.now(), checkedAt: null };
+    const inventory = fixtureInventory(scenario, settings.excludedAgents);
+    for (const i of inventory?.installations ?? []) for (const b of i.bindings) {
+      if (b.agent === "codex" && simulatedSettings.has(b.path)) b.observation.result = simulatedSettings.get(b.path) ? "found" : "disabled";
+    }
+    return { items, inventory, warnings: [], scannedAt: Date.now(), checkedAt: null };
   },
   checkUpdates: async (): Promise<CheckResult> => {
     await wait(scenario ? 20 : 1200);
@@ -380,7 +391,30 @@ export const mockApi = {
     return { items, warnings: [], checkedAt: Date.now() };
   },
   // Jobs run one after another, 1.2 s each, like the real queue.
-  runActions: async (requests: ActionRequest[]) => {
+  standaloneSkills: async () => [sampleSkill],
+  undoTarget: async () => [...simulatedSettings.keys()].pop() ?? null,
+  operationHistory: async () => [],
+  previewActions: async (requests: ActionRequest[]) => {
+    prepared = requests;
+    return { id: ++previewId, rows: requests.map((r) => {
+      const item = items.find((i) => i.id === r.itemId);
+      const toggle = /^(codex|undo):/.test(r.itemId);
+      const adding = r.itemId === sampleSkill.id;
+      const path = toggle ? r.itemId.slice(r.itemId.indexOf(":") + 1) + "/SKILL.md" : adding ? "~/.claude/skills/release-notes" : item?.path;
+      return { id: r.itemId, name: item?.name ?? (adding ? sampleSkill.name : path?.split("/").slice(-2)[0] ?? r.itemId),
+        action: r.action, path, scope: item?.scope ?? "global", clients: toggle ? ["codex"] : r.itemId === "docs" && scenario === "agents" ? ["claude", "codex", "cursor"] : ["claude"],
+        version: item?.version, next: adding ? sampleSkill.revision : item?.latest, deleteData: r.deleteData,
+        effect: toggle ? r.itemId.startsWith("undo:") ? "undo" : "toggle" : adding ? "add" : item?.source === "skillsCli" && r.action === "uninstall" ? "unlink" : "cli" };
+    }) };
+  },
+  runActions: async (id: number) => {
+    if (id !== previewId || !prepared.length) throw new Error("Stale plan");
+    const requests = prepared;
+    prepared = [];
+    for (const r of requests) {
+      if (/^(codex|undo):/.test(r.itemId)) simulatedSettings.set(r.itemId.slice(r.itemId.indexOf(":") + 1), r.action === "enable");
+      if (r.itemId === sampleSkill.id) mockInstalled = true;
+    }
     if (scenario) fixtureRequests.push(...requests);
     stopped = false;
     requests.forEach((r, n) => {

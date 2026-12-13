@@ -8,7 +8,7 @@ export function fixtureItems(scenario: string): Item[] {
     id: "", kind: "skill", name: "", source: "skillsCli", description: "Review project changes and prepare a concise summary.",
     version: "1.2.0", latest: "1.3.0", status: "updateAvailable", statusDetail: null, scope: "global", enabled: null,
     path: null, repoUrl: null, origin: "example/skills", installedAt: "2024-01-01", updatedAt: null,
-    children: [], notes: [], meta: {}, dataBytes: null, isMod: false, byAnthropic: false,
+    children: [], notes: [], meta: { "Links to": "~/.agents/skills/example" }, dataBytes: null, isMod: false, byAnthropic: false,
     cost: { total: 60, parts: [] }, issues: [], upstream: null,
   };
   const updates = names.map((name) => ({ ...base, name, id: name }));

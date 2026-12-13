@@ -1,3 +1,4 @@
+import { PreviewDialog } from "./Operations";
 import { ExternalLink, Gauge, LoaderCircle, Plus, PowerOff, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, errorText } from "../api";
@@ -369,6 +370,8 @@ export function ConfirmDialogs() {
   const confirmation = useStore((s) => s.confirmation);
   if (!confirmation) return null;
   switch (confirmation.type) {
+    case "preview":
+      return <PreviewDialog plan={confirmation.plan} />;
     case "update":
       return <ReviewSheet key={confirmation.items.map((i) => i.id).join("\n")} items={confirmation.items} />;
     case "uninstall":
