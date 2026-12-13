@@ -30,7 +30,7 @@ export type Screen = "overview" | "library" | "discover" | "cleanup" | "mcp" | "
 export type SettingsSection = "general" | "appearance" | "updates" | "projects" | "agents" | "about";
 
 export type Confirmation =
-  | { type: "preview"; plan: Preview }
+  | { type: "preview"; plan: Preview; submitted?: (jobs: Record<string, number>) => void }
   | { type: "update"; items: Item[] }
   | { type: "uninstall"; items: Item[] }
   | { type: "install"; entry: CatalogEntry }
@@ -96,7 +96,7 @@ interface State extends Prefs {
   /** Rescans, then checks for updates: always with `check: true`; with "due", when the interval has passed or an item has no verdict yet. */
   refresh: (opts?: { check?: boolean | "due" }) => Promise<void>;
   checkUpdates: () => Promise<void>;
-  run: (requests: ActionRequest[]) => Promise<void>;
+  run: (requests: ActionRequest[], submitted?: (jobs: Record<string, number>) => void) => Promise<void>;
   stop: () => Promise<void>;
   loadUsage: () => Promise<void>;
   loadMcp: () => Promise<void>;
@@ -478,7 +478,7 @@ export const useStore = create<State>((set, get) => {
       }
     },
 
-    run: async (requests) => {
+    run: async (requests, submitted) => {
       const scope = get().scope;
       const codex = scope.agent === "codex" && requests.every((r) => /^(codex|undo):/.test(r.itemId));
       if (get().previewing || (scope.agent !== "claude" && !codex) || requests.some((r) => r.itemId.startsWith("installation:"))) return;
@@ -488,7 +488,7 @@ export const useStore = create<State>((set, get) => {
       set({ previewing: true });
       try {
         const plan = await api.previewActions(requests);
-        if (get().scope === scope && !get().confirmation) set({ confirmation: { type: "preview", plan } });
+        if (get().scope === scope && !get().confirmation) set({ confirmation: { type: "preview", plan, submitted } });
       } catch (e) {
         set({ error: errorText(e) });
       } finally {
@@ -501,7 +501,8 @@ export const useStore = create<State>((set, get) => {
       if (current?.type !== "preview" || current.plan !== plan) return;
       set({ confirmation: null });
       try {
-        await api.runActions(plan.id);
+        const jobs = await api.runActions(plan.id);
+        current.submitted?.(jobs);
         get().setPanel({ open: true, tab: "activity" });
       } catch (e) {
         set({ error: errorText(e) });

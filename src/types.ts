@@ -142,6 +142,7 @@ export interface ActionRequest {
   itemId: string;
   action: Action;
   acceptCommand?: string;
+  expectedEnabled?: boolean;
   /** Uninstall only: also delete the plugin's saved data. */
   deleteData?: boolean;
 }

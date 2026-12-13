@@ -34,6 +34,8 @@ pub struct ActionRequest {
     pub action: Action,
     /// sha256 of a marketplace-declared install command the user has reviewed and accepted.
     pub accept_command: Option<String>,
+    /// Profiles must still match the state observed before review.
+    pub expected_enabled: Option<bool>,
     /// Uninstall only: also delete the plugin's saved data. Kept unless the user ticked this.
     #[serde(default)]
     pub delete_data: bool,
@@ -437,6 +439,7 @@ mod tests {
             item_id: String::new(),
             action,
             accept_command: None,
+            expected_enabled: None,
             delete_data: false,
         }
     }
