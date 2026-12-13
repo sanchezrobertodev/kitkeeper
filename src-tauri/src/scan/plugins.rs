@@ -71,11 +71,15 @@ pub async fn list_from_cli() -> Result<Vec<CliPlugin>, String> {
 
 pub async fn scan(warnings: &mut Vec<String>) -> Vec<Item> {
     let installed = read_installed();
-    let listed = match list_from_cli().await {
-        Ok(list) => list,
-        Err(e) => {
-            warnings.push(format!("{e}. Showing plugins from installed_plugins.json instead."));
-            fallback_list(&installed)
+    let listed = if proc::resolve("claude").is_none() {
+        fallback_list(&installed)
+    } else {
+        match list_from_cli().await {
+            Ok(list) => list,
+            Err(e) => {
+                warnings.push(format!("{e}. Showing plugins from installed_plugins.json instead."));
+                fallback_list(&installed)
+            }
         }
     };
     let built_in: Vec<String> = listed

@@ -54,8 +54,8 @@ export function ContextMenu({ target, onClose }: { target: MenuTarget; onClose: 
     },
     // The way into multi-select for the mouse, besides Ctrl- and Shift-click.
     one && !selected.has(one.id) && { label: t("menu.select"), icon: SquareCheck, act: () => toggleSelected(one.id) },
-    one?.path && { label: t("menu.openFolder"), icon: FolderOpen, act: () => attempt(() => api.openFolder(one.id)) },
-    one?.repoUrl && { label: t("menu.openRepo"), icon: ExternalLink, act: () => attempt(() => api.openRepo(one.id)) },
+    one?.path && !one.readOnly && { label: t("menu.openFolder"), icon: FolderOpen, act: () => attempt(() => api.openFolder(one.id)) },
+    one?.repoUrl && !one.readOnly && { label: t("menu.openRepo"), icon: ExternalLink, act: () => attempt(() => api.openRepo(one.id)) },
     removable.length && { label: label("menu.uninstall", "menu.uninstallMany", removable.length), icon: Trash2, danger: true, act: () => confirm({ type: "uninstall", items: removable }) },
   ].filter((e): e is Entry => !!e);
 

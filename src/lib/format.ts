@@ -98,18 +98,22 @@ export function formatBytes(n: number): string {
 
 /** Moved and removed skills can't be updated in place: they're reinstalled from the new location or uninstalled. */
 export function canUpdate(i: Item) {
+  if (i.readOnly) return false;
   return (i.source === "marketplace" || i.source === "skillsCli") && i.status !== "moved" && i.status !== "removed" && i.status !== "builtIn";
 }
 
 export function canReinstall(i: Item) {
+  if (i.readOnly) return false;
   return i.status === "moved" && i.source === "skillsCli";
 }
 
 export function canToggle(i: Item) {
+  if (i.readOnly) return false;
   return i.kind === "plugin" && i.enabled !== null && i.source !== "desktop";
 }
 
 export function canUninstall(i: Item) {
+  if (i.readOnly) return false;
   return !managedElsewhere(i) && i.status !== "builtIn";
 }
 

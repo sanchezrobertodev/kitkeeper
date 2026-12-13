@@ -171,9 +171,13 @@ fn totals<'a>(files: impl Iterator<Item = &'a FileState>) -> HashMap<&'a str, Co
     totals
 }
 
-/// A project's skills only load in sessions inside that project, so only those sessions count.
+/// A project's skills and plugins only load in sessions inside that project, so only those sessions count.
 fn usage_for(item: &Item, index: &Index, root: &Path, all: &HashMap<&str, Counts>, today: u32) -> Usage {
-    let Some(project) = item.meta.get("Project").filter(|_| item.source == Source::Project) else {
+    let Some(project) = item
+        .meta
+        .get("Project")
+        .filter(|_| item.source == Source::Project || item.kind == Kind::Plugin)
+    else {
         return credit(item, all, today);
     };
     let project = transcript_folder(project);

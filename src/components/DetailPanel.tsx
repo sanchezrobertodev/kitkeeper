@@ -1,3 +1,4 @@
+import { Bindings, DiskStatus } from "./Agents";
 import { Bot, Copy, Download, ExternalLink, FolderOpen, Hammer, Info, Plug, Power, PowerOff, RotateCcw, ScrollText, SquareTerminal, Star, Trash2, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { api, errorText } from "../api";
@@ -147,7 +148,7 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
       if (restore) requestAnimationFrame(() => document.getElementById("library-grid")?.focus({ preventScroll: true }));
     };
   }, [overlay, closeDetail]);
-  const alsoBy = alsoIn(item, items);
+  const alsoBy = item.readOnly ? [] : alsoIn(item, items);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -190,7 +191,7 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
             {item.byAnthropic && <AnthropicMark className="size-4" />}
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <StatusBadge status={item.status} checking={busy === "checking"} />
+            {item.readOnly ? <DiskStatus item={item} /> : <StatusBadge status={item.status} checking={busy === "checking"} />}
             {item.enabled === false && <span className="text-xs text-muted">{t("detail.disabled")}</span>}
           </div>
         </div>
@@ -213,7 +214,7 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
         )}
         <UpstreamNote item={item} onError={setError} />
 
-        <div className="mb-5 flex flex-wrap gap-2">
+        {!item.readOnly && <div className="mb-5 flex flex-wrap gap-2">
           {canUpdate(item) && (
             <Button
               size="sm"
@@ -259,7 +260,8 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
               {t("detail.uninstall")}
             </Button>
           )}
-        </div>
+        </div>}
+        <Bindings item={item} />
         {error && (
           <p role="alert" className="mb-4 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-[13px] text-danger">
             {error}
@@ -267,7 +269,7 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
         )}
 
         {/* For a pending update, what changed comes first. */}
-        {item.status === "updateAvailable" && <ChangelogPanel item={item} />}
+        {!item.readOnly && item.status === "updateAvailable" && <ChangelogPanel item={item} />}
 
         {item.description && <Description key={item.id} text={item.description} />}
 
@@ -297,22 +299,26 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
         <IssueList item={item} />
 
         <CostSection item={item} />
-        <UsageSection item={item} />
+        {!item.readOnly && <UsageSection item={item} />}
 
         <dl className="mb-6 grid grid-cols-[104px_1fr] gap-x-3 gap-y-2 text-[13px]">
           <Fact label={t("detail.type")}>{kindLabel[item.kind]}</Fact>
-          <Fact label={t("detail.source")}>
-            <span title={sourceHelp[item.source]}>{sourceLabel[item.source]}</span>
-          </Fact>
-          {item.origin && <Fact label={item.kind === "plugin" ? t("source.marketplace") : t("detail.from")} mono>{item.origin}</Fact>}
-          {item.scope && <Fact label={t("detail.scope")}>{item.scope}</Fact>}
+          {(!item.installation || !item.readOnly) && (
+            <>
+              <Fact label={t("detail.source")}>
+                <span title={sourceHelp[item.source]}>{sourceLabel[item.source]}</span>
+              </Fact>
+              {item.origin && <Fact label={item.kind === "plugin" ? t("source.marketplace") : t("detail.from")} mono>{item.origin}</Fact>}
+              {item.scope && <Fact label={t("detail.scope")}>{item.scope}</Fact>}
+            </>
+          )}
           <Fact label={t("detail.version")} mono>
             {knownVersion(item.version) ?? "—"}
           </Fact>
           {item.latest && <Fact label={t("detail.latest")} mono>{item.latest}</Fact>}
           {item.installedAt && <Fact label={t("detail.installed")}>{fullDate(item.installedAt)}</Fact>}
           {item.updatedAt && item.updatedAt !== item.installedAt && <Fact label={t("detail.updated")}>{fullDate(item.updatedAt)}</Fact>}
-          {Object.entries(item.meta).map(([k, v]) => (
+          {!item.readOnly && Object.entries(item.meta).map(([k, v]) => (
             <Fact key={k} label={k} mono>
               {v}
             </Fact>
@@ -331,10 +337,10 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
           </div>
         )}
 
-        <ReadmeSection item={item} />
+        {!item.readOnly && <ReadmeSection item={item} />}
         <LastRunSection item={item} finished={finished} />
 
-        {item.status !== "updateAvailable" && showsChangelog(item) && <ChangelogPanel item={item} />}
+        {!item.readOnly && item.status !== "updateAvailable" && showsChangelog(item) && <ChangelogPanel item={item} />}
 
         <ChildGroups items={item.children} />
       </div>

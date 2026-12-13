@@ -1,3 +1,4 @@
+import { ReadOnlySummary, ScopeBar } from "./components/Agents";
 import { CircleAlert, Info, RotateCcw, TriangleAlert, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
@@ -72,7 +73,8 @@ export default function App() {
   const screen = useStore((s) => s.screen);
   const usage = useStore((s) => s.usage);
   const favorites = useStore((s) => s.favorites);
-  const top = useStore((s) => s.filterPlacement) === "top";
+  const readOnly = useStore((s) => s.scope.agent !== "claude");
+  const top = useStore((s) => s.filterPlacement) === "top" || readOnly;
   const shortList = useStore((s) => s.shortList);
   const workspace = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(false);
@@ -102,7 +104,7 @@ export default function App() {
     [theme, palette, accent],
   );
 
-  const twice = useMemo(() => loadsTwice(items), [items]);
+  const twice = useMemo(() => loadsTwice(readOnly ? [] : items), [items, readOnly]);
   const rows = useMemo(
     () => sortItems(items.filter((i) => matches(i, filters, query, { usage, favorites, twice })), sort.key, sort.desc, usage),
     [items, filters, query, sort, usage, favorites, twice],
@@ -121,6 +123,7 @@ export default function App() {
       <Rail />
       <main className="relative flex min-w-0 flex-1 flex-col">
         <Toolbar />
+        {screen !== "settings" && <ScopeBar />}
         <AppUpdateBanner />
         {error && (
           <Banner tone="danger" onDismiss={() => useStore.setState({ error: null })}>
@@ -146,12 +149,14 @@ export default function App() {
         )}
         {screen === "library" ? (
           <div className={cx("flex min-h-0 flex-1 gap-3 pb-4", top ? "flex-col px-5" : "pr-5")}>
-            {top ? <FilterBar /> : <FilterSidebar />}
+            {!readOnly && (top ? <FilterBar /> : <FilterSidebar />)}
             <div ref={workspace} className="relative flex min-h-0 min-w-0 flex-1 gap-3">
               <ItemList covered={!!active && !wide} rows={rows} twice={twice} short={shortList && !!active && wide} />
               {active && <DetailPanel key={active.id} item={active} overlay={!wide} />}
             </div>
           </div>
+        ) : readOnly && screen !== "settings" ? (
+          <ReadOnlySummary />
         ) : screen === "overview" ? (
           <Overview />
         ) : screen === "discover" ? (

@@ -52,7 +52,7 @@ pub fn scan(settings: &Settings, warnings: &mut Vec<String>) -> Vec<Item> {
 
 /// The skills Claude Code loads from ~/.claude/skills. A lockfile entry without a folder here isn't one: uninstalling
 /// for Claude Code (`skills remove -a claude-code`) removes only the link and keeps ~/.agents/skills for other agents.
-fn user_skills(dir: &Path, lock: &HashMap<String, LockEntry>) -> Vec<Item> {
+pub(crate) fn user_skills(dir: &Path, lock: &HashMap<String, LockEntry>) -> Vec<Item> {
     skill_dirs(dir).iter().map(|d| user_skill(d, lock)).collect()
 }
 

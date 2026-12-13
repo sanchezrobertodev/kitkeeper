@@ -192,7 +192,7 @@ for (const scenario of ["variant", "identical"]) {
       await remove.click();
       await expect(page.getByRole("dialog")).toBeVisible();
     } else {
-      await expect(page.getByText(/Different copies/)).toBeVisible();
+      await expect(page.getByRole("complementary").getByText(/Different copies/)).toBeVisible();
       await expect(remove).toHaveCount(0);
       await expect(grid(page).getByText("87", { exact: true })).toBeVisible();
       await capture(page, "different-scripts");

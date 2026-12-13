@@ -1,3 +1,4 @@
+import { ClientLabel, DiskStatus } from "./Agents";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, CircleAlert, CircleCheck, Columns3, Copy, Download, FilterX, Power, PowerOff, Star, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -241,6 +242,7 @@ function StatusCell({ item, busy }: { item: Item; busy: boolean }) {
   const t = useT();
   const checking = useStore((s) => s.busy === "checking");
   const confirm = useStore((s) => s.confirm);
+  if (item.readOnly) return <DiskStatus item={item} />;
   if (updatable([item]).length)
     return (
       <button
@@ -328,7 +330,7 @@ function BulkBar({ items }: { items: Item[] }) {
       <span className="mr-2 text-[13px] font-medium" aria-live="polite">
         {t("list.selected", { count: items.length })}
       </span>
-      <Button
+      {!items[0]?.readOnly && <><Button
         size="sm"
         variant="update"
         disabled={!toUpdate.length}
@@ -360,7 +362,7 @@ function BulkBar({ items }: { items: Item[] }) {
       <Button size="sm" variant="danger" disabled={!removable.length} onClick={() => confirm({ type: "uninstall", items: removable })}>
         <Trash2 aria-hidden className="size-3.5" />
         {t("list.uninstall")}
-      </Button>
+      </Button></>}
       <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setSelected([])}>
         <X aria-hidden className="size-3.5" />
         {t("list.clearSelection")}
@@ -391,6 +393,7 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
   const t = useT();
   const busy = useStore((s) => s.busy);
   const total = useStore((s) => s.items.length);
+  const readOnly = useStore((s) => s.scope.agent !== "claude");
   const selected = useStore((s) => s.selected);
   const activeId = useStore((s) => s.activeId);
   const setActive = useStore((s) => s.setActive);
@@ -436,13 +439,13 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
   // Checkboxes show only once something is selected (Ctrl- or Shift-click, Space, Ctrl+A or the row menu).
   const selecting = selectedRows.length > 0;
   const cols = useMemo(() => {
-    const next = new Set(short ? [] : columns);
+    const next = new Set(short ? [] : readOnly ? columns.filter((c) => c === "type" || c === "version") : columns);
     for (const key of ["installed", "updated", "lastUsed", "source", "version", "type", "cost", "uses"] as const) {
       if (layout(next, selecting).minWidth <= available) break;
       next.delete(key);
     }
     return next;
-  }, [columns, short, selecting, available]);
+  }, [columns, short, selecting, available, readOnly]);
   const { grid, minWidth } = layout(cols, selecting);
   const favoritesOnly = filters.flags.length === 1 && filters.flags[0] === "favorite";
 
@@ -594,7 +597,7 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
               <FilterX aria-hidden className="size-8 text-muted" />
               <p className="font-medium">{total ? t("list.noMatch") : t("list.empty")}</p>
               <p className="max-w-sm text-[13px] text-muted">
-                {total ? t("list.noMatchHint") : t("list.emptyHint")}
+                {total ? t("list.noMatchHint") : t(readOnly ? "agents.help" : "list.emptyHint")}
               </p>
               {total > 0 && (
                 <Button size="sm" onClick={clearFilters}>
@@ -679,7 +682,7 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
                         <StarButton item={item} shown={isCurrent} />
                       </div>
                       {/* Compact rows leave it to the name's tooltip, and to screen readers. */}
-                      <p className={compact ? "sr-only" : "truncate pl-6 text-xs text-muted"}>{item.description ?? t("list.noDescription")}</p>
+                      <p className={compact ? "sr-only" : "truncate pl-6 text-xs text-muted"}>{(item.readOnly || (item.installation?.bindings.length ?? 0) > 1) && <><ClientLabel item={item} /> · </>}{item.description ?? t("list.noDescription")}</p>
                     </div>
                     {before
                       .filter((c) => cols.has(c))

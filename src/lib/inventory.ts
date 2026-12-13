@@ -1,0 +1,79 @@
+import type { Agent, Binding, Inventory, Item, Installation, Settings } from "../types";
+
+export type Client = Agent | "desktop" | "all";
+export type Scope = { agent: Client; project: string; filter: "any" | "shared" | "copies" };
+export const initialScope: Scope = { agent: "claude", project: "*", filter: "any" };
+export const clients = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", desktop: "Claude Desktop" };
+
+export function choices(raw: Item[], inventory: Inventory | undefined, settings: Settings): Client[] {
+  const detected = inventory?.detected ?? ["claude"];
+  const enabled: Client[] = detected.filter((a) => !settings.excludedAgents?.includes(a));
+  if (raw.some((i) => i.source === "desktop")) enabled.push("desktop");
+  if (enabled.length > 1) enabled.push("all");
+  return enabled;
+}
+
+export function projects(raw: Item[], inventory: Inventory | undefined, settings: Settings) {
+  return [...new Set([...settings.projects, ...raw.map((i) => i.meta.Project),
+    ...(inventory?.installations.flatMap((i) => i.bindings.map((b) => b.project)) ?? [])].filter((p): p is string => !!p))].sort();
+}
+
+function inScope(folder: string | null | undefined, project: string) {
+  if (!folder || project === "*") return true;
+  const normalize = (s: string) => (s.includes("\\") ? s.split("\\").join("/").toLowerCase() : s).replace(/\/+$/, "") + "/";
+  return !!project && normalize(project).startsWith(normalize(folder));
+}
+
+export function activeBindings(installation: Installation, scope: Scope) {
+  return installation.bindings.filter((b) => (scope.agent === "all" || b.agent === scope.agent) && inScope(b.project, scope.project));
+}
+
+export const agentsOf = (i?: Installation) => [...new Set(i?.bindings.map((b) => b.agent) ?? [])];
+
+function readOnlyItem(installation: Installation, binding: Binding): Item {
+  const { name, description, version } = installation;
+  return {
+    id: "installation:" + installation.id, name, description, version, installation, readOnly: true,
+    kind: "skill", source: binding.project ? "project" : "local", path: binding.path, origin: binding.origin,
+    scope: binding.project ? "project" : "global", meta: binding.project ? { Project: binding.project } : {},
+    status: "untracked", enabled: null, latest: null, statusDetail: null, repoUrl: null, installedAt: null,
+    updatedAt: null, children: [], notes: [], dataBytes: null, isMod: false, byAnthropic: false, cost: null, issues: [], upstream: null,
+  };
+}
+
+// Keep Claude IDs for its jobs, favorites and verdicts. Foreign paths never become action IDs.
+export function projectInventory(raw: Item[], inventory: Inventory | undefined, scope: Scope) {
+  const installs = inventory?.installations ?? [];
+  const byId = new Map<string, Installation>();
+  const copies = new Map<string, number>();
+  for (const install of installs) {
+    for (const b of install.bindings) if (b.itemId) byId.set(b.itemId, install);
+    if (install.bindings.some((b) => inScope(b.project, scope.project))) copies.set(install.name, (copies.get(install.name) ?? 0) + 1);
+  }
+  const rows: Item[] = [];
+  for (const i of raw) {
+    if (!inScope(i.meta.Project, scope.project)) continue;
+    const agent = i.source === "desktop" ? "desktop" : "claude";
+    if (scope.agent !== agent && scope.agent !== "all") continue;
+    const installation = byId.get(i.id);
+    if (scope.agent === "all" && installation) continue;
+    rows.push({ ...i, installation, readOnly: scope.agent !== "claude" });
+  }
+  if (scope.agent !== "claude" && scope.agent !== "desktop") {
+    for (const install of installs) {
+      const [binding] = activeBindings(install, scope);
+      if (binding) rows.push(readOnlyItem(install, binding));
+    }
+  }
+  if (scope.filter === "shared") return rows.filter((i) => agentsOf(i.installation).length > 1);
+  if (scope.filter === "copies") return rows.filter((i) => i.installation && (copies.get(i.name) ?? 0) > 1);
+  return rows;
+}
+
+export function scanView(raw: Item[], inventory: Inventory | undefined, scope: Scope, settings: Settings) {
+  const agents = choices(raw, inventory, settings);
+  const agent = agents.includes(scope.agent) ? scope.agent : agents[0] ?? "all";
+  const project = !scope.project || projects(raw, inventory, settings).includes(scope.project) ? scope.project : "*";
+  const next = { ...scope, agent, project };
+  return { raw, inventory, scope: next, items: projectInventory(raw, inventory, next) };
+}

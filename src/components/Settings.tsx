@@ -1,3 +1,4 @@
+import { AgentSettings } from "./Agents";
 import {
   Check,
   ExternalLink,
@@ -32,6 +33,7 @@ const sections: { id: SettingsSection; label: TKey; icon: typeof Info }[] = [
   { id: "general", label: "settings.general", icon: SlidersHorizontal },
   { id: "appearance", label: "settings.appearance", icon: PaletteIcon },
   { id: "updates", label: "settings.updates", icon: RefreshCw },
+  { id: "agents", label: "agents.title", icon: Folders },
   { id: "projects", label: "settings.projects", icon: Folders },
   { id: "about", label: "settings.about", icon: Info },
 ];
@@ -391,9 +393,10 @@ export function Settings() {
         </div>
       </>
     ),
+    agents: <AgentSettings change={change} />,
     projects: (
       <div className="py-3">
-        <p className="mb-3 text-xs text-muted">{t("settings.projectsHelp")}</p>
+        <p className="mb-3 text-xs text-muted">{t("agents.projectHelp")}</p>
         {settings.projects.length > 0 ? (
           <ul className="mb-3 divide-y divide-border rounded-md border border-border">
             {settings.projects.map((p) => (

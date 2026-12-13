@@ -31,7 +31,7 @@ import type {
   UsageReport,
 } from "../types";
 
-import { fixtureItems } from "./fixture";
+import { fixtureItems, fixtureInventory } from "./fixture";
 
 const scenario = import.meta.env.MODE === "test" ? new URLSearchParams(location.search).get("case") ?? "normal" : null;
 let failedLookup = false;
@@ -368,7 +368,8 @@ export const mockApi = {
         ? { ...i, status: p.status, latest: p.latest, statusDetail: p.statusDetail, upstream: p.upstream }
         : { ...i, status: "unchecked", latest: null, statusDetail: null };
     });
-    return { items, warnings: [], scannedAt: Date.now(), checkedAt: null };
+    if (settings.excludedAgents?.includes("claude")) items = [];
+    return { items, inventory: fixtureInventory(scenario, settings.excludedAgents), warnings: [], scannedAt: Date.now(), checkedAt: null };
   },
   checkUpdates: async (): Promise<CheckResult> => {
     await wait(scenario ? 20 : 1200);
