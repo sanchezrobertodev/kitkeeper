@@ -6,6 +6,8 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-12
+
 ### Added
 
 - **A blue check marks what Anthropic makes,** in the Library, its side panel, Discover and the install review; hover it to read "Made by Anthropic". It shows on plugins built into Claude Code, skills from Anthropic's GitHub, and plugins that name Anthropic as their author when they're synced to you or come from a marketplace on Anthropic's GitHub. Partners' plugins in Anthropic's official marketplace don't get it.
@@ -290,7 +292,8 @@ First release of Skillshelf, a desktop app for the skills and plugins you've ins
 - Filter, sort and search by type, status, source, marketplace/repo and on/off state.
 - Enable/disable plugins, uninstall items (always with a confirmation), and open an item's folder or source repo.
 
-[Unreleased]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.10.0...v0.11.0
