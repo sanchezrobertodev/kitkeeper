@@ -6,6 +6,10 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+### Fixed
+
+- **Discover shows that it's loading, and loads faster.** While Kitkeeper read your marketplaces, Discover showed an empty list with every count at 0. It now shows placeholder rows and a spinner meanwhile, and reads the plugins on several threads, about three times faster.
+
 ## [0.14.0] - 2026-12-12
 
 ### Added

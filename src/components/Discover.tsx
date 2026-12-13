@@ -117,6 +117,29 @@ const columns =
 const rowCls = "col-span-full grid grid-cols-subgrid items-center px-4";
 const categoryCell = "hidden max-w-36 min-w-0 items-center gap-1.5 text-xs text-muted @min-[56rem]:flex";
 
+/** A placeholder bar; callers add its size, corners and colour, as cx doesn't override classes. */
+const bar = "animate-pulse";
+const cell = `${bar} rounded bg-surface-2`;
+
+/** Stands in for the rows while the marketplaces are read, in the list's own columns. */
+function SkeletonRows() {
+  return (
+    <div aria-hidden className={cx(columns, "min-h-0 flex-1 content-start divide-y divide-border overflow-hidden")}>
+      {Array.from({ length: 12 }, (_, i) => (
+        <div key={i} className={cx(rowCls, "h-11")}>
+          <span className={cx(cell, "h-3", ["w-28", "w-36", "w-24"][i % 3])} />
+          <span className={cx(cell, "hidden h-2.5 w-20 @min-[56rem]:block")} />
+          <span className={cx(cell, "h-2.5", ["w-4/5", "w-3/5", "w-2/3", "w-1/2"][i % 4])} />
+          <span className={cx(cell, "h-2.5 w-8")} />
+          <span className={cx(cell, "h-2.5 w-6")} />
+          <span className="size-8" />
+          <span className={cx(bar, "h-7 w-16 rounded-lg bg-surface-2")} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // Memo: typing and job output re-render the list, and most rows haven't changed.
 const Row = memo(function Row({ entry, contents, installing, fresh, hidden }: { entry: CatalogEntry; contents: CatalogContents | null; installing: boolean; fresh: boolean; hidden: boolean }) {
   const t = useT();
@@ -245,6 +268,7 @@ export function Discover() {
     setMarketplaces([]);
   };
   const filtered = !!(categories.length || marketplaces.length || ws.length);
+  const loading = !catalog && !error;
   const summary = !catalog
     ? t("discover.loading")
     : filtered
@@ -289,7 +313,7 @@ export function Discover() {
               >
                 <Icon aria-hidden className="size-3.5 shrink-0 text-muted" />
                 <span className="min-w-0 flex-1 truncate">{label}</span>
-                <span className="font-mono text-xs text-muted tabular-nums">{viewCount(v)}</span>
+                {loading ? <span aria-hidden className={cx(bar, "h-2.5 w-4 rounded bg-border-strong")} /> : <span className="font-mono text-xs text-muted tabular-nums">{viewCount(v)}</span>}
               </button>
             ))}
           </div>
@@ -314,7 +338,8 @@ export function Discover() {
         )}
         <section aria-label={t("rail.discover")} className={cx(card, "@container flex min-h-0 flex-1 flex-col overflow-hidden")}>
           <div className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-2">
-            <p className="shrink-0 text-[13px] font-medium" aria-live="polite">
+            <p className="flex shrink-0 items-center gap-1.5 text-[13px] font-medium" aria-live="polite">
+              {loading && <LoaderCircle aria-hidden className="size-3.5 animate-spin text-muted" />}
               {summary}
             </p>
             <p className="min-w-0 flex-1 truncate text-xs text-muted" title={t("discover.hint")}>
@@ -332,6 +357,7 @@ export function Discover() {
               </select>
             </label>
           </div>
+          {loading && <SkeletonRows />}
           {catalog &&
             (catalog.length === 0 ? (
               <Empty icon={Compass} title={t("discover.empty")} hint={t("discover.emptyHint")} />
