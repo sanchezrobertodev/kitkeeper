@@ -1,4 +1,4 @@
-import { inScope } from "./inventory";
+import { inScope, projectKey } from "./inventory";
 import type { ActionRequest, Item, Job } from "../types";
 
 export type Target = { id: string; enabled: boolean; revision: string };
@@ -6,7 +6,7 @@ export type Profile = { name: string; budget: number; targets: Target[]; keep: s
 export type Receipt = { before: Target[]; submitted: Record<string, number> };
 // In memory only. A previous launch's job IDs cannot authorize an Undo.
 export const receipts = new Map<string, Receipt>();
-const key = (project: string) => "kitkeeper.profiles.v1.claude." + JSON.stringify(project);
+const key = (project: string) => "kitkeeper.profiles.v1.claude." + JSON.stringify(projectKey(project));
 
 export function profiles(project: string): Profile[] {
   try {
@@ -28,12 +28,12 @@ export function sessionItems(raw: Item[], project: string) {
 
 export function editable(i: Item, project: string) {
   if (i.kind !== "plugin" || i.source !== "marketplace" || typeof i.enabled !== "boolean" || i.readOnly) return false;
-  return project ? i.meta.Project === project && (i.scope === "project" || i.scope === "local")
+  return project ? !!i.meta.Project && projectKey(i.meta.Project) === projectKey(project) && (i.scope === "project" || i.scope === "local")
     : !i.meta.Project && i.scope === "user";
 }
 
 export function target(i: Item): Target {
-  return { id: i.id, enabled: i.enabled === true, revision: JSON.stringify([i.path, i.scope, i.meta.Project, i.origin, i.version]) };
+  return { id: i.id, enabled: i.enabled === true, revision: JSON.stringify([i.path, i.scope, projectKey(i.meta.Project), i.origin, i.version]) };
 }
 export function estimate(items: Item[], targets: Target[], keep: string[], project: string) {
   const desired = new Map(targets.map((t) => [t.id, t]));

@@ -1,6 +1,7 @@
 import { ChevronRight, Gauge, Trash2, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { useT } from "../i18n";
+import { projectKey } from "../lib/inventory";
 import { cx } from "../lib/cx";
 import { editable, estimate, profiles, receipts, sameScan, sessionItems, storeProfiles, target, undoable, type Profile, type Target } from "../lib/profiles";
 import { useStore, useBusyIds } from "../store";
@@ -25,7 +26,7 @@ export function SessionPlanner({ project }: { project: string }) {
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
   const model = estimate(items, targets, keep, project);
-  const undo = undoable(receipts.get(project), jobs, items, project);
+  const undo = undoable(receipts.get(projectKey(project)), jobs, items, project);
   const editableRows = model.rows.filter((r) => r.editableHere);
   const locked = busy || queued.size > 0 || checking;
   const conflict = !!model.missing.length;
@@ -65,7 +66,7 @@ export function SessionPlanner({ project }: { project: string }) {
       const before = next.filter((i) => requests.some((r) => r.itemId === i.id)).map(target);
       await fresh.run(requests, (submitted) => {
         select();
-        if (!reverse) receipts.set(project, { before, submitted });
+        if (!reverse) receipts.set(projectKey(project), { before, submitted });
       });
     } finally { setChecking(false); }
   };

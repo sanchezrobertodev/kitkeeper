@@ -111,3 +111,15 @@ test("Narrow project preview offers only the project switch and preserves the gl
   await expect(area.getByRole("switch",{name:/atlas/})).toBeChecked();
   await expect(area.getByText(/Undo profile changes/)).toHaveCount(0);
 });
+test("Project toggles require an exact normalized folder, excluding parent projects", () => {
+  const plugin = fixtureItems("profiles").find((i) => i.id === "team")!;
+  const selected = "C:\\Work\\Team\\";
+  const item = { ...plugin, meta: { Project: "c:/work/TEAM" } };
+  const parent = { ...item, id: "parent", meta: { Project: "C:/work" } };
+  const scoped = sessionItems([item, parent], selected);
+  expect(scoped).toHaveLength(2);
+  expect(scoped.filter((i) => editable(i, selected))).toEqual([item]);
+  expect(editable({ ...item, meta: { Project: "//host/share/Team" } }, "\\\\HOST\\share\\team")).toBe(true);
+  expect(editable({ ...item, meta: { Project: "/work/Team" } }, "/work/team")).toBe(false);
+  expect(editable(item, "C:/Work/Team/child")).toBe(false);
+});

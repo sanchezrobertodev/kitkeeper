@@ -32,15 +32,17 @@ export function projects(raw: Item[], inventory: Inventory | undefined, settings
     ...(inventory?.installations.flatMap((i) => i.bindings.map((b) => b.project)) ?? [])].filter((p): p is string => !!p))].sort();
 }
 
+export function projectKey(path: string) {
+  if (!path) return "";
+  // Claude stores slash-separated Windows paths. Compare both forms using Windows casing.
+  const windows = /^(?:[a-z]:[\\/]|[\\/]{2})/i.test(path);
+  const value = windows ? path.replace(/\\/g, "/").replace(/^\/\/\?\/UNC\//i, "//").replace(/^\/\/\?\//, "").toLowerCase() : path;
+  return value.replace(/\/+$/, "") + "/";
+}
+
 export function inScope(folder: string | null | undefined, project: string) {
   if (!folder || project === "*") return true;
-  const normalize = (path: string) => {
-    // Claude stores slash-separated Windows paths. Compare both forms using Windows casing.
-    const windows = /^(?:[a-z]:[\\/]|[\\/]{2})/i.test(path);
-    const value = windows ? path.replace(/\\/g, "/").replace(/^\/\/\?\/UNC\//i, "//").replace(/^\/\/\?\//, "").toLowerCase() : path;
-    return value.replace(/\/+$/, "") + "/";
-  };
-  return !!project && normalize(project).startsWith(normalize(folder));
+  return !!project && projectKey(project).startsWith(projectKey(folder));
 }
 
 export function activeBindings(installation: Installation, scope: Scope) {

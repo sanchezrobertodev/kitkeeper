@@ -1,3 +1,4 @@
+import { projectKey } from "./inventory";
 import type { Agent, Inventory, Item, Settings, ActionRequest } from "../types";
 
 export const agents: Agent[] = ["claude", "codex", "cursor"];
@@ -64,7 +65,7 @@ export function parseSetup(text: string): Setup {
 }
 
 export function compareSetup(incoming: Setup, current: ReturnType<typeof setup>, mapping: Record<string, string>) {
-  const key = (e: Entry, project: string | null) => JSON.stringify([e.agent, e.kind, e.name, e.source, e.origin, e.scope, project]);
+  const key = (e: Entry, project: string | null) => JSON.stringify([e.agent, e.kind, e.name, e.source, e.origin, e.scope, project ? projectKey(project) : project]);
   const index = new Map<string, number[]>();
   current.manifest.entries.forEach((e, i) => {
     const k = key(e, e.project ? current.projects[Number(e.project.slice(8)) - 1] : null);
