@@ -106,3 +106,16 @@ test("Restoring scan preferences requires explicit review and does not run insta
   await expect(cursor).not.toBeChecked();
   expect(await actions(page)).toEqual([]);
 });
+test("An individual plugin check works before any full Claude report", async ({ page }) => {
+  await start(page);
+  await page.getByText("MCP", { exact: true }).first().click();
+  const row = page.getByRole("listitem").filter({ has: page.getByText("plugin-notes", { exact: true }) });
+  await row.getByRole("button", { name: "Test connection to plugin-notes" }).click();
+  await expect(row.getByText("Connected", {exact:true})).toBeVisible();
+  await page.getByRole("combobox", { name: "Agents" }).selectOption("all");
+  await expect(row.getByText("Connected", {exact:true})).toBeVisible();
+  await page.getByText("Library", { exact: true }).first().click();
+  await page.getByText("MCP", { exact: true }).first().click();
+  await expect(row.getByText("Connected", {exact:true})).toBeVisible();
+  expect(await calls(page)).toEqual(["plugin:atlas-engineering-workflows:plugin-notes"]);
+});

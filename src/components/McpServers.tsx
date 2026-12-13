@@ -35,7 +35,7 @@ import { Button, card, IconButton } from "./ui";
 /** The name `claude mcp list` shows, which `claude mcp get` and `login` take. */
 const fullName = (s: McpServer) => (s.plugin ? `plugin:${s.plugin}:${s.name}` : s.claudeAi ? `claude.ai ${s.name}` : s.name);
 /** Servers you added can share a name across scopes and folders. */
-const rowKey = (s: McpServer) => JSON.stringify([s.agent ?? "claude", fullName(s), s.scope, s.folder, s.source ?? (s.plugin ? "plugin" : s.claudeAi ? "claude.ai" : s.scope === "project" ? ".mcp.json" : ".claude.json")]);
+export const rowKey = (s: McpServer) => JSON.stringify([s.agent ?? "claude", fullName(s), s.scope, s.folder, s.source ?? (s.plugin ? "plugin" : s.claudeAi ? "claude.ai" : s.scope === "project" ? ".mcp.json" : ".claude.json")]);
 export const sameServer = (a: McpServer, b: McpServer) => rowKey(a) === rowKey(b);
 /** The name its tools carry in transcripts (`mcp__<name>__tool`); connectors' don't match what the list shows. */
 export const usageKey = (s: McpServer) => (s.claudeAi || (s.agent && s.agent !== "claude") ? null : (s.plugin ? `plugin_${s.plugin}_${s.name}` : s.name).replace(/[^A-Za-z0-9_-]/g, "_"));
@@ -98,10 +98,13 @@ function ServerRow({ server: s, onMenu }: { server: McpServer; onMenu: ((x: numb
     setChecking(true);
     setError(null);
     try {
+      const scanned = useStore.getState().scannedAt;
       const r = await api.mcpCheck(fullName(s), s.scope ?? null, s.folder ?? null);
-      const { mcp, setMcp } = useStore.getState();
+      const { mcp, setMcp, scannedAt } = useStore.getState();
+      if (scannedAt !== scanned) return;
       if (mcp) setMcp({ ...mcp, servers: mcp.servers.map((x) => (sameServer(x, s) ? { ...x, ...r } : x)) });
-      useStore.setState((st) => ({ mcpConfigured: st.mcpConfigured?.map((x) => sameServer(x, s) ? { ...x, ...r } : x) ?? null }));
+      // A plugin can be present only in the inventory, before any full report exists.
+      useStore.setState((st) => ({ mcpIndividual: { ...st.mcpIndividual, [rowKey(s)]: r } }));
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -232,6 +235,7 @@ export function McpServers() {
   const t = useT();
   const mcp = useStore((s) => s.mcp);
   const configured = useStore((s) => s.mcpConfigured);
+  const individual = useStore((s) => s.mcpIndividual);
   const rawQuery = useDeferredValue(useStore((s) => s.mcpQuery));
   const query = rawQuery.trim().toLowerCase();
   const setQuery = useStore((s) => s.setMcpQuery);
@@ -285,6 +289,7 @@ export function McpServers() {
     configured || busy
       ? [...base, ...pending.filter((p) => !base.some((b) => sameServer(b, p)))]
           .filter((s) => visible(s) && !off(s))
+          .map((s) => individual[rowKey(s)] ? { ...s, ...individual[rowKey(s)] } : s)
           .sort((a, b) => mcpMeta[a.state].order - mcpMeta[b.state].order || a.name.localeCompare(b.name) || (a.folder ?? "").localeCompare(b.folder ?? ""))
       : null;
 

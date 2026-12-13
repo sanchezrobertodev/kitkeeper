@@ -20,7 +20,7 @@ import {
   type SortKey,
   type Theme,
 } from "./lib/prefs";
-import type { ActionRequest, CatalogContents, CatalogEntry, Item, Job, JobEvent, McpReport, McpServer, Settings, TraySummary, Usage, UsageProgress, UsageReport } from "./types";
+import type { ActionRequest, CatalogContents, CatalogEntry, Item, Job, JobEvent, McpCheck, McpReport, McpServer, Settings, TraySummary, Usage, UsageProgress, UsageReport } from "./types";
 
 export type Busy = "idle" | "scanning" | "checking";
 import { clients, initialScope, projectInventory, scanView, setDeferral, type Scope } from "./lib/inventory";
@@ -72,6 +72,7 @@ interface State extends Prefs {
   mcp: McpReport | null;
   /** Passive configuration inventory for all included agents. */
   mcpConfigured: McpServer[] | null;
+  mcpIndividual: Record<string, McpCheck>;
   mcpBusy: boolean;
   mcpError: string | null;
   /** Plugins your marketplaces list; null until Discover first opens. */
@@ -279,6 +280,7 @@ export const useStore = create<State>((set, get) => {
     usageInfo: null,
     mcp: null,
     mcpConfigured: null,
+    mcpIndividual: {},
     mcpBusy: false,
     mcpError: null,
     catalog: null,
@@ -347,6 +349,7 @@ export const useStore = create<State>((set, get) => {
           ...(r.checkedAt !== s.checkedAt ? invalidateCatalog(s) : {}),
           ...(s.confirmation?.type === "update" ? { confirmation: keepReview(s, r.items) } : {}),
           ...view,
+          mcpIndividual: {},
           ...(view.scope.agent !== s.scope.agent ? { filters: emptyFilters, query: "", detailOpen: false } : {}),
           warnings: r.warnings,
           scannedAt: r.scannedAt,
@@ -379,7 +382,7 @@ export const useStore = create<State>((set, get) => {
       if (get().mcpBusy || get().scope.agent !== 'claude' || get().scope.project !== '*') return;
       set({ mcpBusy: true, mcpError: null });
       try {
-        get().setMcp(await api.mcpStatus());
+        set({ mcp: await api.mcpStatus(), mcpIndividual: {} });
       } catch (e) {
         set({ mcpError: errorText(e) });
       } finally {

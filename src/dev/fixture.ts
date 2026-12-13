@@ -16,7 +16,7 @@ export function fixtureItems(scenario: string): Item[] {
   const parts = ["review-branch", "prepare-release", "audit-tests"].map((name, i) =>
     ({ name: plugin.name + ":" + name, tokens: 300 - i * 60, kind: "skill" as const }));
   Object.assign(plugin, { kind: "plugin", source: "marketplace", scope: "user", enabled: true, cost: { total: 720, parts },
-    children: [{ name: "palette", kind: "skill", description: base.description }] });
+    children: [{ name: "palette", kind: "skill", description: base.description }, { name: "plugin-notes", kind: "mcp", description: null }] });
   const failed: Item = { ...base, name: "offline", id: "offline", status: "error", latest: null, statusDetail: "Network unavailable" };
   if (scenario === "failed") return [failed];
   return [
