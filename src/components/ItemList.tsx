@@ -1,6 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, CircleAlert, CircleCheck, Columns3, Copy, Download, FilterX, Power, PowerOff, Star, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { t, type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
 import { canToggle, canUninstall, fullDate, issueText, kindLabel, knownVersion, modKey, relativeTime, sourceLabel, statusLabel } from "../lib/format";
@@ -41,7 +41,7 @@ const ROW_HEIGHT = 52;
 const COMPACT_HEIGHT = 36;
 const HEADER_HEIGHT = 40;
 
-/** The grid columns and the width they need: past that the list scrolls sideways instead of dropping columns. */
+/** The grid columns and the width they need: drop optional columns in reverse priority without changing preferences. */
 function layout(cols: Set<ListColumn>, selecting: boolean) {
   const px = (list: ListColumn[]) => list.filter((c) => cols.has(c)).map((c) => width[c]);
   // Checkbox (only while selecting), name (190px at least, then the rest of the room), status and the switch.
@@ -104,7 +104,8 @@ function VersionCell({ item }: { item: Item }) {
 
 function ColumnCell({ col, item, usage, compact }: { col: ListColumn; item: Item; usage: Record<string, Usage> | null; compact: boolean }) {
   const t = useT();
-  const counting = (
+  const indexing = useStore((s) => !!s.usageProgress);
+  const counting = !indexing ? "–" : (
     <span className="text-muted" aria-label={t("list.counting")}>
       …
     </span>
@@ -386,7 +387,7 @@ function SkeletonRows() {
 }
 
 /** `short`: details are open beside the list, so it keeps only name, status and the switch. */
-export function ItemList({ rows, twice, short }: { rows: Item[]; twice: Map<string, Item[]>; short: boolean }) {
+export function ItemList({ rows, twice, short, covered }: { covered: boolean; rows: Item[]; twice: Map<string, Item[]>; short: boolean }) {
   const t = useT();
   const busy = useStore((s) => s.busy);
   const total = useStore((s) => s.items.length);
@@ -406,7 +407,14 @@ export function ItemList({ rows, twice, short }: { rows: Item[]; twice: Map<stri
   const scroller = useRef<HTMLDivElement>(null);
   const usage = useStore((s) => s.usage);
   const columns = useStore((s) => s.columns);
-  const cols = useMemo(() => new Set(short ? [] : columns), [columns, short]);
+  const [available, setAvailable] = useState(0);
+  useLayoutEffect(() => {
+    const el = scroller.current!;
+    const observer = new ResizeObserver(() => setAvailable(el.clientWidth));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  useLayoutEffect(() => setMenu(null), [rows, covered]);
   const compact = useStore((s) => s.compactRows);
   const rowHeight = compact ? COMPACT_HEIGHT : ROW_HEIGHT;
 
@@ -427,6 +435,14 @@ export function ItemList({ rows, twice, short }: { rows: Item[]; twice: Map<stri
   const allSelected = rows.length > 0 && selectedRows.length === rows.length;
   // Checkboxes show only once something is selected (Ctrl- or Shift-click, Space, Ctrl+A or the row menu).
   const selecting = selectedRows.length > 0;
+  const cols = useMemo(() => {
+    const next = new Set(short ? [] : columns);
+    for (const key of ["installed", "updated", "lastUsed", "source", "version", "type", "cost", "uses"] as const) {
+      if (layout(next, selecting).minWidth <= available) break;
+      next.delete(key);
+    }
+    return next;
+  }, [columns, short, selecting, available]);
   const { grid, minWidth } = layout(cols, selecting);
   const favoritesOnly = filters.flags.length === 1 && filters.flags[0] === "favorite";
 
@@ -515,10 +531,11 @@ export function ItemList({ rows, twice, short }: { rows: Item[]; twice: Map<stri
   };
 
   return (
-    <section aria-label={t("list.installed")} className={cx("flex min-w-0 flex-1 flex-col overflow-hidden", card)}>
+    <section inert={covered} aria-label={t("list.installed")} className={cx("flex min-w-0 flex-1 flex-col overflow-hidden", card)}>
       {selectedRows.length > 0 && <BulkBar items={selectedRows} />}
 
       <div
+        id="library-grid"
         role="grid"
         aria-label={t("list.grid")}
         aria-rowcount={rows.length + 1}
@@ -617,10 +634,10 @@ export function ItemList({ rows, twice, short }: { rows: Item[]; twice: Map<stri
                         <Checkbox label={t("list.select", { name: item.name })} checked={isSelected} onChange={() => toggleSelected(item.id)} />
                       </div>
                     )}
-                    <div role="gridcell" className="min-w-0">
+                    <div role="gridcell" className="@container min-w-0">
                       <div className="flex items-center gap-2">
                         <KindIcon kind={item.kind} className="size-4" />
-                        <span className="truncate font-medium" title={compact ? (item.description ?? undefined) : undefined}>
+                        <span className="truncate font-medium" title={compact && item.description ? `${item.name} · ${item.description}` : item.name}>
                           {item.name}
                         </span>
                         {item.byAnthropic && <AnthropicMark />}
@@ -644,10 +661,10 @@ export function ItemList({ rows, twice, short }: { rows: Item[]; twice: Map<stri
                         {alsoBy && (
                           <span
                             title={t("detail.twice", { count: alsoBy.length, plugins: alsoBy.map((p) => p.name).join(", ") })}
-                            className="inline-flex min-w-0 items-center gap-1 rounded border border-info/30 bg-info/10 px-1.5 text-[11px] font-medium text-info"
+                            className="inline-flex min-w-0 max-w-[40%] items-center gap-1 rounded border border-info/30 bg-info/10 px-1.5 text-[11px] font-medium text-info"
                           >
                             <Copy aria-hidden className="size-3 shrink-0" />
-                            <span className="truncate">{t("list.alsoIn", { name: alsoBy.map((p) => p.name).join(", ") })}</span>
+                            <span className="sr-only @[300px]:not-sr-only @[300px]:truncate">{t("list.alsoIn", { name: alsoBy.map((p) => p.name).join(", ") })}</span>
                           </span>
                         )}
                         {item.issues.length > 0 && (
@@ -689,8 +706,8 @@ export function ItemList({ rows, twice, short }: { rows: Item[]; twice: Map<stri
         </div>
       </div>
 
-      <footer className="flex h-8 shrink-0 items-center gap-4 border-t border-border bg-surface px-4 text-xs text-muted">
-        <span>{t("list.showing", { shown: rows.length, total })}</span>
+      <footer className="flex min-h-8 shrink-0 items-center gap-4 border-t border-border bg-surface px-4 py-1.5 text-xs text-muted">
+        <span className="shrink-0">{t("list.showing", { shown: rows.length, total })}</span>
         <span className="hidden md:inline">{t("list.keys", { mod: modKey() })}</span>
       </footer>
       {menu && <ContextMenu target={menu} onClose={closeMenu} />}

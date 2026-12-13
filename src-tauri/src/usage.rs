@@ -18,7 +18,7 @@ use crate::paths;
 
 const WINDOW_DAYS: u32 = 30;
 /// Bump when the counting rules change, so old caches are rebuilt.
-const INDEX_VERSION: u32 = 3;
+const INDEX_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,7 +38,28 @@ pub struct UsageReport {
     /// Each MCP server by the name its tools carry: `plugin_<plugin>_<server>`, or its own name.
     pub by_mcp: HashMap<String, Usage>,
     pub files: usize,
+    pub skipped: usize,
+    pub first_day: Option<u32>,
+    pub last_day: Option<u32>,
+    pub coverage: Coverage,
     pub indexed_at: u64,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Coverage {
+    Unavailable,
+    Partial,
+    Usable,
+}
+
+fn coverage(first: Option<u32>, last: Option<u32>, skipped: usize, today: u32) -> Coverage {
+    let start = today.saturating_sub(WINDOW_DAYS - 1);
+    match (first, last) {
+        (Some(a), Some(b)) if skipped == 0 && a <= start && (start..=today).contains(&b) => Coverage::Usable,
+        (Some(_), Some(_)) => Coverage::Partial,
+        _ => Coverage::Unavailable,
+    }
 }
 
 /// Uses of one key (`skill:x`, `command:x`, `agent:x`, `mcp:plugin_p_server`, `mcp:server`).
@@ -51,6 +72,9 @@ struct Counts {
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct FileState {
+    first_day: Option<u32>,
+    last_day: Option<u32>,
+    malformed: bool,
     /// Bytes read so far, always at a line boundary.
     offset: u64,
     /// Tool use id (a typed command's line uuid) → `(key, timestamp)`. Resumed and forked sessions
@@ -74,25 +98,32 @@ pub fn report(items: &[Item], cache: &Path, on_progress: impl FnMut(u64, u64)) -
         .unwrap_or_default();
     index.version = INDEX_VERSION;
 
-    let files = transcripts(&paths::claude_dir().join("projects"));
+    let mut skipped = 0;
+    let files = transcripts(&paths::claude_dir().join("projects"), &mut skipped);
     let mut sizes = Vec::new();
+    let mut truncated = false;
     for path in &files {
         let key = path.display().to_string();
         // Not the length from the folder listing: on Windows it lags for a file still open for writing.
-        let len = std::fs::metadata(path).map_or(0, |m| m.len());
+        let Ok(meta) = std::fs::metadata(path) else {
+            skipped += 1;
+            continue;
+        };
+        let len = meta.len();
         let state = index.files.entry(key.clone()).or_default();
         if len < state.offset {
+            truncated = true;
             *state = FileState::default(); // rewritten: count it again from the start
         }
         sizes.push((key, len - state.offset));
     }
     let keep: std::collections::HashSet<String> = sizes.iter().map(|(k, _)| k.clone()).collect();
+    let removed = index.files.len() != keep.len();
     index.files.retain(|k, _| keep.contains(k));
 
-    let to_read = read_new(&mut index, sizes, on_progress);
-
-    // Nothing new: the saved index is still right (files gone since are dropped again next run).
-    if to_read > 0 {
+    let (to_read, failures) = read_new(&mut index, sizes, on_progress);
+    skipped += failures + index.files.values().filter(|s| s.malformed).count();
+    if to_read > 0 || removed || truncated {
         if let Some(dir) = cache.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
@@ -103,7 +134,13 @@ pub fn report(items: &[Item], cache: &Path, on_progress: impl FnMut(u64, u64)) -
     let root = paths::claude_dir().join("projects");
     let all = totals(index.files.values());
     let today = (now_ms() / 86_400_000) as u32;
+    let first_day = index.files.values().filter_map(|s| s.first_day).min();
+    let last_day = index.files.values().filter_map(|s| s.last_day).max();
     Ok(UsageReport {
+        skipped,
+        first_day,
+        last_day,
+        coverage: coverage(first_day, last_day, skipped, today),
         by_item: items
             .iter()
             .map(|i| (i.id.clone(), usage_for(i, &index, &root, &all, today)))
@@ -167,7 +204,8 @@ fn in_project(folder: &str, project: &str) -> bool {
 
 /// Reads what was appended to each file (`(key, new bytes)`, its state in `index`), reporting progress
 /// about every 1%. Returns the bytes there were to read.
-fn read_new(index: &mut Index, sizes: Vec<(String, u64)>, mut on_progress: impl FnMut(u64, u64)) -> u64 {
+fn read_new(index: &mut Index, sizes: Vec<(String, u64)>, mut on_progress: impl FnMut(u64, u64)) -> (u64, usize) {
+    let mut failures = 0;
     let to_read: u64 = sizes.iter().map(|(_, n)| n).sum();
     let step = (to_read / 100).max(1);
     let (mut read, mut reported) = (0u64, 0u64);
@@ -195,13 +233,14 @@ fn read_new(index: &mut Index, sizes: Vec<(String, u64)>, mut on_progress: impl 
                         break;
                     };
                     // An unreadable file (locked, deleted meanwhile) is retried on the next run.
-                    let _ = read_appended(Path::new(&key), &mut state);
-                    let _ = done.send((key, state, n));
+                    let failed = read_appended(Path::new(&key), &mut state).is_err();
+                    let _ = done.send((key, state, n, failed));
                 }
             });
         }
         drop(done);
-        for (key, state, n) in finished {
+        for (key, state, n, failed) in finished {
+            failures += usize::from(failed);
             index.files.insert(key, state);
             read += n;
             if read - reported >= step {
@@ -211,18 +250,27 @@ fn read_new(index: &mut Index, sizes: Vec<(String, u64)>, mut on_progress: impl 
         }
     });
     on_progress(to_read, to_read);
-    to_read
+    (to_read, failures)
 }
 
-fn transcripts(root: &Path) -> Vec<PathBuf> {
+fn transcripts(root: &Path, skipped: &mut usize) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            *skipped += 1;
+            continue;
+        };
+        for entry in entries {
+            let Ok(entry) = entry else {
+                *skipped += 1;
+                continue;
+            };
             let path = entry.path();
             match entry.file_type() {
                 Ok(t) if t.is_dir() => stack.push(path),
                 Ok(t) if t.is_file() && path.extension().is_some_and(|e| e == "jsonl") => out.push(path),
+                Err(_) => *skipped += 1,
                 _ => {}
             }
         }
@@ -242,6 +290,20 @@ fn read_appended(path: &Path, state: &mut FileState) -> std::io::Result<()> {
             return Ok(());
         }
         state.offset += n as u64;
+        // Observe dates even on sessions without tool calls. Retain only the range.
+        #[derive(Deserialize)]
+        struct Stamp {
+            timestamp: Option<String>,
+        }
+        match serde_json::from_slice::<Stamp>(&line) {
+            Ok(stamp) => {
+                if let Some(day) = stamp.timestamp.as_deref().and_then(day_number) {
+                    state.first_day = Some(state.first_day.map_or(day, |old| old.min(day)));
+                    state.last_day = Some(state.last_day.map_or(day, |old| old.max(day)));
+                }
+            }
+            Err(_) => state.malformed = true,
+        }
         for (id, key, timestamp) in uses_in_line(&line) {
             if day_number(&timestamp).is_some() {
                 state.uses.insert(id, (key, timestamp));
@@ -462,6 +524,30 @@ mod tests {
     }
 
     #[test]
+    fn history_without_tool_calls_still_provides_dates() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(
+            file.path(),
+            "{\"timestamp\":\"2026-10-01T00:00:00Z\"}\n{\"timestamp\":\"2026-10-30T00:00:00Z\"}\n",
+        )
+        .unwrap();
+        let mut state = FileState::default();
+        read_appended(file.path(), &mut state).unwrap();
+        let today = day_number("2026-10-30").unwrap();
+        assert!(state.uses.is_empty());
+        assert_eq!(coverage(None, None, 0, today), Coverage::Unavailable);
+        assert_eq!(coverage(Some(today), Some(today), 0, today), Coverage::Partial);
+        assert_eq!(coverage(state.first_day, state.last_day, 1, today), Coverage::Partial);
+        assert_eq!(coverage(state.first_day, state.last_day, 0, today), Coverage::Usable);
+        let (_, errors) = read_new(
+            &mut Index::default(),
+            vec![(file.path().join("missing").display().to_string(), 2)],
+            |_, _| {},
+        );
+        assert_eq!(errors, 1);
+    }
+
+    #[test]
     fn reads_every_file_with_new_lines_and_reports_progress() {
         let dir = tempfile::tempdir().unwrap();
         let mut index = Index::default();
@@ -482,7 +568,8 @@ mod tests {
             sizes.push((key, text.len() as u64));
         }
         let mut progress = Vec::new();
-        let total = read_new(&mut index, sizes.clone(), |read, of| progress.push((read, of)));
+        let (total, failures) = read_new(&mut index, sizes.clone(), |read, of| progress.push((read, of)));
+        assert_eq!(failures, 0);
         assert_eq!(total, sizes.iter().map(|(_, n)| n).sum::<u64>());
         assert_eq!(progress.last(), Some(&(total, total)));
         for (key, len) in &sizes {
@@ -568,6 +655,7 @@ mod tests {
                     )
                 })
                 .collect(),
+            ..Default::default()
         };
         let index = Index {
             version: INDEX_VERSION,

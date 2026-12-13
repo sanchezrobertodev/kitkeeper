@@ -347,33 +347,58 @@ fn manifest_repo(manifest: &Value) -> Option<String> {
     raw.starts_with("http").then(|| raw.to_string())
 }
 
+fn skill_folders(root: &Path, manifest: &Value) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    for folder in component_paths(root, manifest, "skills", "skills") {
+        if folder.join("SKILL.md").is_file() {
+            dirs.push(folder);
+        } else {
+            dirs.extend(subdirs(&folder));
+        }
+    }
+    dirs
+}
+
+/// Only resolve a unique match inside the installed plugin.
+pub fn skill_folder(root: &Path, name: &str) -> Option<PathBuf> {
+    let root = root.canonicalize().ok()?;
+    let manifest = read_json(&root.join(".claude-plugin/plugin.json")).unwrap_or(Value::Null);
+    let mut found = None;
+    for dir in skill_folders(&root, &manifest) {
+        let dir = dir.canonicalize().ok()?;
+        let md = dir.join("SKILL.md");
+        if !dir.starts_with(&root) || !md.is_file() || md.symlink_metadata().ok()?.is_symlink() {
+            continue;
+        }
+        if read_front_matter(&md).name.unwrap_or_else(|| file_name(&dir)) == name {
+            if found.as_ref().is_some_and(|other| other != &dir) {
+                return None;
+            }
+            found = Some(dir);
+        }
+    }
+    found
+}
+
 /// Skills, commands, agents, MCP servers and hooks a plugin ships.
 pub fn children(root: &Path, manifest: &Value, mcp_from_cli: Option<&serde_json::Map<String, Value>>) -> Vec<Child> {
     let mut out = Vec::new();
     // A declared "./skills/x" or "./commands/x.md" is also inside its default folder.
     let mut seen: Vec<PathBuf> = Vec::new();
 
-    for folder in component_paths(root, manifest, "skills", "skills") {
-        // A declared path can be one skill's folder as well as a folder of skills.
-        let dirs = if folder.join("SKILL.md").is_file() {
-            vec![folder]
-        } else {
-            subdirs(&folder)
-        };
-        for dir in dirs {
-            if seen.contains(&dir) {
-                continue;
-            }
-            seen.push(dir.clone());
-            let skill_md = dir.join("SKILL.md");
-            if skill_md.is_file() {
-                let fm = read_front_matter(&skill_md);
-                out.push(Child {
-                    kind: "skill".into(),
-                    name: fm.name.unwrap_or_else(|| file_name(&dir)),
-                    description: fm.description,
-                });
-            }
+    for dir in skill_folders(root, manifest) {
+        if seen.contains(&dir) {
+            continue;
+        }
+        seen.push(dir.clone());
+        let skill_md = dir.join("SKILL.md");
+        if skill_md.is_file() {
+            let fm = read_front_matter(&skill_md);
+            out.push(Child {
+                kind: "skill".into(),
+                name: fm.name.unwrap_or_else(|| file_name(&dir)),
+                description: fm.description,
+            });
         }
     }
     for (kind, dir) in [("command", "commands"), ("agent", "agents")] {
@@ -413,6 +438,14 @@ pub fn children(root: &Path, manifest: &Value, mcp_from_cli: Option<&serde_json:
         description: None,
     }));
 
+    if let Some(Value::Object(config)) = manifest.get("hooks") {
+        let hooks = config.get("hooks").and_then(Value::as_object).unwrap_or(config);
+        out.extend(hooks.keys().map(|event| Child {
+            kind: "hook".into(),
+            name: event.clone(),
+            description: None,
+        }));
+    }
     for file in component_paths(root, manifest, "hooks", HOOKS_FILE) {
         if let Some(Value::Object(hooks)) = read_json(&file).and_then(|v| v.get("hooks").cloned()) {
             out.extend(hooks.keys().map(|event| Child {
@@ -428,7 +461,6 @@ pub fn children(root: &Path, manifest: &Value, mcp_from_cli: Option<&serde_json:
 const HOOKS_FILE: &str = "hooks/hooks.json";
 
 /// The default place for a component plus the paths plugin.json adds to it (`"./x"` or `["./x", ...]`).
-/// shortcut: inline hook config in plugin.json isn't read, read it once a plugin ships one.
 fn component_paths(root: &Path, manifest: &Value, key: &str, default: &str) -> Vec<PathBuf> {
     let declared: Vec<&str> = match manifest.get(key) {
         Some(Value::String(s)) => vec![s.as_str()],
@@ -600,6 +632,14 @@ mod tests {
             split_id("frontend-design@claude-plugins-official"),
             ("frontend-design".into(), "claude-plugins-official".into())
         );
+    }
+
+    #[test]
+    fn inline_hooks_count_even_without_a_hooks_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = serde_json::json!({"hooks":{"SessionStart":[{}]}});
+        let entries = children(dir.path(), &manifest, None);
+        assert!(entries.iter().any(|c| c.kind == "hook" && c.name == "SessionStart"));
     }
 
     #[test]

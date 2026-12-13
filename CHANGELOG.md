@@ -6,7 +6,16 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+### Added
+
+- Update reviews show pending, flagged and unknown changes. Only completed checks without flags are preselected. Install reviews also ask before proceeding with flagged or unverified contents.
+- Settings shows the dates covered by local usage history and lets you pause indexing, clear the index or rebuild it. Clean Up hides unused suggestions when history is limited or unavailable.
+- Compare skill folders, including scripts and references, before removing a possible duplicate.
+
 ### Fixed
+
+- Library actions follow visible results. Optional columns adapt to the available space, and narrow windows return to the same row after closing details.
+- Manual updates and incomplete checks are visible separately from automatic updates. Plugins with inline hooks are protected from unused suggestions.
 
 - **Discover shows that it's loading, and loads faster.** While Kitkeeper read your marketplaces, Discover showed an empty list with every count at 0. It now shows placeholder rows and a spinner meanwhile, and reads the plugins on several threads, about three times faster.
 

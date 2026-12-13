@@ -383,7 +383,7 @@ export function McpServers() {
               <p className="truncate text-[13px] font-medium" aria-live="polite">
                 {summary}
               </p>
-              <p className="truncate text-xs text-muted" title={t("mcp.runsList")}>
+              <p className="text-xs text-muted" title={t("mcp.runsList")}>
                 {mcp && `${t("mcp.checked", { time: relativeTime(mcp.checkedAt) })} `}
                 {t("mcp.runsList")}
               </p>

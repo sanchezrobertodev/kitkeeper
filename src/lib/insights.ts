@@ -41,14 +41,13 @@ export const isUnused = (i: Item, usage: Record<string, Usage> | null, now = Dat
 export const unusedItem = (i: Item, usage: Record<string, Usage> | null, now = Date.now()) =>
   (unusedPlugin(i, usage) || unusedSkill(i, usage)) && !isNew(i, now);
 
-// shortcut: two different skills with the same name and the same first 40 characters of description count as one; compare files if that ever happens.
-// No description to compare isn't a match: the note offers to uninstall the copy.
+// Cheap candidate match only. An on-demand file comparison confirms identical copies.
 const sameText = (a: string | null, b: string | null) => !!a && !!b && a.slice(0, 40) === b.slice(0, 40);
 
 /** Loaded in the same sessions: one loads everywhere, or both belong to one project (health.rs judges duplicate names the same way). */
 const sameSessions = (a: Item, b: Item) => !a.meta.Project || !b.meta.Project || a.meta.Project === b.meta.Project;
 
-/** Enabled plugins that ship this same skill (another version of it, not just one with its name), so Claude Code loads both copies. */
+/** Enabled plugins with a potentially matching skill in the same sessions. */
 export const alsoIn = (skill: Item, items: Item[]) =>
   skill.kind !== "skill" || skill.enabled === false
     ? []

@@ -31,12 +31,20 @@ import type {
   UsageReport,
 } from "../types";
 
+import { fixtureItems } from "./fixture";
+
+const scenario = import.meta.env.MODE === "test" ? new URLSearchParams(location.search).get("case") ?? "normal" : null;
+let failedLookup = false;
+let checkedOnce = false;
+const fixtureRequests: ActionRequest[] = [];
+if (scenario) Object.assign(window, { fixtureRequests });
+
 const snapshots = import.meta.glob<{ default: CheckResult }>("./snapshot.json");
 const listeners = new Set<(e: JobEvent) => void>();
 const usageListeners = new Set<(p: UsageProgress) => void>();
 const lastRuns: Record<string, LastRun> = {};
 let items: Item[] = [];
-let settings: Settings = { projects: [], autoCheck: true, checkInterval: "daily", closeToTray: true, notifications: true };
+let settings: Settings = { pauseUsage: false, projects: [], autoCheck: true, checkInterval: "daily", closeToTray: true, notifications: true };
 let autostart = false;
 let job = 1;
 /** MCP servers removed in this mock session, as `name|folder`. */
@@ -47,6 +55,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Fills fields an older snapshot doesn't have, and marks two skills moved/removed upstream so those states show. */
 async function load(): Promise<Item[]> {
+  if (scenario) return fixtureItems(scenario);
   const loader = snapshots["./snapshot.json"];
   const loaded: Item[] = loader ? (await loader()).default.items : [];
   const items = loaded.map((i) => ({ ...i, isMod: i.isMod ?? false, byAnthropic: i.byAnthropic ?? i.status === "builtIn", cost: i.cost ?? null, issues: i.issues ?? [], upstream: i.upstream ?? null }));
@@ -362,13 +371,16 @@ export const mockApi = {
     return { items, warnings: [], scannedAt: Date.now(), checkedAt: null };
   },
   checkUpdates: async (): Promise<CheckResult> => {
-    await wait(1200);
+    await wait(scenario ? 20 : 1200);
+    if (scenario === "refresh-error" && checkedOnce) throw new Error("Refresh failed");
+    checkedOnce = true;
     const checked = await load();
     items = items.map((i) => checked.find((c) => c.id === i.id) ?? i);
     return { items, warnings: [], checkedAt: Date.now() };
   },
   // Jobs run one after another, 1.2 s each, like the real queue.
   runActions: async (requests: ActionRequest[]) => {
+    if (scenario) fixtureRequests.push(...requests);
     stopped = false;
     requests.forEach((r, n) => {
       // A plugin to install isn't an item yet; its catalog entry stands in.
@@ -400,7 +412,16 @@ export const mockApi = {
   openRepo: async () => {},
   changelog: async (itemId: string): Promise<Changelog> => {
     await wait(500);
-    return mockChangelog(items.find((i) => i.id === itemId)!);
+    const log = mockChangelog(items.find((i) => i.id === itemId)!);
+    if (scenario) {
+      if (itemId === "branch-audit" && !failedLookup) {
+        failedLookup = true;
+        throw new Error("Lookup failed");
+      }
+      log.risks = itemId === "changelog" ? [{ kind: "hooks", files: ["hooks/hooks.json"], why: "" }] : [];
+      log.retryable = false;
+    }
+    return log;
   },
   openProjectPage: async (page: string) => {
     console.info("open project page", page);
@@ -478,7 +499,10 @@ export const mockApi = {
     const page = mockCatalog().find((e) => e.id === id)?.page;
     if (page) window.open(page, "_blank", "noopener");
   },
+  compareSkill: async () => scenario === "identical",
+  clearUsage: async () => {},
   usage: async (): Promise<UsageReport> => {
+    if (scenario === "usage-error") throw new Error("Unable to open index");
     for (let read = 0; read <= 100; read += 20) {
       usageListeners.forEach((l) => l({ read, total: 100 }));
       await wait(150);
@@ -488,7 +512,11 @@ export const mockApi = {
     return {
       byItem: Object.fromEntries(items.map((i) => [i.id, mockUsage(i.id)])),
       byMcp: Object.fromEntries(servers.map((s) => [s, mockUsage(s)])),
-      files: 1007,
+      coverage: scenario === "empty" ? "unavailable" : scenario === "partial" ? "partial" : "usable",
+      skipped: scenario === "partial" ? 1 : 0,
+      firstDay: scenario === "empty" ? null : Math.floor(Date.now() / 86400000) - 45,
+      lastDay: scenario === "empty" ? null : Math.floor(Date.now() / 86400000),
+      files: scenario === "empty" ? 0 : 1007,
       indexedAt: Date.now(),
     };
   },

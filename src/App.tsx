@@ -1,5 +1,5 @@
 import { CircleAlert, Info, RotateCcw, TriangleAlert, X } from "lucide-react";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { useAppUpdate } from "./appUpdate";
 import { AppUpdateBanner, ReleaseNotesDialog } from "./components/AppUpdate";
@@ -23,16 +23,6 @@ import { matches, sortItems } from "./lib/filter";
 import { loadsTwice } from "./lib/insights";
 import { applyTheme, onSystemThemeChange } from "./lib/prefs";
 import { useStore } from "./store";
-
-function useWide(min: number) {
-  const [wide, setWide] = useState(() => window.innerWidth >= min);
-  useEffect(() => {
-    const on = () => setWide(window.innerWidth >= min);
-    window.addEventListener("resize", on);
-    return () => window.removeEventListener("resize", on);
-  }, [min]);
-  return wide;
-}
 
 function Banner({
   tone,
@@ -68,7 +58,7 @@ export default function App() {
   const items = useStore((s) => s.items);
   const filters = useStore((s) => s.filters);
   const sort = useStore((s) => s.sort);
-  const query = useDeferredValue(useStore((s) => s.query));
+  const query = useStore((s) => s.query);
   const activeId = useStore((s) => s.activeId);
   const detailOpen = useStore((s) => s.detailOpen);
   const warnings = useStore((s) => s.warnings);
@@ -84,7 +74,14 @@ export default function App() {
   const favorites = useStore((s) => s.favorites);
   const top = useStore((s) => s.filterPlacement) === "top";
   const shortList = useStore((s) => s.shortList);
-  const wide = useWide(1240);
+  const workspace = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(false);
+  useLayoutEffect(() => {
+    if (!workspace.current) return;
+    const observer = new ResizeObserver(([entry]) => setWide(entry.contentRect.width >= 960));
+    observer.observe(workspace.current);
+    return () => observer.disconnect();
+  }, [screen]);
 
   useEffect(() => {
     const s = useStore.getState();
@@ -110,7 +107,14 @@ export default function App() {
     () => sortItems(items.filter((i) => matches(i, filters, query, { usage, favorites, twice })), sort.key, sort.desc, usage),
     [items, filters, query, sort, usage, favorites, twice],
   );
-  const active = detailOpen ? items.find((i) => i.id === activeId) : undefined;
+  const active = detailOpen ? rows.find((i) => i.id === activeId) : undefined;
+  useLayoutEffect(() => {
+    const visible = new Set(rows.map((i) => i.id));
+    const { selected, activeId } = useStore.getState();
+    const kept = new Set([...selected].filter((id) => visible.has(id)));
+    if (kept.size !== selected.size) useStore.setState({ selected: kept });
+    if (activeId && !visible.has(activeId)) useStore.setState({ activeId: null, detailOpen: false });
+  }, [rows]);
 
   return (
     <div className="flex h-full">
@@ -143,8 +147,8 @@ export default function App() {
         {screen === "library" ? (
           <div className={cx("flex min-h-0 flex-1 gap-3 pb-4", top ? "flex-col px-5" : "pr-5")}>
             {top ? <FilterBar /> : <FilterSidebar />}
-            <div className="relative flex min-h-0 min-w-0 flex-1 gap-3">
-              <ItemList rows={rows} twice={twice} short={shortList && !!active && wide} />
+            <div ref={workspace} className="relative flex min-h-0 min-w-0 flex-1 gap-3">
+              <ItemList covered={!!active && !wide} rows={rows} twice={twice} short={shortList && !!active && wide} />
               {active && <DetailPanel key={active.id} item={active} overlay={!wide} />}
             </div>
           </div>

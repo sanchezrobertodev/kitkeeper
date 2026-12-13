@@ -56,6 +56,8 @@ const tauriApi = {
   catalogContents: (id: string) => invoke<CatalogContents>("catalog_contents", { id }),
   openCatalogPage: (id: string) => invoke<void>("open_catalog_page", { id }),
   /** Counts uses from local transcripts (only what was appended since the last run). */
+  compareSkill: (itemId: string, pluginId: string) => invoke<boolean | null>("compare_skill", { itemId, pluginId }),
+  clearUsage: () => invoke<void>("clear_usage"),
   usage: () => invoke<UsageReport>("usage"),
   onUsageProgress: (cb: (p: UsageProgress) => void): Promise<UnlistenFn> =>
     listen<UsageProgress>("usage-progress", (e) => cb(e.payload)),

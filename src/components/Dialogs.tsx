@@ -16,7 +16,7 @@ const factLabel = "mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tr
 
 /**
  * What a listed plugin would add, before `claude plugin install` runs: the facts first, then what it says about itself and
- * what it ships. A plugin whose files are on GitHub is read from there when the review opens, once per launch.
+ * what it ships. A plugin whose files are on GitHub is read from there when the review opens, until the next catalog refresh.
  */
 function InstallDialog({ entry }: { entry: CatalogEntry }) {
   const t = useT();
@@ -26,6 +26,7 @@ function InstallDialog({ entry }: { entry: CatalogEntry }) {
   const looked = useStore((s) => s.catalogLooked[entry.id]);
   const [error, setError] = useState<string | null>(null);
   const [lookup, setLookup] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [accepted, setAccepted] = useState(false);
   const [more, setMore] = useState(false);
   const [long, setLong] = useState(false);
   const desc = useRef<HTMLParagraphElement>(null);
@@ -34,6 +35,7 @@ function InstallDialog({ entry }: { entry: CatalogEntry }) {
   const c = entry.contents ?? looked ?? null;
   const onGithub = !!entry.from?.startsWith("github.com/");
   const lookUp = () => {
+    setAccepted(false);
     setLookup({ busy: true, error: null });
     lookUpContents(entry.id).then(
       () => setLookup({ busy: false, error: null }),
@@ -51,6 +53,8 @@ function InstallDialog({ entry }: { entry: CatalogEntry }) {
     const el = desc.current;
     if (el) setLong(el.scrollHeight > el.clientHeight + 1);
   }, []);
+  const pending = lookup.busy || (!c && onGithub && !lookup.error);
+  const needsConsent = !c || c.risks.length > 0;
   const runs = (c?.risks ?? []).filter((r) => r.kind !== "scripts");
   const scripts = c?.risks.find((r) => r.kind === "scripts");
   return (
@@ -66,6 +70,7 @@ function InstallDialog({ entry }: { entry: CatalogEntry }) {
           </Button>
           <Button
             variant="primary"
+            disabled={pending || (needsConsent && !accepted)}
             onClick={() => {
               close();
               void run([{ itemId: entry.id, action: "install" }]);
@@ -134,6 +139,13 @@ function InstallDialog({ entry }: { entry: CatalogEntry }) {
           </div>
         )}
       </div>
+
+      {!pending && needsConsent && (
+        <label className="mt-3 flex items-center gap-2 text-[13px]">
+          <input type="checkbox" checked={accepted} className="size-4 accent-[var(--accent)]" onChange={(e) => setAccepted(e.target.checked)} />
+          {t(c ? "review.acceptFlags" : "review.acceptUnknown")}
+        </label>
+      )}
 
       {entry.description && (
         <>

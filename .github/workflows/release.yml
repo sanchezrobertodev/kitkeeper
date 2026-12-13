@@ -45,6 +45,16 @@ jobs:
       - run: node scripts/contrast.mjs
       - run: node scripts/i18n.mjs
       - run: node --experimental-strip-types --no-warnings scripts/insights-check.ts
+      - run: npx playwright install --with-deps chromium --only-shell
+      - run: npm run test:ui
+        env:
+          KITKEEPER_EVIDENCE: test-results/evidence
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request'
+        with:
+          name: browser-screenshots
+          path: test-results/evidence/*.png
+          if-no-files-found: error
       - run: cargo test --manifest-path src-tauri/Cargo.toml
 
   bundle:

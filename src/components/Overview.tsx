@@ -15,10 +15,12 @@ import { cx } from "../lib/cx";
 import { kindLabel, relativeTime } from "../lib/format";
 import { loadsEverywhere, loadsTwice, sessionTokens, shortCount, unusedItem } from "../lib/insights";
 import type { SortKey } from "../lib/prefs";
-import { updatable, useStore } from "../store";
+import { updateSummary, useStore } from "../store";
 import type { Item, Kind } from "../types";
 import { Button, card } from "./ui";
 import { mcpMeta } from "./McpServers";
+
+import { useUsageNotice } from "./UsageNotice";
 
 const TOP = 8;
 
@@ -219,6 +221,7 @@ export function Overview() {
   const items = useStore((s) => s.items);
   const usage = useStore((s) => s.usage);
   const progress = useStore((s) => s.usageProgress);
+  const notice = useUsageNotice();
   const mcp = useStore((s) => s.mcp);
   const mcpBusy = useStore((s) => s.mcpBusy);
   const busy = useStore((s) => s.busy);
@@ -240,7 +243,7 @@ export function Overview() {
       </div>
     );
 
-  const pending = updatable(items);
+  const { available: pending, automatic, incomplete, manual } = updateSummary(items);
   const tokens = sessionTokens(items);
   const twice = loadsTwice(items).size;
   const heavy = items
@@ -292,7 +295,7 @@ export function Overview() {
             value={pending.length}
             tone="text-warn"
             label={t("overview.pending", { count: pending.length })}
-            detail={`${byKind(pending)} · ${t("overview.checked", { time: relativeTime(checkedAt) })}`}
+            detail={manual.length ? `${t("toolbar.review", { count: automatic.length })} · ${t("tray.manual", { count: manual.length })}` : byKind(pending)}
             onOpen={() => browse({ statuses: ["updateAvailable"] })}
           />
         ) : (
@@ -300,7 +303,8 @@ export function Overview() {
             title={t("overview.updates")}
             icon={CircleArrowUp}
             value={t("overview.none")}
-            label={t("overview.upToDate")}
+            label={t(incomplete.length ? "tray.partial" : "overview.upToDate")}
+            onOpen={incomplete.length ? () => browse({ statuses: ["error", "unknown", "unchecked"] }) : undefined}
             detail={t("overview.checked", { time: relativeTime(checkedAt) })}
           />
         )}
@@ -368,11 +372,11 @@ export function Overview() {
         <Stat
           title={t("filters.unused")}
           icon={BrushCleaning}
-          value={unused ? unused.length : spinner}
+          value={unused ? unused.length : notice ? "–" : spinner}
           label={
             unused
               ? t("overview.unused", { count: unused.length })
-              : progress?.total
+              : notice ? notice : progress?.total
                 ? t("cleanup.countingProgress", { percent: Math.floor((progress.read / progress.total) * 100) })
                 : t("cleanup.counting")
           }
@@ -426,7 +430,7 @@ export function Overview() {
             )
           }
         >
-          {usage ? (
+          {notice ? <p className="text-sm text-muted">{notice}</p> : usage ? (
             <>
               <Big value={totalUses.toLocaleString(locale())} label={t("overview.usesLabel", { count: totalUses })} />
               <Trend daily={daily} />
