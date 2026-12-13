@@ -124,7 +124,7 @@ export function FilterSidebar() {
     label: statusLabel[s],
     count: facets.statuses.get(s) ?? 0,
   }));
-  const presentSources = (["marketplace", "synced", "skillsCli", "local", "project"] as Source[]).filter((s) =>
+  const presentSources = (["marketplace", "synced", "desktop", "skillsCli", "local", "project"] as Source[]).filter((s) =>
     items.some((i) => i.source === s),
   );
   const sourceOpts: Option<Source>[] = presentSources.map((s) => ({

@@ -1,7 +1,7 @@
 // Mirrors src-tauri/src/model.rs and actions.rs.
 
 export type Kind = "plugin" | "skill";
-export type Source = "marketplace" | "synced" | "skillsCli" | "local" | "project";
+export type Source = "marketplace" | "synced" | "desktop" | "skillsCli" | "local" | "project";
 export type Status =
   | "unchecked"
   | "upToDate"

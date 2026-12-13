@@ -1,5 +1,6 @@
 import { locale, t, type TKey } from "../i18n";
 import type { Issue, Item, Kind, Risk, Source, Status } from "../types";
+import { managedElsewhere } from "./insights";
 
 /** A record whose values are looked up in the current language each time they're read. */
 function labels<K extends string>(keys: Record<K, TKey>): Record<K, string> {
@@ -16,6 +17,7 @@ export const modKey = () => (navigator.platform.startsWith("Mac") ? "⌘" : t("c
 export const sourceLabel = labels<Source>({
   marketplace: "source.marketplace",
   synced: "source.synced",
+  desktop: "source.desktop",
   skillsCli: "source.skillsCli",
   local: "source.local",
   project: "source.project",
@@ -24,6 +26,7 @@ export const sourceLabel = labels<Source>({
 export const sourceHelp = labels<Source>({
   marketplace: "sourceHelp.marketplace",
   synced: "sourceHelp.synced",
+  desktop: "sourceHelp.desktop",
   skillsCli: "sourceHelp.skillsCli",
   local: "sourceHelp.local",
   project: "sourceHelp.project",
@@ -103,11 +106,11 @@ export function canReinstall(i: Item) {
 }
 
 export function canToggle(i: Item) {
-  return i.kind === "plugin" && i.enabled !== null;
+  return i.kind === "plugin" && i.enabled !== null && i.source !== "desktop";
 }
 
 export function canUninstall(i: Item) {
-  return i.source !== "synced" && i.status !== "builtIn";
+  return !managedElsewhere(i) && i.status !== "builtIn";
 }
 
 export function uninstallEffect(i: Item): string {

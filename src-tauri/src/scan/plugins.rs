@@ -17,6 +17,10 @@ use crate::{paths, proc};
 /// There's no catalog to check them against, and they can be turned off but not updated or uninstalled.
 pub const BUILT_IN: &str = "builtin";
 pub const BUILT_IN_DETAIL: &str = "Ships with Claude Code and updates with it";
+pub const DESKTOP_DETAIL: &str =
+    "The Claude desktop app installs and updates this, and only its Code sessions load it. Turn it on or off there.";
+/// The desktop app's own marketplaces, which Anthropic runs; its directory also lists partners' plugins.
+const ANTHROPIC_DESKTOP_MARKETPLACES: [&str; 2] = ["anthropic-plugin-directory", "knowledge-work-plugins"];
 
 #[derive(Debug, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -96,7 +100,72 @@ pub async fn scan(warnings: &mut Vec<String>) -> Vec<Item> {
     for item in items.iter_mut().filter(|i| i.description.is_none()) {
         item.description = item.meta.get("Plugin id").and_then(|id| descriptions.get(id)).cloned();
     }
+    if let Some(file) = desktop_plugin_list() {
+        let extra = desktop(&file, &items);
+        items.extend(extra);
+    }
     items
+}
+
+/// The Claude desktop app's own plugin list (`plugin-list/<org>/<account>/plugins.json`). The Windows Store
+/// build keeps its data in `Claude-Data/<package>` instead of `Claude`.
+/// shortcut: with several accounts signed in, the most recently written list wins; pick by account if that misleads.
+fn desktop_plugin_list() -> Option<PathBuf> {
+    let mut roots: Vec<PathBuf> = dirs::config_dir().map(|d| d.join("Claude")).into_iter().collect();
+    if let Some(local) = dirs::data_local_dir() {
+        roots.extend(subdirs(&local.join("Claude-Data")));
+    }
+    roots
+        .iter()
+        .flat_map(|r| subdirs(&r.join("plugin-list")))
+        .flat_map(|org| subdirs(&org))
+        .map(|account| account.join("plugins.json"))
+        .filter_map(|f| Some((f.metadata().ok()?.modified().ok()?, f)))
+        .max()
+        .map(|(_, f)| f)
+}
+
+/// Plugins in the desktop app's list that Claude Code doesn't list too (the organization's synced plugins are in both).
+/// Kitkeeper can't change them: the desktop app installs, updates and turns them on or off.
+fn desktop(file: &Path, listed: &[Item]) -> Vec<Item> {
+    let plugins: Vec<CliPlugin> = read_json(file)
+        .and_then(|v| v.get("plugins").cloned())
+        .and_then(|p| serde_json::from_value(p).ok())
+        .unwrap_or_default();
+    plugins
+        .into_iter()
+        .filter_map(|p| {
+            // Directory plugins have an id like `<uuid>@anthropic-plugin-directory`: the name is in the manifest.
+            let manifest = p
+                .install_path
+                .as_ref()
+                .and_then(|d| read_json(&Path::new(d).join(".claude-plugin").join("plugin.json")))
+                .unwrap_or(Value::Null);
+            let (id_name, marketplace) = split_id(&p.id);
+            let name = manifest
+                .get("name")
+                .and_then(Value::as_str)
+                .map_or(id_name, str::to_string);
+            if listed
+                .iter()
+                .any(|i| i.kind == Kind::Plugin && i.name.eq_ignore_ascii_case(&name))
+            {
+                return None;
+            }
+            let mut item = to_item(p, &HashMap::new(), &Value::Null);
+            item.name = name;
+            item.source = Source::Desktop;
+            item.check = CheckInfo::None;
+            item.status = Status::Managed;
+            item.status_detail = Some(DESKTOP_DETAIL.into());
+            item.by_anthropic = ANTHROPIC_DESKTOP_MARKETPLACES.contains(&marketplace.as_str())
+                && item
+                    .meta
+                    .get("Author")
+                    .is_some_and(|a| a.eq_ignore_ascii_case("Anthropic"));
+            Some(item)
+        })
+        .collect()
 }
 
 /// Built-in plugins have no folder or plugin.json, so their descriptions come from `claude plugin details`.
@@ -603,5 +672,63 @@ mod tests {
         };
         assert_eq!(id("user", None), "plugin:x@m:user");
         assert_ne!(id("project", Some("C:\\a")), id("project", Some("C:\\b")));
+    }
+
+    #[test]
+    fn the_desktop_apps_own_plugins_are_listed_once_and_read_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let plugin = |folder: &str, manifest: &str| {
+            let root = dir.path().join(folder);
+            std::fs::create_dir_all(root.join(".claude-plugin")).unwrap();
+            std::fs::write(root.join(".claude-plugin/plugin.json"), manifest).unwrap();
+            root.display().to_string().replace('\\', "/")
+        };
+        let simplifier = plugin(
+            "a",
+            r#"{ "name": "code-simplifier", "author": { "name": "Anthropic" } }"#,
+        );
+        let synced = plugin("b", r#"{ "name": "data", "author": { "name": "Anthropic" } }"#);
+        let upload = plugin("c", r#"{ "name": "mine", "author": { "name": "Anthropic" } }"#);
+        let partner = plugin("d", r#"{ "name": "meta-vr", "author": { "name": "Meta" } }"#);
+        let file = dir.path().join("plugins.json");
+        std::fs::write(
+            &file,
+            format!(
+                r#"{{ "plugins": [
+                    {{ "id": "29ab@anthropic-plugin-directory", "enabled": true, "installPath": "{simplifier}" }},
+                    {{ "id": "data@knowledge-work-plugins", "enabled": true, "installPath": "{synced}" }},
+                    {{ "id": "mine@My Uploads", "enabled": false, "installPath": "{upload}" }},
+                    {{ "id": "83ae@anthropic-plugin-directory", "enabled": true, "installPath": "{partner}" }}
+                ] }}"#
+            ),
+        )
+        .unwrap();
+        let listed = [Item::new(
+            "plugin:data@synced:synced".into(),
+            Kind::Plugin,
+            Source::Synced,
+            "data".into(),
+        )];
+
+        let items = desktop(&file, &listed);
+        let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["code-simplifier", "mine", "meta-vr"],
+            "Claude Code already lists the synced one"
+        );
+        assert!(
+            items
+                .iter()
+                .all(|i| i.source == Source::Desktop && i.status == Status::Managed)
+        );
+        assert!(
+            items.iter().all(|i| matches!(i.check, CheckInfo::None)),
+            "nothing to check or update"
+        );
+        assert_eq!(items[1].enabled, Some(false));
+        let marked: Vec<bool> = items.iter().map(|i| i.by_anthropic).collect();
+        assert_eq!(marked, [true, false, false], "an upload can name anyone as its author");
+        assert!(desktop(&dir.path().join("missing.json"), &listed).is_empty());
     }
 }

@@ -42,12 +42,14 @@
 
   "source.marketplace": "マーケットプレイス",
   "source.synced": "組織から同期",
+  "source.desktop": "デスクトップアプリ",
   "source.skillsCli": "skills CLI",
   "source.local": "ローカル",
   "source.project": "プロジェクト",
 
   "sourceHelp.marketplace": "claude plugin install でインストール",
   "sourceHelp.synced": "claude.ai の組織から配信",
+  "sourceHelp.desktop": "Claude デスクトップアプリの Code セッションが読み込み、管理します",
   "sourceHelp.skillsCli": "skills CLI（npx skills）でインストール",
   "sourceHelp.local": "どのインストーラーも管理していない ~/.claude/skills 内のフォルダー",
   "sourceHelp.project": "プロジェクトの .claude/skills フォルダーにあるスキル",

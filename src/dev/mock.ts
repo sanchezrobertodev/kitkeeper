@@ -123,6 +123,8 @@ function mockChangelog(item: Item): Changelog {
   };
   if (item.source === "synced")
     return { ...empty, note: "Your claude.ai organization updates this plugin and doesn't publish what changed." };
+  if (item.source === "desktop")
+    return { ...empty, note: "The Claude desktop app updates this plugin and doesn't publish what changed." };
   if (item.source === "local" || item.source === "project")
     return { ...empty, note: "No installer tracks this skill, so there's no upstream history to compare with." };
   if (item.source === "marketplace") {

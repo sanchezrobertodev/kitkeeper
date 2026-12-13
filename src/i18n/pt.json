@@ -42,12 +42,14 @@
 
   "source.marketplace": "Marketplace",
   "source.synced": "Da organização",
+  "source.desktop": "App para desktop",
   "source.skillsCli": "CLI de skills",
   "source.local": "Local",
   "source.project": "Projeto",
 
   "sourceHelp.marketplace": "Instalado com claude plugin install",
   "sourceHelp.synced": "Enviado pela sua organização do claude.ai",
+  "sourceHelp.desktop": "Carregado pelas sessões do Code no app Claude para desktop, que o gerencia",
   "sourceHelp.skillsCli": "Instalado com a CLI de skills (npx skills)",
   "sourceHelp.local": "Uma pasta em ~/.claude/skills que nenhum instalador rastreia",
   "sourceHelp.project": "Uma skill na pasta .claude/skills de um projeto",

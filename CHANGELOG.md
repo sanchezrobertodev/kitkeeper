@@ -9,6 +9,7 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 ### Added
 
 - **A blue check marks what Anthropic makes,** in the Library, its side panel, Discover and the install review; hover it to read "Made by Anthropic". It shows on plugins built into Claude Code, skills from Anthropic's GitHub, and plugins that name Anthropic as their author when they're synced to you or come from a marketplace on Anthropic's GitHub. Partners' plugins in Anthropic's official marketplace don't get it.
+- **Library: plugins the Claude desktop app adds are listed too.** The desktop app keeps its own plugin list on top of Claude Code's, and its Code sessions load both, so some plugins (code-simplifier, for one) were missing from Kitkeeper. They now show with the source Desktop app and the status Managed, with their contents and context cost. Kitkeeper can't update, remove or turn them off; do that in the desktop app.
 
 ### Changed
 
