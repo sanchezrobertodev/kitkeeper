@@ -1,3 +1,4 @@
+import { Portable } from "./Portable";
 import { History } from "./Operations";
 import { AgentSettings } from "./Agents";
 import {
@@ -396,7 +397,7 @@ export function Settings() {
         </div>
       </>
     ),
-    agents: <AgentSettings change={change} />,
+    agents: <><AgentSettings change={change} /><Portable /></>,
     projects: (
       <div className="py-3">
         <p className="mb-3 text-xs text-muted">{t("agents.projectHelp")}</p>

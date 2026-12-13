@@ -263,6 +263,7 @@ function McpWaiting({ rows }: { rows: { server: McpServer; item: Item }[] | null
   const mcp = useStore((s) => s.mcp);
   const busy = useStore((s) => s.mcpBusy);
   const loadMcp = useStore((s) => s.loadMcp);
+  const allProjects = useStore((s) => s.scope.project === "*");
   const usage = useStore((s) => s.usage);
   const run = useStore((s) => s.run);
   const { picked, set, clear } = usePicked();
@@ -290,9 +291,9 @@ function McpWaiting({ rows }: { rows: { server: McpServer; item: Item }[] | null
             {chosen.length ? t("cleanup.turnOffCount", { count: chosen.length }) : t("cleanup.turnOff")}
           </Button>
         ) : (
-          <Button size="sm" disabled={busy} onClick={() => void loadMcp()}>
+          <Button size="sm" disabled={busy || !allProjects} title={t("mcp.runsList")} onClick={() => void loadMcp()}>
             {busy ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : <RefreshCw aria-hidden className="size-3.5" />}
-            {busy ? t("mcp.checking") : t("mcp.check")}
+            {busy ? t("mcp.checking") : t("mcp.allClaude")}
           </Button>
         )
       }

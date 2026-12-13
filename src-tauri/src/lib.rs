@@ -752,10 +752,11 @@ async fn mcp_status() -> Result<mcp::McpReport, String> {
     mcp::status().await
 }
 
-/// The servers in `.claude.json`, unchecked, to list before `mcp_status` returns.
+/// Read configuration without starting servers or client processes.
 #[tauri::command]
-async fn mcp_configured() -> Result<Vec<mcp::McpServer>, String> {
-    tauri::async_runtime::spawn_blocking(mcp::configured)
+async fn mcp_configured(state: State<'_, AppState>) -> Result<Vec<mcp::McpServer>, String> {
+    let settings = state.settings.lock().unwrap().clone();
+    tauri::async_runtime::spawn_blocking(move || mcp::configured(&settings))
         .await
         .map_err(|e| e.to_string())
 }
@@ -783,6 +784,41 @@ async fn mcp_remove(name: String, scope: mcp::McpScope, folder: Option<String>) 
         Err(e) => logs::error(logs::Area::Mcp, format!("Couldn't remove MCP server {name}: {e}")),
     }
     r
+}
+
+/// The renderer never chooses a write path. Require a new JSON file from the native picker.
+#[tauri::command]
+async fn export_setup(app: AppHandle, contents: String) -> Result<bool, String> {
+    use std::io::Write;
+    use tauri_plugin_dialog::DialogExt;
+    if contents.len() > 2_000_000
+        || !serde_json::from_str::<serde_json::Value>(&contents)
+            .is_ok_and(|v| v["format"] == "kitkeeper" && v["version"] == 1)
+    {
+        return Err("Invalid setup".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(file) = app
+            .dialog()
+            .file()
+            .add_filter("JSON", &["json"])
+            .set_file_name("kitkeeper.json")
+            .blocking_save_file()
+        else {
+            return Ok(false);
+        };
+        let path = file.into_path().map_err(|_| "Choose a local file")?;
+        if path.extension().is_none_or(|s| !s.eq_ignore_ascii_case("json")) {
+            return Err("Choose a new .json file".into());
+        }
+        let mut f = std::fs::File::create_new(path).map_err(|e| e.to_string())?;
+        f.write_all(contents.as_bytes())
+            .and_then(|_| f.sync_all())
+            .map_err(|e| e.to_string())?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1027,6 +1063,7 @@ pub fn run() {
             write_log,
             update_tray,
             set_autostart,
+            export_setup,
             get_settings,
             save_settings,
             environment

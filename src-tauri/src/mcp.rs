@@ -11,6 +11,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::agents::Agent;
 use crate::model::now_ms;
 use crate::scan::read_json;
 use crate::{paths, proc};
@@ -31,6 +32,10 @@ pub enum McpState {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpServer {
+    pub agent: Agent,
+    pub source: &'static str,
+    pub project: Option<String>,
+    pub disabled: bool,
     /// The plugin that ships it (`plugin:<plugin>:<server>`).
     pub plugin: Option<String>,
     /// A connector from claude.ai (`claude.ai <name>`).
@@ -80,12 +85,23 @@ pub async fn status() -> Result<McpReport, String> {
     let own = own();
     let home = paths::home();
     let elsewhere: Vec<Own> = own.iter().filter(|o| !o.in_home).cloned().collect();
+    let ambiguous = |o: &Own| {
+        own.iter()
+            .filter(|p| p.dir == o.dir && p.server.name == o.server.name)
+            .take(2)
+            .count()
+            > 1
+    };
     let (out, checked) = futures::join!(
         proc::run("claude", &["mcp", "list"], Some(&home), Duration::from_secs(180)),
         // Each starts a `claude`, so four at a time.
         futures::stream::iter(elsewhere)
             .map(|o| async move {
-                let r = check_in(&o.server.name, &o.dir).await;
+                let r = if ambiguous(&o) {
+                    Err("Ambiguous server name".into())
+                } else {
+                    check_in(&o.server.name, &o.dir).await
+                };
                 (o, r)
             })
             .buffered(4)
@@ -94,12 +110,14 @@ pub async fn status() -> Result<McpReport, String> {
     let out = out?;
     let mut servers = parse(&out.stdout);
     if servers.is_empty() && !out.success() {
-        return Err(format!("`claude mcp list` failed: {}", out.stderr.trim()));
+        return Err("Claude MCP check failed".into());
     }
     for s in servers.iter_mut().filter(|s| s.plugin.is_none() && !s.claude_ai) {
         if let Some(o) = own.iter().find(|o| o.in_home && o.server.name == s.name) {
             s.scope = o.server.scope;
             s.folder = o.server.folder.clone();
+            s.project = o.server.project.clone();
+            s.source = o.server.source;
         }
     }
     servers.extend(checked.into_iter().map(|(o, r)| {
@@ -121,6 +139,10 @@ pub async fn status() -> Result<McpReport, String> {
                 .iter()
                 .any(|o| o.server.name == s.name && o.server.scope == s.scope && o.server.folder == s.folder)
     });
+    // CLI output may echo arguments, tokens or server diagnostics.
+    for s in &mut servers {
+        s.reason = None;
+    }
     Ok(McpReport {
         servers,
         checked_at: now_ms(),
@@ -146,11 +168,24 @@ pub fn parse(out: &str) -> Vec<McpServer> {
             };
             let McpCheck { state, reason } = status_of(&c["status"]);
             McpServer {
+                agent: Agent::Claude,
+                source: if plugin.is_some() {
+                    "plugin"
+                } else if claude_ai {
+                    "claude.ai"
+                } else {
+                    ".claude.json"
+                },
+                project: None,
+                disabled: false,
                 plugin,
                 claude_ai,
                 name,
                 target: target(c["target"].trim()),
-                transport: c.name("transport").map(|t| t.as_str().to_uppercase()),
+                transport: c
+                    .name("transport")
+                    .map(|t| t.as_str().to_uppercase())
+                    .filter(|t| matches!(t.as_str(), "SSE" | "HTTP" | "HTTPS")),
                 reason,
                 state,
                 scope: None,
@@ -163,8 +198,148 @@ pub fn parse(out: &str) -> Vec<McpServer> {
 /// The servers added with `claude mcp add` or a `.mcp.json`, unchecked. Read from the config in
 /// milliseconds, so the screen can list them before the check. Plugins' servers come from the scan;
 /// connectors show once checked.
-pub fn configured() -> Vec<McpServer> {
-    own().into_iter().map(|o| o.server).collect()
+pub fn configured(settings: &crate::settings::Settings) -> Vec<McpServer> {
+    let roots = paths::AgentRoots::local();
+    let mut rows = vec![];
+    if !settings.excluded_agents.contains(&Agent::Claude) {
+        rows.extend(own().into_iter().map(|o| o.server));
+    }
+    for agent in [Agent::Codex, Agent::Cursor] {
+        if settings.excluded_agents.contains(&agent) {
+            continue;
+        }
+        let (file, relative) = if agent == Agent::Codex {
+            (roots.codex.join("config.toml"), ".codex/config.toml")
+        } else {
+            (roots.home.join(".cursor/mcp.json"), ".cursor/mcp.json")
+        };
+        rows.extend(read_agent(agent, &file, None));
+        for dir in &settings.projects {
+            rows.extend(read_agent(agent, &Path::new(dir).join(relative), Some(dir)));
+        }
+    }
+    rows
+}
+
+fn read_agent(agent: Agent, file: &Path, project: Option<&str>) -> Vec<McpServer> {
+    let Ok(text) = std::fs::read_to_string(file) else {
+        return vec![];
+    };
+    let (settings, key, source) = if agent == Agent::Codex {
+        let Ok(settings) = toml::from_str::<toml::Table>(&text) else {
+            return vec![];
+        };
+        (serde_json::to_value(settings).ok(), "mcp_servers", ".codex/config.toml")
+    } else {
+        (
+            serde_json::from_str::<Value>(&text).ok(),
+            "mcpServers",
+            ".cursor/mcp.json",
+        )
+    };
+    let Some(servers) = settings.as_ref().and_then(|s| s.get(key)).and_then(Value::as_object) else {
+        return vec![];
+    };
+    servers
+        .iter()
+        .filter(|(name, v)| server_name(name) && v.is_object())
+        .map(|(name, v)| {
+            let url = v.get("url").and_then(Value::as_str);
+            McpServer {
+                agent,
+                source,
+                project: project.map(str::to_owned),
+                plugin: None,
+                claude_ai: false,
+                name: name.clone(),
+                target: url
+                    .and_then(host)
+                    .or_else(|| v.get("command").and_then(Value::as_str).and_then(target)),
+                transport: url.map(|_| {
+                    if v.get("type").and_then(Value::as_str) == Some("sse") {
+                        "SSE".into()
+                    } else {
+                        "HTTP".into()
+                    }
+                }),
+                state: McpState::Checking,
+                reason: None,
+                disabled: v.get("enabled").and_then(Value::as_bool) == Some(false)
+                    || v.get("disabled").and_then(Value::as_bool) == Some(true),
+                scope: Some(if project.is_some() {
+                    McpScope::Project
+                } else {
+                    McpScope::User
+                }),
+                folder: project.map(|s| s.replace('\\', "/")),
+            }
+        })
+        .collect()
+}
+
+#[test]
+#[ignore = "local MCP file discovery timing"]
+fn mcp_inventory_timing() {
+    let root = tempfile::tempdir().unwrap();
+    let toml = root.path().join("config.toml");
+    let json = root.path().join("mcp.json");
+    let mut value = serde_json::Map::new();
+    let mut config = String::new();
+    for i in 0..100 {
+        value.insert(format!("demo{i}"), serde_json::json!({"command":"node"}));
+        config.push_str(&format!("[mcp_servers.demo{i}]\ncommand='node'\n"));
+    }
+    std::fs::write(&toml, config).unwrap();
+    std::fs::write(&json, serde_json::json!({"mcpServers":value}).to_string()).unwrap();
+    for extra in [false, true] {
+        let mut times = Vec::new();
+        for _ in 0..11 {
+            let start = std::time::Instant::now();
+            let entries = from_config(&read_json(&json).unwrap(), root.path(), |_| None);
+            assert_eq!(entries.len(), 100);
+            if extra {
+                assert_eq!(read_agent(Agent::Codex, &toml, None).len(), 100);
+                assert_eq!(read_agent(Agent::Cursor, &json, None).len(), 100);
+            }
+            times.push(start.elapsed().as_micros());
+        }
+        times.sort();
+        println!("MCP additional clients {extra} median {} us", times[5]);
+    }
+}
+
+#[test]
+fn agent_inventory_never_exposes_arguments_or_credentials() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("config.toml");
+    std::fs::write(
+        &file,
+        r#"[mcp_servers.demo]
+url="https://user:secret@demo.example/private?access_token=secret"
+enabled=false
+[mcp_servers.demo.http_headers]
+Authorization="secret"
+"#,
+    )
+    .unwrap();
+    let mut rows = read_agent(Agent::Codex, &file, None);
+    let json = root.path().join("mcp.json");
+    std::fs::write(
+        &json,
+        r#"{"mcpServers":{"demo":{"command":"node","args":["--key","secret"],"env":{"API_KEY":"secret"}}}}"#,
+    )
+    .unwrap();
+    rows.extend(read_agent(Agent::Cursor, &json, Some("project")));
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].name, rows[1].name);
+    assert_ne!(rows[0].agent, rows[1].agent);
+    assert!(rows[0].disabled);
+    assert_eq!(rows[1].project.as_deref(), Some("project"));
+    assert_eq!(rows[0].target.as_deref(), Some("demo.example"));
+    let data = serde_json::to_string(&rows).unwrap();
+    for value in ["secret", "private", "--key", "Authorization", "access_token", "API_KEY"] {
+        assert!(!data.contains(value));
+    }
 }
 
 /// A server from your config, and the folder `claude` has to run in to see it.
@@ -233,11 +408,21 @@ fn from_config(config: &Value, home: &Path, mcp_json: impl Fn(&Path) -> Option<V
         let text = |k: &str| c.get(k).and_then(Value::as_str);
         out.push(Own {
             server: McpServer {
+                agent: Agent::Claude,
+                source: if scope == McpScope::Project {
+                    ".mcp.json"
+                } else {
+                    ".claude.json"
+                },
+                project: (scope != McpScope::User).then(|| key.into()),
+                disabled: false,
                 plugin: None,
                 claude_ai: false,
                 name,
                 target: text("url").or(text("command")).and_then(target),
-                transport: text("type").filter(|t| *t != "stdio").map(str::to_uppercase),
+                transport: text("type")
+                    .filter(|t| matches!(*t, "sse" | "http" | "https"))
+                    .map(str::to_uppercase),
                 state: McpState::Checking,
                 reason: None,
                 scope: Some(scope),
@@ -300,17 +485,7 @@ pub async fn remove(name: &str, scope: McpScope, folder: Option<&str>) -> Result
     if out.success() {
         return Ok(());
     }
-    let text = if out.stderr.trim().is_empty() {
-        &out.stdout
-    } else {
-        &out.stderr
-    };
-    Err(hosts_only(
-        text.lines()
-            .find(|l| !l.trim().is_empty())
-            .unwrap_or("`claude mcp remove` failed")
-            .trim(),
-    ))
+    Err("Unable to remove this Claude MCP server".into())
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -328,7 +503,19 @@ pub async fn check(name: &str, scope: Option<McpScope>, folder: Option<&str>) ->
         Some(scope) => find_own(name, scope, folder)?.dir,
         None => paths::home(),
     };
-    check_in(name, &dir).await
+    // The CLI selects a single name in its working directory and has no scope flag for get.
+    if own()
+        .iter()
+        .filter(|o| o.dir == dir && o.server.name == name)
+        .take(2)
+        .count()
+        > 1
+    {
+        return Err("More than one server has this name in the same folder".into());
+    }
+    let mut result = check_in(name, &dir).await.map_err(|_| "Claude MCP check failed")?;
+    result.reason = None;
+    Ok(result)
 }
 
 async fn check_in(name: &str, dir: &Path) -> Result<McpCheck, String> {
@@ -411,13 +598,23 @@ fn target(t: &str) -> Option<String> {
     if t.starts_with("http://") || t.starts_with("https://") {
         return host(t);
     }
-    // `C:\Program Files\nodejs\node.exe script.mjs`: the program ends at `.exe`, not at the first space.
-    let lower = t.to_ascii_lowercase();
-    let program = match lower.find(".exe") {
-        Some(i) => &t[..i],
-        None => t.split_whitespace().next().unwrap_or(t),
+    // Treat arbitrary executable names as private. Never derive a name from an argument.
+    let program = t
+        .split_whitespace()
+        .next()?
+        .rsplit(['\\', '/'])
+        .next()?
+        .trim_end_matches(".exe");
+    let program = if t.to_ascii_lowercase().contains("\\node.exe") {
+        "node"
+    } else {
+        program
     };
-    program.rsplit(['\\', '/']).next().map(str::to_string)
+    matches!(
+        program,
+        "node" | "npx" | "uv" | "uvx" | "python" | "python3" | "docker" | "bun" | "bunx" | "deno" | "npm"
+    )
+    .then(|| program.to_string())
 }
 
 fn hosts_only(text: &str) -> String {

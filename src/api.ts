@@ -35,6 +35,7 @@ import type {
 let pendingUpdate: Update | null = null;
 
 const tauriApi = {
+  exportSetup: (contents: string) => invoke<boolean>("export_setup", { contents }),
   scan: () => invoke<ScanResult>("scan"),
   checkUpdates: () => invoke<CheckResult>("check_updates"),
   /** Queues the jobs; they report through `onJob`. */

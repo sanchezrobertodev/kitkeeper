@@ -12,7 +12,8 @@ A desktop app for the skills and plugins you've installed for Claude Code. It ru
 - **See what each item costs**: an estimate of the tokens it adds to every session, and how often you used it in the last 30 days, counted from your local transcripts (see below). Skills that also load from a plugin you have on are marked, since both copies cost tokens.
 - **Discover plugins** from the marketplaces you've added, and install them after a review of what they would run without asking, their context cost and their contents.
 - **Clean up**: a summary of the tokens you could free, then unused plugins and skills, MCP servers waiting for sign-in, plugins with hooks, and skills that moved or were removed upstream (grouped by commit), with Turn off, Uninstall and Reinstall. Org-managed plugins fold into one locked line.
-- **Check MCP servers**: each server's status, grouped by plugin, with the reason when it can't connect.
+- **Browse MCP servers** without starting them. Inspect Claude, Codex and Cursor configuration by project. Choose a Claude server to test it, or explicitly test all Claude servers.
+- **Move settings between machines** with a versioned JSON inventory. Map projects and review matching plugin switches before applying changes. See [portable setup](docs/portable-setup.md).
 - **Filter, sort and search** by type, status, source, marketplace/repo, on/off state, and Unused, Possible duplicates, Has issues, Has hooks or Mods. Sort by context cost or uses too. Each filter option shows a count.
 - **Turn plugins on and off**, **uninstall** items (always with a confirmation), and open an item's folder or source repo.
 - **Make it yours** in **Settings**: English, Spanish, Brazilian Portuguese, German, French or Japanese, light, dark or system mode, filters on top or at the side, a short Library list while details are open, compact rows (in the list's **Columns** menu), five colour themes including high contrast, how often to check, notifications, starting at login, and whether closing the window keeps Kitkeeper in the tray.
@@ -203,7 +204,7 @@ src-tauri/src/
   cost.rs      context cost estimate
   usage.rs     uses counted from local transcripts (no network)
   health.rs    skill health checks
-  mcp.rs       MCP server status from `claude mcp list` (hosts only)
+  mcp.rs       Local MCP inventory and explicit Claude connection checks
   tray.rs      tray menu and notifications
   selfupdate.rs  updating a copy that runs from its git clone
   proc.rs      runs CLIs without a shell or console window

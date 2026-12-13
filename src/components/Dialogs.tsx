@@ -8,7 +8,7 @@ import { formatBytes, sourceLabel, uninstallEffect } from "../lib/format";
 import { useStore } from "../store";
 import type { CatalogEntry, Item, Job, McpServer } from "../types";
 import { ChildGroups } from "./DetailPanel";
-import { folderName, sameServer } from "./McpServers";
+import { folderName, rowKey, sameServer } from "./McpServers";
 import { ReviewSheet, RiskChip } from "./ReviewSheet";
 import { AnthropicMark, Button, KindIcon, Modal } from "./ui";
 
@@ -290,7 +290,11 @@ function McpRemoveDialog({ server: s }: { server: McpServer }) {
       await api.mcpRemove(s.name, s.scope!, s.folder);
       const { mcp, setMcp } = useStore.getState();
       if (mcp) setMcp({ ...mcp, servers: mcp.servers.filter((x) => !sameServer(x, s)) });
-      useStore.setState((st) => ({ mcpConfigured: st.mcpConfigured?.filter((x) => !sameServer(x, s)) ?? null }));
+      useStore.setState((st) => {
+        const mcpIndividual = { ...st.mcpIndividual };
+        delete mcpIndividual[rowKey(s)];
+        return { mcpIndividual, mcpConfigured: st.mcpConfigured?.filter((x) => !sameServer(x, s)) ?? null };
+      });
       close();
     } catch (e) {
       setError(errorText(e));

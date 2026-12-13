@@ -155,7 +155,7 @@ export default function App() {
               {active && <DetailPanel key={active.id} item={active} overlay={!wide} />}
             </div>
           </div>
-        ) : readOnly && screen !== "settings" ? (
+        ) : readOnly && screen !== "settings" && screen !== "mcp" ? (
           <ReadOnlySummary />
         ) : screen === "overview" ? (
           <Overview />

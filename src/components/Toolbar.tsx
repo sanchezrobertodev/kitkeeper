@@ -22,7 +22,7 @@ export function Toolbar() {
   const agent = useStore((s) => s.scope.agent);
   const readOnly = useStore((s) => s.scope.agent !== "claude");
   const discover = !readOnly && screen === "discover";
-  const mcp = !readOnly && screen === "mcp";
+  const mcp = screen === "mcp";
   const query = useStore((s) => (discover ? s.discoverQuery : mcp ? s.mcpQuery : s.query));
   const setQuery = useStore((s) => (discover ? s.setDiscoverQuery : mcp ? s.setMcpQuery : s.setQuery));
   const busy = useStore((s) => s.busy);
@@ -33,7 +33,7 @@ export function Toolbar() {
   const confirm = useStore((s) => s.confirm);
   const search = useRef<HTMLInputElement>(null);
 
-  const libraryShortcut = screen === "settings" || (readOnly && screen !== "library");
+  const libraryShortcut = screen === "settings" || (readOnly && screen !== "library" && !mcp);
   const { automatic: toUpdate, manual, incomplete } = updateSummary(items);
   const browse = useStore((s) => s.browse);
   const deferred = items.filter((i) => i.deferred && i.status === "updateAvailable" && !i.readOnly).length;
@@ -67,7 +67,7 @@ export function Toolbar() {
       ? t("toolbar.scanning")
       : busy === "checking"
         ? t("toolbar.checking")
-        : readOnly ? t(agent === "codex" ? "plan.codex" : "tray.readOnly") : checkedAt
+        : readOnly ? t(agent === "codex" && !mcp ? "plan.codex" : "tray.readOnly") : checkedAt
           ? t("toolbar.checked", { time: relativeTime(checkedAt) })
           : t("toolbar.notChecked");
 
