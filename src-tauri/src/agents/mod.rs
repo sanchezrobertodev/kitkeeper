@@ -1,4 +1,4 @@
-//! Read-only discovery. Only the original Claude items ever enter the action queue.
+//! Read-only discovery. New operations must resolve a known binding before writing.
 use crate::model::{Item, Kind, now_ms};
 use crate::paths::AgentRoots;
 use crate::settings::Settings;
@@ -19,39 +19,39 @@ pub enum Agent {
 #[serde(rename_all = "camelCase")]
 pub struct Inventory {
     detected: Vec<Agent>,
-    installations: Vec<Installation>,
+    pub(crate) installations: Vec<Installation>,
     diagnostics: Vec<Diagnostic>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Installation {
-    id: String,
-    name: String,
-    description: Option<String>,
-    version: Option<String>,
-    bindings: Vec<Binding>,
+pub(crate) struct Installation {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) description: Option<String>,
+    pub(crate) version: Option<String>,
+    pub(crate) bindings: Vec<Binding>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Binding {
-    agent: Agent,
-    client: &'static str,
-    path: String,
-    project: Option<String>,
-    origin: &'static str,
+pub(crate) struct Binding {
+    pub(crate) agent: Agent,
+    pub(crate) client: &'static str,
+    pub(crate) path: String,
+    pub(crate) project: Option<String>,
+    pub(crate) origin: &'static str,
     // Only this reference can grant existing Claude actions.
-    item_id: Option<String>,
-    observation: Observation,
+    pub(crate) item_id: Option<String>,
+    pub(crate) observation: Observation,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Observation {
-    at: u64,
-    result: &'static str,
-    coverage: &'static str,
+pub(crate) struct Observation {
+    pub(crate) at: u64,
+    pub(crate) result: &'static str,
+    pub(crate) coverage: &'static str,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -72,13 +72,13 @@ struct Skills {
     config: Vec<Rule>,
 }
 #[derive(Deserialize)]
-struct Rule {
+pub(crate) struct Rule {
     name: Option<String>,
     path: Option<PathBuf>,
     enabled: bool,
 }
 
-fn rules(file: &Path) -> Option<Vec<Rule>> {
+pub(crate) fn rules(file: &Path) -> Option<Vec<Rule>> {
     let text = match fs::read_to_string(file) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(vec![]),
         other => other.ok()?,
@@ -93,7 +93,7 @@ fn rules(file: &Path) -> Option<Vec<Rule>> {
     Some(rules)
 }
 
-fn configured(rules: Option<&[Rule]>, name: &str, file: &Path) -> &'static str {
+pub(crate) fn configured(rules: Option<&[Rule]>, name: &str, file: &Path) -> &'static str {
     let Some(rules) = rules else { return "unknown" };
     let matched = rules.iter().rev().find(|r| {
         r.name.as_deref() == Some(name)

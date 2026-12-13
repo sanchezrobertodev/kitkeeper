@@ -1,6 +1,6 @@
 # Local skill discovery
 
-The read-only inventory augments the existing Claude scan. Only the original Claude IDs reach the updater, usage index and job queue. Canonical folder paths identify installations on this machine. Renaming a directory can change that identity. A second path or a second agent never implies a second copy.
+The read-only inventory augments the existing Claude scan. Only the original Claude IDs reach the updater and usage index. Personal Codex overrides have separate queue IDs. Canonical folder paths identify installations on this machine. Renaming a directory can change that identity. A second path or a second agent never implies a second copy.
 
 ## What was checked
 
@@ -9,7 +9,7 @@ The read-only inventory augments the existing Claude scan. Only the original Cla
 | Claude Code 2.1.332 | Existing scanner and synthetic ID, job and update tests. Desktop-only plugins are separate. | Existing Claude plugin discovery still uses the CLI when available. |
 | Codex CLI 0.175.0 | A disposable home and nested project were queried through the client's own `skills/list`. The repository and working directory skills appeared, the sibling was absent, the name-disabled entry reported disabled and the Codex home skill appeared. | The synthetic user `.agents` entry was absent in this isolated Windows probe. Its presence on disk is reported separately from actual client loading. |
 | Cursor | Synthetic user, compatibility, nested project and missing-client tests. No local Cursor executable was available. | Treat all matches as candidates. No activation or version claims. |
-| Installers | No installer is invoked by these adapters. | New writes remain disabled pending installer verification. |
+| Installers | No installer is invoked by these adapters. | See [reviewed operations](reviewed-operations.md) for the separate write path. |
 
 [Codex skill discovery](https://developers.openai.com/codex/skills/) covers user and repository `.agents/skills`, symlinks and `[[skills.config]]`. Kitkeeper reads the user configuration under `CODEX_HOME` or `~/.codex` and applies the last matching absolute file path or name. It also inspects that home's skills folder and the Unix admin directory when the CLI is detected. Trusted project overrides, bundled plugins and cloud state are outside the local scan.
 

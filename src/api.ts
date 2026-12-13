@@ -5,6 +5,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import type {
   ActionRequest,
+  Preview, Operation, SkillCandidate,
   AppUpdate,
   CatalogContents,
   CatalogEntry,
@@ -37,7 +38,11 @@ const tauriApi = {
   scan: () => invoke<ScanResult>("scan"),
   checkUpdates: () => invoke<CheckResult>("check_updates"),
   /** Queues the jobs; they report through `onJob`. */
-  runActions: (requests: ActionRequest[]) => invoke<void>("run_actions", { requests }),
+  previewActions: (requests: ActionRequest[]) => invoke<Preview>("preview_actions", { requests }),
+  undoTarget: () => invoke<string | null>("undo_target"),
+  operationHistory: () => invoke<Operation[]>("operation_history"),
+  standaloneSkills: (url: string) => invoke<SkillCandidate[]>("standalone_skills", { url }),
+  runActions: (planId: number) => invoke<void>("run_actions", { planId }),
   openFolder: (itemId: string) => invoke<void>("open_item_folder", { itemId }),
   openRepo: (itemId: string) => invoke<void>("open_item_repo", { itemId }),
   changelog: (itemId: string) => invoke<Changelog>("item_changelog", { itemId }),

@@ -1,3 +1,4 @@
+import { FindSkills } from "./Operations";
 import {
   Activity,
   ArrowRightLeft,
@@ -346,6 +347,7 @@ export function Discover() {
             <p className="min-w-0 flex-1 truncate text-xs text-muted" title={t("discover.hint")}>
               {t("discover.hint")}
             </p>
+            <FindSkills />
             <label className="flex shrink-0 items-center gap-2 text-xs text-muted">
               {t("discover.sort")}
               <select

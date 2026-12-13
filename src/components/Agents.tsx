@@ -1,3 +1,4 @@
+import { CodexControl } from "./Operations";
 import { FolderTree, Layers, Link2, Monitor, ScanSearch } from "lucide-react";
 import { useT } from "../i18n";
 import { activeBindings, agentsOf, choices, clients, projects, type Client, type Scope } from "../lib/inventory";
@@ -94,7 +95,7 @@ export function Bindings({ item }: { item: Item }) {
           <p className="font-medium">{clients[b.agent]} · {t(b.observation.result === "unknown" ? "status.unknown" : `agents.${b.observation.result}`)}</p>
           <p className="mt-1 break-all text-muted">{t(`agents.${b.origin}`)} · {b.project || t("agents.global")}</p>
           <code className="mt-1 block break-all">{b.path}</code>
-          {(!b.itemId || item.readOnly) && <p className="mt-1 text-muted">{t("tray.readOnly")}</p>}
+          {(!b.itemId || item.readOnly) && <CodexControl binding={b} />}
         </div>
       ))}
     </details>
@@ -110,7 +111,7 @@ export function ReadOnlySummary() {
     <section className="min-h-0 flex-1 overflow-auto px-5 pb-4">
       <div className={card + " space-y-4 p-5"}>
         <ScanSearch aria-hidden className="size-6 text-accent" />
-        <h2 className="font-medium">{nameOf(scope.agent, t("agents.all"))} · {items.length} · {t("tray.readOnly")}</h2>
+        <h2 className="font-medium">{nameOf(scope.agent, t("agents.all"))} · {items.length} · {t(scope.agent === "codex" ? "plan.codex" : "tray.readOnly")}</h2>
         <p className="max-w-xl text-sm text-muted">{t("agents.metrics")}</p>
         <Button onClick={() => setScreen("library")}>{t("rail.library")}</Button>
       </div>

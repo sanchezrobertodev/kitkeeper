@@ -23,13 +23,14 @@ import {
 import type { ActionRequest, CatalogContents, CatalogEntry, Item, Job, JobEvent, McpReport, McpServer, Settings, TraySummary, Usage, UsageProgress, UsageReport } from "./types";
 
 export type Busy = "idle" | "scanning" | "checking";
-import { clients, initialScope, projectInventory, scanView, type Scope } from "./lib/inventory";
-import type { Inventory } from "./types";
+import { clients, initialScope, projectInventory, scanView, setDeferral, type Scope } from "./lib/inventory";
+import type { Inventory, Preview } from "./types";
 
 export type Screen = "overview" | "library" | "discover" | "cleanup" | "mcp" | "settings";
 export type SettingsSection = "general" | "appearance" | "updates" | "projects" | "agents" | "about";
 
 export type Confirmation =
+  | { type: "preview"; plan: Preview }
   | { type: "update"; items: Item[] }
   | { type: "uninstall"; items: Item[] }
   | { type: "install"; entry: CatalogEntry }
@@ -39,6 +40,9 @@ export type Confirmation =
 
 interface State extends Prefs {
   raw: Item[];
+  previewing: boolean;
+  applyPlan: (plan: Preview) => Promise<void>;
+  defer: (item?: Item, days?: number) => void;
   scope: Scope;
   inventory?: Inventory;
   setScope: (patch: Partial<Scope>) => void;
@@ -154,9 +158,9 @@ function loadLastMcp(): McpReport | null {
 /** A report from before this launch is shown at once, then checked again. */
 export const launchedAt = Date.now();
 
-export const updatable = (items: Item[]) => items.filter((i) => i.status === "updateAvailable" && canUpdate(i));
+export const updatable = (items: Item[]) => items.filter((i) => !i.deferred && i.status === "updateAvailable" && canUpdate(i));
 export function updateSummary(items: Item[]) {
-  const available = items.filter((i) => !i.readOnly && i.status === "updateAvailable");
+  const available = items.filter((i) => !i.readOnly && !i.deferred && i.status === "updateAvailable");
   const manual = available.filter((i) => !canUpdate(i));
   const incomplete = items.filter((i) => !i.readOnly && ["unknown", "unchecked", "error"].includes(i.status));
   return { available, manual, automatic: updatable(available), incomplete };
@@ -249,6 +253,11 @@ export const useStore = create<State>((set, get) => {
   return {
     ...prefs,
     raw: [],
+    previewing: false,
+    defer: (item, days) => {
+      setDeferral(item, days);
+      set((s) => ({ items: projectInventory(s.raw, s.inventory, s.scope), confirmation: null }));
+    },
     scope: initialScope,
     setScope: (patch) => {
       set((s) => {
@@ -485,14 +494,29 @@ export const useStore = create<State>((set, get) => {
     },
 
     run: async (requests) => {
-      if (get().scope.agent !== "claude" || requests.some((r) => r.itemId.startsWith("installation:"))) return;
-      // The buttons stay enabled while a job waits; a second click would only queue a job that fails.
-      // shortcut: a job counts once its queued event arrives, add an in-flight set if two calls can beat that.
+      const scope = get().scope;
+      const codex = scope.agent === "codex" && requests.every((r) => /^(codex|undo):/.test(r.itemId));
+      if (get().previewing || (scope.agent !== "claude" && !codex) || requests.some((r) => r.itemId.startsWith("installation:"))) return;
       const active = Object.values(get().jobs).filter(isActive);
-      requests = requests.filter((r) => !active.some((j) => j.itemId === r.itemId && j.action === r.action));
+      requests = requests.filter((r) => !active.some((j) => j.itemId === r.itemId));
       if (!requests.length) return;
+      set({ previewing: true });
       try {
-        await api.runActions(requests);
+        const plan = await api.previewActions(requests);
+        if (get().scope === scope && !get().confirmation) set({ confirmation: { type: "preview", plan } });
+      } catch (e) {
+        set({ error: errorText(e) });
+      } finally {
+        set({ previewing: false });
+      }
+    },
+
+    applyPlan: async (plan) => {
+      const current = get().confirmation;
+      if (current?.type !== "preview" || current.plan !== plan) return;
+      set({ confirmation: null });
+      try {
+        await api.runActions(plan.id);
         get().setPanel({ open: true, tab: "activity" });
       } catch (e) {
         set({ error: errorText(e) });
@@ -536,7 +560,7 @@ export const useStore = create<State>((set, get) => {
       });
 
       // Only these change what a check would say; the rescan keeps every other verdict.
-      if (e.state === "success")
+      if (["success", "failed", "cancelled"].includes(e.state))
         pending = { check: pending?.check || e.action === "update" || e.action === "install" || e.action === "reinstall" };
       runPending();
     },
