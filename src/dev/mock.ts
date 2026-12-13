@@ -379,6 +379,7 @@ export const mockApi = {
     await wait(400);
     // Like scan::keep_verdicts: an item found again at the same version keeps its last check.
     items = (await load()).map((i) => {
+      if (scenario === "profiles" && i.id === "team" && localStorage.getItem("fixture-external")) i.enabled = false;
       if (i.kind === "plugin" && pluginStates.has(i.id)) i.enabled = pluginStates.get(i.id)!;
       const p = items.find((p) => p.id === i.id && p.version === i.version && p.status !== "unchecked");
       return p
@@ -413,8 +414,8 @@ export const mockApi = {
       const adding = r.itemId === sampleSkill.id;
       const path = toggle ? r.itemId.slice(r.itemId.indexOf(":") + 1) + "/SKILL.md" : adding ? "~/.claude/skills/release-notes" : item?.path;
       return { id: r.itemId, name: item?.name ?? (adding ? sampleSkill.name : path?.split("/").slice(-2)[0] ?? r.itemId),
-        action: r.action, path, scope: item?.scope ?? "global", clients: toggle ? ["codex"] : r.itemId === "docs" && scenario === "agents" ? ["claude", "codex", "cursor"] : ["claude"],
-        version: item?.version, next: adding ? sampleSkill.revision : item?.latest, deleteData: r.deleteData,
+        action: r.action, path, scope: item?.meta.Project ?? item?.scope ?? "global", clients: toggle ? ["codex"] : r.itemId === "docs" && scenario === "agents" ? ["claude", "codex", "cursor"] : ["claude"],
+        version: r.expectedEnabled !== undefined ? String(r.expectedEnabled) : item?.version, next: r.expectedEnabled !== undefined ? String(!r.expectedEnabled) : adding ? sampleSkill.revision : item?.latest, deleteData: r.deleteData,
         effect: toggle ? r.itemId.startsWith("undo:") ? "undo" : "toggle" : adding ? "add" : item?.source === "skillsCli" && r.action === "uninstall" ? "unlink" : "cli" };
     }) };
   },
@@ -429,10 +430,12 @@ export const mockApi = {
     }
     if (scenario) fixtureRequests.push(...requests);
     stopped = false;
+    const submitted: Record<string, number> = {};
     requests.forEach((r, n) => {
       // A plugin to install isn't an item yet; its catalog entry stands in.
       const item = items.find((i) => i.id === r.itemId) ?? { id: r.itemId, name: r.itemId.split("@")[0] };
       const base = { jobId: job++, itemId: item.id, itemName: item.name, action: r.action, line: null, message: null, confirm: null };
+      submitted[item.id] = base.jobId;
       const emit = (e: Partial<JobEvent>, ms: number) =>
         setTimeout(() => {
           const ending = e.state === "success" || e.state === "failed";
@@ -454,6 +457,7 @@ export const mockApi = {
         finishedAt: Date.now() + start + 1200,
       };
     });
+    return submitted;
   },
   openFolder: async () => {},
   openRepo: async () => {},

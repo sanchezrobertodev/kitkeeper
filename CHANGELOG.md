@@ -8,6 +8,8 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ### Added
 
+- Clean Up previews estimated Claude listing costs, unknown costs and capabilities lost before a change. Save local profiles with a budget and Keep exemptions, review a fresh scan and undo unchanged successful switches.
+
 - The MCP page now lists Claude, Codex and Cursor configuration without connecting. Run a Claude connection test only when you choose to.
 - Settings → Agents can export a portable JSON inventory, map projects and compare supported settings before restoring them.
 

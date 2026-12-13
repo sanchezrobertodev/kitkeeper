@@ -299,7 +299,8 @@ async fn standalone_skills(state: State<'_, AppState>, url: String) -> Result<Ve
 /// Queues the jobs; they report through `job` events. Skill updates from one repo share one run
 /// (`actions::shared_run`), and each still has its own job.
 #[tauri::command]
-async fn run_actions(app: AppHandle, state: State<'_, AppState>, plan_id: u64) -> Result<(), String> {
+async fn run_actions(app: AppHandle, state: State<'_, AppState>, plan_id: u64) -> Result<HashMap<String, u64>, String> {
+    let mut submitted = HashMap::new();
     let mut batches: Vec<Vec<(ActionRequest, Item, operations::Row)>> = Vec::new();
     for (req, row) in state.operations.take(plan_id)? {
         let item = state
@@ -332,6 +333,7 @@ async fn run_actions(app: AppHandle, state: State<'_, AppState>, plan_id: u64) -
                     message: None,
                     confirm: None,
                 };
+                submitted.insert(event.item_id.clone(), event.job_id);
                 let _ = app.emit("job", &event);
                 (event, req, item)
             })
@@ -339,7 +341,7 @@ async fn run_actions(app: AppHandle, state: State<'_, AppState>, plan_id: u64) -
         let generation = *state.cancel.borrow();
         tauri::async_runtime::spawn(run_jobs(app.clone(), jobs, rows, generation));
     }
-    Ok(())
+    Ok(submitted)
 }
 
 /// Runs one job, or skill updates that share a run: every line and the result go to each of them.

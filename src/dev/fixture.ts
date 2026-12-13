@@ -20,6 +20,10 @@ export function fixtureItems(scenario: string): Item[] {
   const failed: Item = { ...base, name: "offline", id: "offline", status: "error", latest: null, statusDetail: "Network unavailable" };
   if (scenario === "failed") return [failed];
   return [
+    ...(scenario === "profiles" ? [
+      { ...plugin, id: "team", name: "team-tools", scope: "project", meta: { Project: "alpha" } },
+      { ...plugin, id: "managed", name: "managed-tools", source: "synced" as const, cost: null },
+    ] : []),
     ...updates.slice(0, scenario === "mixed" ? 1 : 12), failed,
     { ...base, name: "manual", id: "manual", source: "local" },
     { ...base, name: "palette", id: "palette", source: "local", status: "untracked", latest: null },

@@ -322,6 +322,41 @@ pub(crate) fn stamp(path: &Path) -> Result<String, String> {
     Ok(format!("{:x}", sha.finalize()))
 }
 
+fn toggle_state(file: &Path, id: &str, observed: Option<bool>, expected: Option<bool>) -> Result<String, String> {
+    if expected.is_some() && observed != expected {
+        return Err(STALE.into());
+    }
+    let value = match fs::read(file) {
+        Ok(bytes) => serde_json::from_slice::<serde_json::Value>(&bytes)
+            .ok()
+            .map(|v| v["enabledPlugins"][id].clone()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(serde_json::Value::Null),
+        Err(_) => None,
+    };
+    if let Some(expected) = expected {
+        let value = value.as_ref().ok_or(STALE)?;
+        if !value.is_null() && value.as_bool() != Some(expected) {
+            return Err(STALE.into());
+        }
+    }
+    Ok(format!("{value:?}"))
+}
+
+#[test]
+fn profile_guard_rejects_external_edits_without_invalidating_siblings() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("settings.json");
+    let check = || toggle_state(&file, "a", Some(true), Some(true));
+    fs::write(&file, r#"{"enabledPlugins":{"a":true}}"#).unwrap();
+    let before = check().unwrap();
+    fs::write(&file, r#"{"enabledPlugins":{"a":true,"b":false}}"#).unwrap();
+    assert_eq!(check().unwrap(), before);
+    fs::write(&file, r#"{"enabledPlugins":{"a":false}}"#).unwrap();
+    assert!(check().is_err());
+    fs::write(&file, "invalid").unwrap();
+    assert!(check().is_err());
+}
+
 impl Live {
     pub fn read(state: &AppState) -> Self {
         let settings = state.settings.lock().unwrap().clone();
@@ -513,7 +548,13 @@ impl Live {
                 }
                 row.effect = "trash".into();
             }
-        } else if let CheckInfo::Plugin { plugin_id, .. } = &item.check {
+        } else if let CheckInfo::Plugin {
+            plugin_id,
+            scope,
+            project_path,
+            ..
+        } = &item.check
+        {
             item.data_bytes = paths::plugin_data_size(plugin_id);
             let record =
                 scan::read_json(&paths::installed_plugins_file()).and_then(|v| v["plugins"].get(plugin_id).cloned());
@@ -527,6 +568,20 @@ impl Live {
                 row.fingerprint.push_str(&identity(Path::new(p))?);
             }
             if matches!(req.action, Action::Enable | Action::Disable) {
+                let file = match (scope.as_str(), project_path) {
+                    ("project", Some(p)) => p.join(".claude/settings.json"),
+                    ("local", Some(p)) => p.join(".claude/settings.local.json"),
+                    ("user", None) => paths::user_settings_file(),
+                    _ if req.expected_enabled.is_some() => return Err(STALE.into()),
+                    _ => paths::user_settings_file(),
+                };
+                row.fingerprint
+                    .push_str(&toggle_state(&file, plugin_id, item.enabled, req.expected_enabled)?);
+                if req.expected_enabled.is_some()
+                    && (item.source != Source::Marketplace || item.enabled == Some(req.action == Action::Enable))
+                {
+                    return Err(STALE.into());
+                }
                 row.version = item.enabled.map(|v| v.to_string());
                 row.next = Some((req.action == Action::Enable).to_string());
             }
@@ -569,6 +624,7 @@ mod tests {
                 item_id: id.clone(),
                 action: Action::Update,
                 accept_command: None,
+                expected_enabled: None,
                 delete_data: false,
             },
             Row {

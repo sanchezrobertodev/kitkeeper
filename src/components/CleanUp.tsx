@@ -27,6 +27,7 @@ import { hasHooks, isNew, loadsEverywhere, managedElsewhere, shortCount, unusedP
 import { useBusyIds, useStore } from "../store";
 import type { Item, McpServer } from "../types";
 import { CopyButton, loginCommand, pluginItem, usageKey } from "./McpServers";
+import { SessionPlanner } from "./SessionPlanner";
 import { UsageInfo, useUsageNotice } from "./UsageNotice";
 import { Button, card, KindIcon, Switch } from "./ui";
 
@@ -511,6 +512,7 @@ function Clear({ lines, managed }: { lines: string[]; managed: Item[] }) {
 
 export function CleanUp() {
   const notice = useUsageNotice();
+  const project = useStore((s) => s.scope.project);
   const t = useT();
   const items = useStore((s) => s.items);
   const usage = useStore((s) => s.usage);
@@ -558,6 +560,7 @@ export function CleanUp() {
         </p>
       )}
 
+      <SessionPlanner key={project} project={project === "*" ? "" : project} />
       {notice ? <div className={cx(card, "shrink-0 p-4")}><UsageInfo /></div> : <Summary jumps={jumps} free={costOf([...(plugins?.rows ?? []), ...(skills?.rows ?? [])])} counting={!usage} />}
       {!notice && (!plugins || plugins.rows.length > 0) && <Unused kind="plugin" rows={plugins?.rows ?? null} recent={plugins?.recent ?? 0} />}
       {!!skills?.rows.length && <Unused kind="skill" rows={skills.rows} recent={skills.recent} />}
