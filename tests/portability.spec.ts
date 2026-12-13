@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { setup, compareSetup, parseSetup, type Setup } from "../src/lib/portable";
+import { inScope } from "../src/lib/inventory";
 import { fixtureItems } from "../src/dev/fixture";
 import type { Settings } from "../src/types";
 
@@ -130,4 +131,14 @@ test("Library storage filters do not hide plugin MCP servers", async ({ page }) 
     await expect(storage).toHaveValue(value);
   }
   expect(await calls(page)).toEqual([]);
+});
+test("MCP project matching normalizes drive and UNC paths without folding Unix paths", () => {
+  expect(inScope("C:/Users/Alice/app", "c:\\Users\\Alice\\app")).toBe(true);
+  expect(inScope("C:\\Users\\Alice\\APP\\", "C:/users/alice/App/nested")).toBe(true);
+  expect(inScope("//host/share/App", "\\\\HOST\\share\\app")).toBe(true);
+  expect(inScope("//host/share/App", "\\\\?\\UNC\\host\\Share\\App")).toBe(true);
+  expect(inScope("C:/Users/Alice/app", "C:\\Users\\Alice\\apple")).toBe(false);
+  expect(inScope("/work/App", "/work/app")).toBe(false);
+  expect(inScope("/work/App", "/work/App/child")).toBe(true);
+  expect(inScope("/work/App", "")).toBe(false);
 });
