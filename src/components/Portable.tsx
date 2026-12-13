@@ -3,7 +3,7 @@ import { api, errorText } from "../api";
 import { useT } from "../i18n";
 import { clients, projects } from "../lib/inventory";
 import { agents, setup, compareSetup, parseSetup, type Setup } from "../lib/portable";
-import { useStore } from "../store";
+import { isActive, useStore } from "../store";
 import type { Preview, Settings } from "../types";
 import { PreviewDialog } from "./Operations";
 import { Button, Modal } from "./ui";
@@ -14,7 +14,7 @@ export function Portable() {
   const inventory = useStore((s) => s.inventory);
   const settings = useStore((s) => s.settings);
   const scope = useStore((s) => s.scope);
-  const busy = useStore((s) => s.busy !== "idle" || !s.scannedAt || s.previewing);
+  const busy = useStore((s) => s.busy !== "idle" || !s.scannedAt || s.previewing || Object.values(s.jobs).some(isActive));
   const file = useRef<HTMLInputElement>(null);
   const [incoming, setIncoming] = useState<Setup>();
   const [mapping, setMapping] = useState<Record<string, string>>({});
@@ -55,7 +55,7 @@ export function Portable() {
     try { await store.saveSettings({ ...store.settings, excludedAgents: agents.filter((a) => incoming.excluded.includes(a)) }); }
     catch (e) { setIncoming(undefined); setError(errorText(e)); }
   };
-  const canToggle = scope.agent === "claude" && !current.manifest.excluded.includes("claude");
+  const canToggle = !!settings.presetWrites && scope.agent === "claude" && !current.manifest.excluded.includes("claude");
   return <div className="space-y-3 py-4">
     <h3 className="text-sm font-semibold">{t("portable.title")}</h3>
     <p className="text-xs text-muted">{t("portable.help")}</p>
@@ -88,6 +88,7 @@ export function Portable() {
             </select>
           </label>)}
         </fieldset>}
+        {!!diff.requests.length && !settings.presetWrites && <p className="mb-2 text-xs text-muted">{t("beta.locked")} · {t("beta.preset")}</p>}
         {changes.map((a) => <p key={a} className="mb-2 text-sm text-accent">{clients[a]} · {t("portable.scans")} · {t(incoming.excluded.includes(a) ? "queue.action.disable" : "queue.action.enable")}</p>)}
         {!changes.length && (!canToggle || !diff.requests.length) && <p className="mb-3 text-sm">{t("portable.noChanges")}</p>}
         <ol className="divide-y divide-border">

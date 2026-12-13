@@ -88,6 +88,7 @@ export function BottomPanel() {
   const id = useId();
   const { open, tab, height, logSeen } = useStore((s) => s.panel);
   const setPanel = useStore((s) => s.setPanel);
+  const docked = useStore((s) => s.screen === "settings");
   const [maxH, setMaxH] = useState(maxHeight);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [problems, setProblems] = useState(false);
@@ -141,8 +142,8 @@ export function BottomPanel() {
 
   return (
     <>
-      {/* Keeps the closed strip's room; open, the panel floats over the screen instead of shrinking it. */}
-      <div aria-hidden className="mb-4 h-[38px] shrink-0" />
+      {/* Let Settings scroll its last controls above the queue after a restore. */}
+      <div aria-hidden className="mb-4 shrink-0" style={{ height: docked && open ? Math.min(height, maxH) : STRIP + 2 }} />
       <section
         aria-label={t("panel.label")}
         className={cx(card, "absolute inset-x-5 bottom-4 z-30 flex flex-col overflow-hidden", open && "border-border-strong shadow-2xl")}

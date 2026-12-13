@@ -48,7 +48,8 @@ export function ScopeBar() {
 export function AgentSettings({ change }: { change: (patch: Partial<Settings>) => void }) {
   const t = useT();
   const inventory = useStore((s) => s.inventory);
-  const excluded = useStore((s) => s.settings.excludedAgents) ?? [];
+  const settings = useStore((s) => s.settings);
+  const excluded = settings.excludedAgents ?? [];
   const busy = useStore((s) => s.busy);
   return (
     <div className="space-y-3 py-4">
@@ -65,6 +66,16 @@ export function AgentSettings({ change }: { change: (patch: Partial<Settings>) =
             <p key={idx} className="mt-2 break-all text-xs text-warn">{t(`agents.${d.issue}`)} · {d.path}</p>)}
         </div>
       ))}
+      <div className="space-y-3 border-t border-border pt-4">
+        <h3 className="text-sm font-semibold">{t("beta.permissions")}</h3>
+        <p className="text-xs text-muted">{t("beta.help")}</p>
+        {([["codexWrites","codex","beta.codex"], ["standaloneInstalls","claude","beta.standalone"], ["presetWrites","claude","beta.preset"]] as const)
+          .map(([key,agent,label]) => <div key={key} className="flex items-center justify-between gap-4 text-sm">
+            <span>{t(label)}</span>
+            <Switch label={t(label)} disabled={busy !== "idle" || excluded.includes(agent)}
+              checked={!!settings[key] && !excluded.includes(agent)} onChange={() => change({ [key]: !settings[key] })} />
+          </div>)}
+      </div>
     </div>
   );
 }

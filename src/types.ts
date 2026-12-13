@@ -174,6 +174,10 @@ export interface Job {
 
 export interface Settings {
   excludedAgents?: Agent[];
+  setupSeen?: boolean;
+  codexWrites?: boolean;
+  standaloneInstalls?: boolean;
+  presetWrites?: boolean;
   pauseUsage: boolean;
   projects: string[];
   /** Off: check only when asked. */

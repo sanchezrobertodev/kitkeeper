@@ -1,4 +1,13 @@
 {
+  "beta.start": "Choose the agents you use. Codex and Cursor scans are optional. You can browse first and enable changes separately.",
+  "beta.choose": "Set up agents",
+  "beta.permissions": "Optional changes",
+  "beta.help": "Each change requires review. Turning a scan off leaves files in place. Cursor stays read-only.",
+  "beta.codex": "Codex personal skill switches",
+  "beta.standalone": "Claude standalone skill installs",
+  "beta.preset": "Claude plugin switches from profiles and imports",
+  "beta.locked": "Enable in Settings → Agents",
+
   "profile.title": "Session preview",
   "profile.help": "Estimated listing tokens. Keep protects an item in this preview. Only changes in the selected scope can be applied.",
   "profile.now": "Current",

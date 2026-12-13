@@ -2,7 +2,17 @@
 
 ![Kitkeeper](docs/screenshot-dark.png)
 
-A desktop app for the skills and plugins you've installed for Claude Code. It runs on Windows, macOS and Linux. Kitkeeper used to be called Skillshelf. You can:
+Kitkeeper (formerly Skillshelf) is a desktop app for managing Claude Code skills and plugins and inspecting skills shared with Codex and Cursor. It runs on Windows, macOS and Linux.
+
+## First run or upgrade
+
+1. Open **Library → Set up agents** or **Settings → Agents**. Claude Code is on by default. Choose Codex or Cursor to include their local files.
+2. Add project folders in Settings. Use the Library's agent and project selectors to compare shared skills and independent copies.
+3. Leave the new permissions off to inspect and preview. Enable only the actions you want. Turning off a scanner clears its optional permissions and leaves its files in place.
+
+See [compatibility and upgrade checks](docs/compatibility.md) for tested versions, limitations and recovery.
+
+## Features
 
 - **See everything in one list**: marketplace plugins, plugins your claude.ai organization syncs to you, skills installed with the [`skills` CLI](https://skills.sh), hand-made skills in `~/.claude/skills`, and skills in project folders you add. Claude Code mods get a **Mod** tag.
 - **Start from the Overview**: pending updates, context cost per session and the heaviest items, unused plugins and skills, MCP server problems, skill health issues and skills that changed upstream.
@@ -21,7 +31,7 @@ A desktop app for the skills and plugins you've installed for Claude Code. It ru
 
 Closing the window keeps Kitkeeper in the tray (menu bar on macOS), so scheduled checks and notifications keep running; **Settings** can make it quit instead. The tray menu lists pending updates and has **Check now**, **Update all** and **Quit**.
 
-![Overview](docs/screenshot-light.png)
+![Library after upgrading with a saved favorite](docs/screenshot-light.png)
 
 ## How update checks work
 

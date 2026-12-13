@@ -39,14 +39,16 @@ export function CodexControl({ binding }: { binding: Binding }) {
   const scope = useStore((s) => s.scope);
   const run = useStore((s) => s.run);
   const [undo, setUndo] = useState<string | null>(null);
+  const writes = useStore((s) => s.settings.codexWrites);
   const available = scope.agent === "codex" && binding.agent === "codex" && !binding.project
     && binding.origin !== "admin" && binding.observation.result !== "unknown";
   useEffect(() => {
     let current = true;
-    if (available) api.undoTarget().then((path) => { if (current) setUndo(path); }, () => setUndo(null));
+    if (available && writes) api.undoTarget().then((path) => { if (current) setUndo(path); }, () => setUndo(null));
     return () => { current = false; };
-  }, [available, scanned]);
+  }, [available, scanned, writes]);
   if (!available) return <p className="mt-1 text-muted">{t("tray.readOnly")}</p>;
+  if (!writes) return <p className="mt-1 text-muted">{t("beta.locked")} · {t("beta.codex")}</p>;
   const disabled = binding.observation.result === "disabled";
   const toggle = (prefix: string) => void run([{ itemId: prefix + binding.path, action: disabled ? "enable" : "disable" }]);
   return <div className="mt-2 flex flex-wrap gap-2">
@@ -57,6 +59,7 @@ export function CodexControl({ binding }: { binding: Binding }) {
 
 export function FindSkills() {
   const t = useT();
+  const installs = useStore((s) => s.settings.standaloneInstalls);
   const [url, setUrl] = useState("");
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -87,7 +90,8 @@ export function FindSkills() {
         <summary className="cursor-pointer text-sm font-semibold">{i.name} · {i.revision.slice(0, 7)}</summary>
         <p className="my-2 break-all text-xs text-muted">{i.source}</p>
         <pre className="mb-3 max-h-60 overflow-auto rounded-lg bg-surface-2 p-3 text-xs whitespace-pre-wrap break-all">{i.content}</pre>
-        <Button onClick={() => { setShow(false); void run([{ itemId: i.id, action: "install" }]); }}>{t("plan.title")}</Button>
+        {installs ? <Button onClick={() => { setShow(false); void run([{ itemId: i.id, action: "install" }]); }}>{t("plan.title")}</Button>
+          : <p className="text-xs text-muted">{t("beta.locked")} · {t("beta.standalone")}</p>}
       </details>)}
     </Modal>}
   </>;

@@ -1,5 +1,12 @@
 use super::*;
 
+fn opted_in() -> Settings {
+    Settings {
+        excluded_agents: vec![],
+        ..Default::default()
+    }
+}
+
 fn roots(home: &Path) -> AgentRoots {
     AgentRoots {
         home: home.into(),
@@ -33,7 +40,7 @@ fn bindings_keep_claude_ids_and_distinguish_copies() {
         "same".into(),
     );
     item.path = Some(display(&a));
-    let inventory = scan(&roots, &Settings::default(), &[item]);
+    let inventory = scan(&roots, &opted_in(), &[item]);
     assert_eq!(inventory.installations.len(), 2);
     let shared = inventory.installations.iter().find(|i| i.bindings.len() == 3).unwrap();
     assert_eq!(shared.bindings[0].item_id.as_deref(), Some("user:original"));
@@ -54,7 +61,7 @@ fn codex_scopes_and_config_do_not_affect_cursor() {
     skill(&cwd.join("nested/.cursor"), "cursor-only");
     let settings = Settings {
         projects: vec![display(&cwd), display(&repo.join("other"))],
-        ..Default::default()
+        ..opted_in()
     };
     let file = roots.codex.join("config.toml");
     fs::write(
@@ -103,6 +110,18 @@ fn opt_out_leaves_agent_files_untouched() {
     assert!(!roots.claude.exists());
 }
 
+#[test]
+fn fresh_offline_home_scans_no_additional_agents_until_selected() {
+    let home = tempfile::tempdir().unwrap();
+    let roots = roots(home.path());
+    assert!(scan(&roots, &Settings::default(), &[]).installations.is_empty());
+    let path = skill(&roots.codex, "offline");
+    assert!(scan(&roots, &Settings::default(), &[]).installations.is_empty());
+    assert_eq!(scan(&roots, &opted_in(), &[]).installations.len(), 1);
+    assert!(scan(&roots, &Settings::default(), &[]).installations.is_empty());
+    assert!(path.join("SKILL.md").is_file());
+}
+
 #[cfg(unix)]
 #[test]
 fn links_resolve_by_folder_and_broken_links_report_diagnostics() {
@@ -113,7 +132,7 @@ fn links_resolve_by_folder_and_broken_links_report_diagnostics() {
     fs::create_dir_all(&cursor).unwrap();
     std::os::unix::fs::symlink(real, cursor.join("link")).unwrap();
     std::os::unix::fs::symlink(home.path().join("missing"), cursor.join("broken")).unwrap();
-    let inv = scan(&roots, &Settings::default(), &[]);
+    let inv = scan(&roots, &opted_in(), &[]);
     assert_eq!(inv.installations.len(), 1);
     assert!(inv.installations[0].bindings.iter().any(|b| b.path.ends_with("link")));
     assert_eq!(inv.diagnostics[0].issue, "unresolved");
@@ -136,7 +155,7 @@ fn inventory_timing() {
             let raw = crate::scan::skills::user_skills(&roots.claude.join("skills"), &Default::default());
             assert_eq!(raw.len(), 100);
             if with_agents {
-                let inv = scan(&roots, &Settings::default(), &raw);
+                let inv = scan(&roots, &opted_in(), &raw);
                 assert_eq!(inv.installations.len(), 200);
             }
             times.push(start.elapsed().as_millis());

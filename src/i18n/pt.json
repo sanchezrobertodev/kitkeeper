@@ -1,4 +1,13 @@
 {
+  "beta.start": "Escolha seus agentes. As verificações do Codex e Cursor são opcionais. Explore primeiro e ative as alterações separadamente.",
+  "beta.choose": "Configurar agentes",
+  "beta.permissions": "Alterações opcionais",
+  "beta.help": "Cada alteração exige revisão. Desativar a verificação mantém os arquivos. O Cursor continua em modo somente leitura.",
+  "beta.codex": "Ativação de habilidades pessoais do Codex",
+  "beta.standalone": "Instalar habilidades avulsas do Claude",
+  "beta.preset": "Alterações de plugins do Claude por perfis e importações",
+  "beta.locked": "Ativar em Configurações → Agentes",
+
   "profile.title": "Prévia da sessão",
   "profile.help": "Estimativa de tokens da lista. Manter protege um item na prévia. Apenas o escopo selecionado pode ser alterado.",
   "profile.now": "Atual",

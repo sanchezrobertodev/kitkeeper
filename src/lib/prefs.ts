@@ -87,7 +87,10 @@ export function loadPrefs(): Prefs {
     const raw = localStorage.getItem(KEY);
     if (!raw) return defaults;
     const p = JSON.parse(raw) as Partial<Prefs>;
-    return { ...defaults, ...p, filters: { ...emptyFilters, ...p.filters }, panel: { ...defaults.panel, ...p.panel } };
+    const favorites = Array.isArray(p.favorites)
+      ? [...new Set(p.favorites.filter((id) => typeof id === "string" && id.length > 0))]
+      : [];
+    return { ...defaults, ...p, favorites, filters: { ...emptyFilters, ...p.filters }, panel: { ...defaults.panel, ...p.panel } };
   } catch {
     return defaults;
   }

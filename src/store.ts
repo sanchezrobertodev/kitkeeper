@@ -642,6 +642,8 @@ export const useStore = create<State>((set, get) => {
     setScreen: (screen) => set({ screen }),
     setSettingsSection: (settingsSection) => set({ settingsSection }),
     saveSettings: async (settings) => {
+      if (settings.excludedAgents?.includes("codex")) settings = { ...settings, codexWrites: false };
+      if (settings.excludedAgents?.includes("claude")) settings = { ...settings, standaloneInstalls: false, presetWrites: false };
       const agentsChanged = settings.excludedAgents?.join() !== get().settings.excludedAgents?.join();
       const projectsChanged = settings.projects.join("\n") !== get().settings.projects.join("\n");
       await api.saveSettings(settings);

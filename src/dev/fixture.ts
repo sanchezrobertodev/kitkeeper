@@ -11,7 +11,7 @@ export function fixtureItems(scenario: string): Item[] {
     children: [], notes: [], meta: { "Links to": "~/.agents/skills/example" }, dataBytes: null, isMod: false, byAnthropic: false,
     cost: { total: 60, parts: [] }, issues: [], upstream: null,
   };
-  const updates = names.map((name) => ({ ...base, name, id: name }));
+  const updates = names.map((name) => ({ ...base, name, id: scenario === "upgrade" && name === "docs" ? "skill:docs" : name }));
   const plugin = updates[0];
   const parts = ["review-branch", "prepare-release", "audit-tests"].map((name, i) =>
     ({ name: plugin.name + ":" + name, tokens: 300 - i * 60, kind: "skill" as const }));
@@ -34,11 +34,11 @@ export function fixtureItems(scenario: string): Item[] {
 }
 
 export function fixtureInventory(scenario: string | null, excluded: Agent[] = []): Inventory | undefined {
-  if (!scenario || !["agents", "codex-only", "cursor-only"].includes(scenario)) return;
+  if (!scenario || !["agents", "codex-only", "cursor-only", "upgrade"].includes(scenario)) return;
   const detected: Agent[] = scenario === "codex-only" ? ["codex"] : scenario === "cursor-only" ? ["cursor"] : ["claude", "codex", "cursor"];
   const binding = (agent: Agent, path: string, project: string | null = null, disabled = false): Binding => ({
     agent, path, project, client: agent === "claude" ? "code" : agent,
-    itemId: agent === "claude" ? "docs" : null, origin: path.includes(".agents/") ? "shared" : "native",
+    itemId: agent === "claude" ? (scenario === "upgrade" ? "skill:docs" : "docs") : null, origin: path.includes(".agents/") ? "shared" : "native",
     observation: { at: Date.now(), result: disabled ? "disabled" : "found", coverage: "disk" },
   });
   const entry = (name: string, bindings: Binding[]) => ({
@@ -46,7 +46,7 @@ export function fixtureInventory(scenario: string | null, excluded: Agent[] = []
     bindings: bindings.filter((b) => detected.includes(b.agent) && !excluded.includes(b.agent)),
   });
   return {
-    detected, diagnostics: detected.includes("cursor") ? [{ agent: "cursor", issue: "unresolved", path: "~/.cursor/skills/missing" }] : [],
+    detected, diagnostics: detected.includes("cursor") && !excluded.includes("cursor") ? [{ agent: "cursor", issue: "unresolved", path: "~/.cursor/skills/missing" }] : [],
     installations: [
       entry("docs", [binding("claude", "~/.claude/skills/docs"), binding("codex", "~/.agents/skills/docs"), binding("cursor", "~/.agents/skills/docs")]),
       entry("docs", [binding("cursor", "~/.cursor/skills/docs")]),

@@ -84,7 +84,7 @@ export function compareSetup(incoming: Setup, current: ReturnType<typeof setup>,
     if (local.enabled === e.enabled) return "match";
     if (!item || !e.origin || !e.version || e.kind !== "plugin" || e.source !== "marketplace" ||
         e.enabled === null || item.enabled === null || (e.project ? !["project","local"].includes(e.scope) : e.scope !== "user")) return "manual";
-    requests.push({ itemId: item.id, action: e.enabled ? "enable" : "disable" });
+    requests.push({ itemId: item.id, expectedEnabled: item.enabled, action: e.enabled ? "enable" : "disable" });
     return e.enabled ? "enable" : "disable";
   });
   return { changes, requests };

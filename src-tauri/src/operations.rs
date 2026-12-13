@@ -368,10 +368,7 @@ impl Live {
         } else {
             items.clear();
         }
-        // A hidden client can still depend on the same folder.
-        let mut affected = settings.clone();
-        affected.excluded_agents.clear();
-        let inventory = agents::scan(&roots, &affected, &items);
+        let inventory = agents::scan(&roots, &settings, &items);
         Self {
             inventory,
             roots,
@@ -382,6 +379,9 @@ impl Live {
 
     pub fn resolve(&self, state: &AppState, req: &ActionRequest) -> Result<(Item, Plan, Row), String> {
         let id = &req.item_id;
+        if !self.settings.allow_change(id, req.expected_enabled.is_some()) {
+            return Err("This operation is disabled in Settings".into());
+        }
         let mut row = Row {
             id: id.clone(),
             name: String::new(),
@@ -533,7 +533,17 @@ impl Live {
                     row.clients.push(b.agent);
                 }
             }
+            // Warn about known compatibility roots without scanning excluded client trees.
+            if self.settings.excluded_agents.contains(&Agent::Cursor)
+                && (self.roots.cli[2] || self.roots.home.join(".cursor").is_dir())
+                && !row.clients.contains(&Agent::Cursor)
+            {
+                row.clients.push(Agent::Cursor);
+            }
             if let CheckInfo::SkillsCli { name, .. } = &item.check {
+                if !row.clients.contains(&Agent::Codex) && self.settings.excluded_agents.contains(&Agent::Codex) {
+                    row.clients.push(Agent::Codex);
+                }
                 let target = paths::agents_skills_dir().join(name);
                 if identity(&target)? != row.key {
                     return Err("Claude has a separate copy. Resolve it before changing this skill.".into());
