@@ -8,6 +8,9 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ### Added
 
+- The MCP page now lists Claude, Codex and Cursor configuration without connecting. Run a Claude connection test only when you choose to.
+- Settings → Agents can export a portable JSON inventory, map projects and compare supported settings before restoring them.
+
 - Review targets before applying changes and see recent results in Settings. Undo the most recent personal Codex skill toggle if the configuration is unchanged.
 - Inspect single-file skills from public GitHub repositories in Discover. Skip a version or snooze updates for seven days.
 - Browse local Codex and Cursor skills alongside Claude Code. Choose an agent and project, inspect shared folders and separate copies, and see which other agents a Claude update could affect.

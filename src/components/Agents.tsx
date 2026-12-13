@@ -18,6 +18,7 @@ export function ScopeBar() {
   const items = useStore((s) => s.items);
   const change = useStore((s) => s.setScope);
   const agents = choices(raw, inventory, settings);
+  const mcp = useStore((s) => s.screen === "mcp");
   const paths = projects(raw, inventory, settings);
   const global = items.filter((i) => !i.meta.Project).length;
   return (
@@ -34,12 +35,12 @@ export function ScopeBar() {
         <option value="">{t("agents.global")}</option>
         {paths.map((p) => <option value={p} key={p}>{p}</option>)}
       </select>
-      <Layers className="ml-1 size-4" aria-hidden />
+      {!mcp && <><Layers className="ml-1 size-4" aria-hidden />
       <select className={select} aria-label={t("agents.storage")} value={scope.filter}
         onChange={(e) => change({ filter: e.target.value as Scope["filter"] })}>
         {(["any", "shared", "copies"] as const).map((f) => <option value={f} key={f}>{t(`agents.${f}`)}</option>)}
       </select>
-      <span className="ml-auto tabular-nums">{t("agents.global")} {global} · {t("source.project")} {items.length - global}</span>
+      <span className="ml-auto tabular-nums">{t("agents.global")} {global} · {t("source.project")} {items.length - global}</span></>}
     </section>
   );
 }

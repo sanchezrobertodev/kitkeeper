@@ -68,9 +68,9 @@ interface State extends Prefs {
   usageProgress: UsageProgress | null;
   usageInfo: Omit<UsageReport, "byItem" | "byMcp"> | null;
   resetUsage: (rebuild: boolean) => Promise<void>;
-  /** The last MCP check, kept between launches. */
+  /** The latest explicit Claude check in this session. */
   mcp: McpReport | null;
-  /** Servers read from the config, shown while a check runs. */
+  /** Passive configuration inventory for all included agents. */
   mcpConfigured: McpServer[] | null;
   mcpBusy: boolean;
   mcpError: string | null;
@@ -99,7 +99,7 @@ interface State extends Prefs {
   stop: () => Promise<void>;
   loadUsage: () => Promise<void>;
   loadMcp: () => Promise<void>;
-  /** Sets the MCP report and keeps it for the next launch. */
+  /** Sets the in-memory Claude report. */
   setMcp: (mcp: McpReport) => void;
   loadCatalog: () => Promise<void>;
   /** Reads a listed plugin's contents from GitHub and keeps them; throws what went wrong. */
@@ -146,17 +146,8 @@ interface State extends Prefs {
 const prefs = loadPrefs();
 let lastTray = "";
 
-const MCP_KEY = "skillshelf.mcp.v1";
-function loadLastMcp(): McpReport | null {
-  try {
-    const r = JSON.parse(localStorage.getItem(MCP_KEY) ?? "null") as McpReport | null;
-    return r?.servers ? r : null;
-  } catch {
-    return null;
-  }
-}
-/** A report from before this launch is shown at once, then checked again. */
-export const launchedAt = Date.now();
+// Old reports can contain free-form CLI diagnostics. Only keep new check results in memory.
+try { localStorage.removeItem("skillshelf.mcp.v1"); } catch { /* optional storage */ }
 
 export const updatable = (items: Item[]) => items.filter((i) => !i.deferred && i.status === "updateAvailable" && canUpdate(i));
 export function updateSummary(items: Item[]) {
@@ -263,7 +254,7 @@ export const useStore = create<State>((set, get) => {
       set((s) => {
         const scope = { ...s.scope, ...patch };
         return { scope, items: projectInventory(s.raw, s.inventory, scope), selected: new Set<string>(), activeId: null,
-          detailOpen: false, query: "", filters: emptyFilters,
+          detailOpen: false, query: "", mcpQuery: "", filters: emptyFilters,
           confirmation: s.confirmation?.type === "command" ? s.confirmation : null };
       });
       persist();
@@ -286,7 +277,7 @@ export const useStore = create<State>((set, get) => {
     mcpUsage: null,
     usageProgress: null,
     usageInfo: null,
-    mcp: loadLastMcp(),
+    mcp: null,
     mcpConfigured: null,
     mcpBusy: false,
     mcpError: null,
@@ -385,10 +376,8 @@ export const useStore = create<State>((set, get) => {
     },
 
     loadMcp: async () => {
-      if (get().mcpBusy) return;
+      if (get().mcpBusy || get().scope.agent !== 'claude' || get().scope.project !== '*') return;
       set({ mcpBusy: true, mcpError: null });
-      // Best effort: the check below lists every server anyway, and reports its own errors.
-      api.mcpConfigured().then((servers) => set({ mcpConfigured: servers }), () => {});
       try {
         get().setMcp(await api.mcpStatus());
       } catch (e) {
@@ -398,14 +387,7 @@ export const useStore = create<State>((set, get) => {
       }
     },
 
-    setMcp: (mcp) => {
-      set({ mcp });
-      try {
-        localStorage.setItem(MCP_KEY, JSON.stringify(mcp));
-      } catch {
-        // Full or blocked storage: the next launch checks from scratch.
-      }
-    },
+    setMcp: (mcp) => set({ mcp }),
 
     loadCatalog: async () => {
       // Discover asks on every visit; the lists change only with a check (it refreshes the marketplaces).

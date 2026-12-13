@@ -7,12 +7,12 @@ import { useStore } from "../store";
 import type { Binding, Operation, Preview, SkillCandidate } from "../types";
 import { Button, Modal } from "./ui";
 
-export function PreviewDialog({ plan }: { plan: Preview }) {
+export function PreviewDialog({ plan, onApply, onClose }: { plan: Preview; onApply?: () => void; onClose?: () => void }) {
   const t = useT();
-  const close = () => useStore.getState().confirm(null);
+  const close = onClose ?? (() => useStore.getState().confirm(null));
   return <Modal wide focusTitle onClose={close} title={t("plan.title")} footer={<>
     <Button onClick={close}>{t("common.cancel")}</Button>
-    <Button variant="primary" onClick={() => void useStore.getState().applyPlan(plan)}>{t("plan.apply")}</Button>
+    <Button variant="primary" onClick={onApply ?? (() => void useStore.getState().applyPlan(plan))}>{t("plan.apply")}</Button>
   </>}>
     <ul className="divide-y divide-border text-[13px]">
       {plan.rows.map((r) => <li key={r.id} className="space-y-1.5 py-3 first:pt-0">
@@ -25,7 +25,7 @@ export function PreviewDialog({ plan }: { plan: Preview }) {
         </p>
         {r.path && <code className="block break-all text-xs">{r.path}</code>}
         {(r.version || r.next) && <p className="break-all font-mono text-xs">{r.version ?? "—"} → {r.next ?? "—"}</p>}
-        <p className="text-xs text-muted">{t(`plan.${r.effect}`)}</p>
+        <p className="text-xs text-muted">{r.effect === "scan" ? t("portable.scans") : t(`plan.${r.effect}`)}</p>
         {r.archive && <p className="break-all text-xs text-muted">{t("plan.archive")} · {r.archive}</p>}
         {r.deleteData && <p className="text-xs text-danger">{t("plan.data")}</p>}
       </li>)}

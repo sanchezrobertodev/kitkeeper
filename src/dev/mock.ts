@@ -40,10 +40,12 @@ const fixtureRequests: ActionRequest[] = [];
 let previewId = 0;
 let prepared: ActionRequest[] = [];
 let mockInstalled = false;
+const pluginStates = new Map<string, boolean>();
 const simulatedSettings = new Map<string, boolean>();
 const sampleSkill = { name: "release-notes", source: "example/tools/skills/release-notes/SKILL.md", id: "standalone:example",
   revision: "e11af3a", content: "---\nname: release-notes\ndescription: Draft release notes from reviewed changes.\n---\nSummarize the changes for users." };
-if (scenario) Object.assign(window, { fixtureRequests });
+const mcpCalls: string[] = [];
+if (scenario) Object.assign(window, { fixtureRequests, mcpCalls });
 
 const snapshots = import.meta.glob<{ default: CheckResult }>("./snapshot.json");
 const listeners = new Set<(e: JobEvent) => void>();
@@ -365,10 +367,19 @@ function addLog(level: LogLevel, area: LogArea, message: string) {
 }
 
 export const mockApi = {
+  exportSetup: async (contents: string) => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([contents], { type: "application/json" }));
+    link.download = "kitkeeper.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    return true;
+  },
   scan: async (): Promise<ScanResult> => {
     await wait(400);
     // Like scan::keep_verdicts: an item found again at the same version keeps its last check.
     items = (await load()).map((i) => {
+      if (i.kind === "plugin" && pluginStates.has(i.id)) i.enabled = pluginStates.get(i.id)!;
       const p = items.find((p) => p.id === i.id && p.version === i.version && p.status !== "unchecked");
       return p
         ? { ...i, status: p.status, latest: p.latest, statusDetail: p.statusDetail, upstream: p.upstream }
@@ -414,6 +425,7 @@ export const mockApi = {
     for (const r of requests) {
       if (/^(codex|undo):/.test(r.itemId)) simulatedSettings.set(r.itemId.slice(r.itemId.indexOf(":") + 1), r.action === "enable");
       if (r.itemId === sampleSkill.id) mockInstalled = true;
+      if (["enable", "disable"].includes(r.action) && items.some((i) => i.id === r.itemId && i.kind === "plugin")) pluginStates.set(r.itemId, r.action === "enable");
     }
     if (scenario) fixtureRequests.push(...requests);
     stopped = false;
@@ -468,6 +480,7 @@ export const mockApi = {
     window.open(url, "_blank", "noopener");
   },
   mcpStatus: async (): Promise<McpReport> => {
+    mcpCalls.push("all");
     await wait(1500);
     const s = (plugin: string | null, name: string, target: string | null, transport: string | null, state: McpReport["servers"][number]["state"], reason: string | null = null) => ({
       plugin,
@@ -499,8 +512,8 @@ export const mockApi = {
       ].filter((x) => !mockRemoved.has(`${x.name}|${x.folder ?? ""}`)),
     };
   },
-  mcpConfigured: async (): Promise<McpServer[]> =>
-    (
+  mcpConfigured: async (): Promise<McpServer[]> => [
+    ...(
       [
         ["rea", "node", "user", null],
         ["blender", "uvx", "local", "~"],
@@ -509,13 +522,18 @@ export const mockApi = {
       ] as const
     )
       .filter(([name, , , folder]) => !mockRemoved.has(`${name}|${folder ?? ""}`))
-      .map(([name, target, scope, folder]) => ({ plugin: null, claudeAi: false, name, target, transport: null, state: "checking", reason: null, scope, folder })),
+      .map(([name, target, scope, folder]): McpServer => ({ plugin: null, claudeAi: false, name, target, transport: null, state: "checking", reason: null, scope, folder, source: scope === "project" ? ".mcp.json" : ".claude.json" })),
+    ...(["codex", "cursor"] as const).map((agent): McpServer => ({ agent, source: agent === "codex" ? ".codex/config.toml" : ".cursor/mcp.json",
+      project: agent === "codex" ? null : "/work/web", folder: agent === "codex" ? null : "/work/web", scope: agent === "codex" ? "user" : "project",
+      target: "demo.example.com", transport: "HTTP", name: "rea", plugin: null, claudeAi: false, state: "checking", reason: null })),
+  ],
   mcpRemove: async (name: string, _scope: McpScope, folder: string | null) => {
     await wait(600);
     if (name === "tracker") throw "Couldn't write .mcp.json: the file is read-only";
     mockRemoved.add(`${name}|${folder ?? ""}`);
   },
   mcpCheck: async (name: string): Promise<McpCheck> => {
+    mcpCalls.push(name);
     await wait(800);
     if (name === "plugin:data:definite") return { state: "failed", reason: "MCP endpoint not found at api.definite.app. Check the URL in your MCP config." };
     if (name.startsWith("plugin:vgv")) throw `No MCP server named "${name}". Configured servers: blender, plugin:runpod:runpod, rea`;

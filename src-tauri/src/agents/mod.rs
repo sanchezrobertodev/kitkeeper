@@ -338,11 +338,15 @@ pub fn scan(roots: &AgentRoots, settings: &Settings, items: &[Item]) -> Inventor
                 Agent::Claude => !items.is_empty(),
                 Agent::Codex => {
                     roots.home.join(".agents/skills").is_dir()
-                        || projects
-                            .iter()
-                            .any(|p| ancestors(p).iter().any(|a| a.join(".agents/skills").is_dir()))
+                        || projects.iter().any(|p| {
+                            ancestors(p)
+                                .iter()
+                                .any(|a| a.join(".agents/skills").is_dir() || a.join(".codex/config.toml").is_file())
+                        })
                 }
-                Agent::Cursor => cursor_folders.iter().any(|p| p.join(".cursor/skills").is_dir()),
+                Agent::Cursor => cursor_folders
+                    .iter()
+                    .any(|p| p.join(".cursor/skills").is_dir() || p.join(".cursor/mcp.json").is_file()),
             };
         if found {
             detected.push(agent);

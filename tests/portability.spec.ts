@@ -1,0 +1,108 @@
+import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { setup, compareSetup, parseSetup, type Setup } from "../src/lib/portable";
+import { fixtureItems } from "../src/dev/fixture";
+import type { Settings } from "../src/types";
+
+const capture = async (page: Page, name: string) => {
+  if (process.env.KITKEEPER_EVIDENCE)
+    await page.screenshot({ path: process.env.KITKEEPER_EVIDENCE + "/" + name + ".png", animations: "disabled" });
+};
+const start = async (page: Page) => {
+  await page.goto("/?case=agents");
+  await expect(page.getByText("Checked just now")).toBeVisible();
+};
+const calls = (page: Page) => page.evaluate(() => (window as Window & { mcpCalls: string[] }).mcpCalls);
+const actions = (page: Page) => page.evaluate(() => (window as Window & { fixtureRequests: unknown[] }).fixtureRequests);
+const send = async (page: Page, data: Setup) => page.locator('input[type="file"]').setInputFiles({
+  name: "setup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)),
+});
+
+test("MCP browsing is passive and a Claude test leaves namesakes unchecked", async ({ page }) => {
+  await start(page);
+  await page.getByText("MCP", { exact: true }).first().click();
+  const picker = page.getByRole("combobox", { name: "Agents" });
+  await expect(page.getByRole("button", { name: "Test connection to rea" })).toBeVisible();
+  await picker.selectOption("all");
+  await expect(page.getByText("rea", { exact: true })).toHaveCount(3);
+  await expect(page.getByText(/Test connection/)).toHaveCount(0);
+  await page.getByRole("searchbox").fill("cursor");
+  await expect(page.getByText("rea", { exact: true })).toHaveCount(1);
+  await page.getByRole("searchbox").fill("");
+  await expect(page.getByText("rea", { exact: true })).toHaveCount(3);
+  await capture(page, "mcp-inventory");
+  expect(await calls(page)).toEqual([]);
+  await picker.selectOption("claude");
+  await page.getByRole("button", { name: "Test connection to rea" }).click();
+  await expect(page.getByText("Connected", { exact: true }).first()).toBeVisible();
+  await picker.selectOption("all");
+  const same = page.getByRole("listitem").filter({ has: page.getByText("rea", { exact: true }) });
+  await expect(same.filter({hasText:"Connected"})).toHaveCount(1);
+  await expect(same.filter({hasText:"Not checked yet"})).toHaveCount(2);
+  await capture(page, "mcp-tested");
+  await picker.selectOption("cursor");
+  await page.getByRole("combobox", { name: "Project folders" }).selectOption("/work/api");
+  await expect(page.getByText("rea", { exact: true })).toHaveCount(0);
+  expect(await calls(page)).toEqual(["rea"]);
+});
+
+test("Setup omits secrets and skips ambiguous targets and unknown versions", () => {
+  const item = fixtureItems("agents")[0];
+  const current = setup([{ ...item, description: "secret", repoUrl: "https://secret@host", path:"C:/secret",
+    meta: { apiKey: "secret" } }, { ...item, name: "second", origin: "https://secret@host", version:"file:/secret" }],
+    undefined, { projects: ["C:/secret"] } as Settings);
+  const text = JSON.stringify(current.manifest);
+  expect(text).not.toContain("secret");
+  const incoming = parseSetup(text);
+  incoming.entries[0].enabled = false;
+  incoming.entries.push(incoming.entries[0]);
+  expect(compareSetup(incoming, current, {}).requests).toEqual([]);
+  expect(() => parseSetup(JSON.stringify({ ...incoming, version: 2 }))).toThrow();
+});
+
+test("Export, compare, cancel, restore and reapply a portable setup", async ({ page }) => {
+  await start(page);
+  await page.getByText("Settings", { exact: true }).first().click();
+  await page.getByText("Agents", { exact: true }).first().click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", {name:"Export JSON"}).click();
+  const data = parseSetup(await readFile(await (await download).path(), "utf8"));
+  expect(JSON.stringify(data)).not.toMatch(/\/work|~\/|\.claude\/|\.agents\/|C:\\/);
+  data.entries = data.entries.filter((e) => e.kind === "plugin" || e.name === "web-only");
+  data.entries.find((e) => e.kind === "plugin")!.enabled = false;
+  await send(page, data);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox").selectOption("/work/web");
+  await expect(dialog.getByText("Already matches")).toBeVisible();
+  await capture(page, "restore");
+  await dialog.getByText(/Review restore/).click();
+  await dialog.getByText("Cancel").click();
+  expect(await actions(page)).toEqual([]);
+  await send(page, data);
+  await dialog.getByText(/Review restore/).click();
+  await dialog.getByText("Apply changes").click();
+  await expect.poll(() => actions(page)).toHaveLength(1);
+  await expect.poll(async () => {
+    const result = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export JSON" }).click();
+    return parseSetup(await readFile(await (await result).path(), "utf8")).entries.find((e) => e.kind === "plugin")?.enabled;
+  }).toBe(false);
+  await expect(page.getByRole("button", {name:"Compare JSON"})).toBeEnabled();
+  await send(page, data);
+  await expect(dialog.getByText("No changes to apply")).toBeVisible();
+});
+test("Restoring scan preferences requires explicit review and does not run installers", async ({ page }) => {
+  await start(page);
+  await page.getByText("Settings", { exact: true }).first().click();
+  await page.getByText("Agents", { exact: true }).first().click();
+  const cursor = page.getByRole("switch", {name:"Cursor"});
+  await send(page, {format:"kitkeeper",version:1,excluded:["cursor"],entries:[]});
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name:/Include in scans/ }).click();
+  await expect(page.getByRole("switch", {name:"Cursor", includeHidden:true})).toBeChecked();
+  await dialog.getByText("Apply changes").click();
+  await expect(page.getByRole("dialog").getByText("No changes to apply")).toBeVisible();
+  await dialog.getByText("Close").click();
+  await expect(cursor).not.toBeChecked();
+  expect(await actions(page)).toEqual([]);
+});

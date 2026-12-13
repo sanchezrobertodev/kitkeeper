@@ -132,7 +132,7 @@ export interface PreviewRow {
   version: string | null;
   next: string | null;
   archive?: string | null;
-  effect: "cli" | "unlink" | "toggle" | "undo" | "add" | "trash" | "archive";
+  effect: "scan" | "cli" | "unlink" | "toggle" | "undo" | "add" | "trash" | "archive";
   deleteData: boolean;
 }
 export interface Preview { id: number; rows: PreviewRow[] }
@@ -293,6 +293,10 @@ export interface CatalogContents {
 export type McpState = "connected" | "needsAuth" | "failed" | "notConfigured" | "pending" | "unknown" | "checking";
 
 export interface McpServer {
+  agent?: Agent;
+  source?: string;
+  project?: string | null;
+  disabled?: boolean;
   /** The plugin that ships it. */
   plugin: string | null;
   /** A claude.ai connector. */

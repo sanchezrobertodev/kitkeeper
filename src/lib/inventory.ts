@@ -32,7 +32,7 @@ export function projects(raw: Item[], inventory: Inventory | undefined, settings
     ...(inventory?.installations.flatMap((i) => i.bindings.map((b) => b.project)) ?? [])].filter((p): p is string => !!p))].sort();
 }
 
-function inScope(folder: string | null | undefined, project: string) {
+export function inScope(folder: string | null | undefined, project: string) {
   if (!folder || project === "*") return true;
   const normalize = (s: string) => (s.includes("\\") ? s.split("\\").join("/").toLowerCase() : s).replace(/\/+$/, "") + "/";
   return !!project && normalize(project).startsWith(normalize(folder));
