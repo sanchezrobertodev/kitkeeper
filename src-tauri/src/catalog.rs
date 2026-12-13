@@ -57,7 +57,7 @@ pub fn list() -> Vec<Entry> {
 }
 
 fn list_from(known: &Value) -> Vec<Entry> {
-    let mut out = Vec::new();
+    let mut catalogs = Vec::new();
     for (marketplace, m) in known.as_object().into_iter().flatten() {
         let Some(location) = m.get("installLocation").and_then(Value::as_str).map(PathBuf::from) else {
             continue;
@@ -65,11 +65,41 @@ fn list_from(known: &Value) -> Vec<Entry> {
         let Some(catalog) = read_json(&location.join(".claude-plugin").join("marketplace.json")) else {
             continue;
         };
-        let plugins = catalog.get("plugins").and_then(Value::as_array).into_iter().flatten();
         let anthropic = marketplace_repo(known, marketplace).is_some_and(anthropic_repo);
-        out.extend(plugins.filter_map(|e| entry(marketplace, &location, e, anthropic)));
+        catalogs.push((marketplace, location, catalog, anthropic));
     }
-    out
+    let work: Vec<_> = catalogs
+        .iter()
+        .flat_map(|(m, location, catalog, anthropic)| {
+            let plugins = catalog.get("plugins").and_then(Value::as_array).into_iter().flatten();
+            plugins.map(move |e| (m.as_str(), location.as_path(), e, *anthropic))
+        })
+        .collect();
+    // Reading a local plugin's folder for its contents and cost is the slow part, so entries are read on several threads,
+    // each taking every nth one so a marketplace full of local plugins is shared out; the list keeps its order.
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
+    let mut slots: Vec<Option<Entry>> = std::iter::repeat_with(|| None).take(work.len()).collect();
+    std::thread::scope(|s| {
+        let parts: Vec<_> = (0..threads)
+            .map(|t| {
+                let work = &work;
+                s.spawn(move || {
+                    work.iter()
+                        .enumerate()
+                        .skip(t)
+                        .step_by(threads)
+                        .map(|(i, &(m, location, e, anthropic))| (i, entry(m, location, e, anthropic)))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        for part in parts {
+            for (i, e) in part.join().expect("reading a catalog entry panicked") {
+                slots[i] = e;
+            }
+        }
+    });
+    slots.into_iter().flatten().collect()
 }
 
 fn entry(marketplace: &str, location: &Path, e: &Value, anthropic_marketplace: bool) -> Option<Entry> {
