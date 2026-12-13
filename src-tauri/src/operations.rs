@@ -112,9 +112,10 @@ impl Row {
                         Some("The lock entry reached the reviewed revision.".into()),
                     );
                 }
-                _ if default == JobState::Success
-                    && self.next.as_deref().is_some_and(|s| s.starts_with('#'))
-                    && self.id.starts_with("skill:") =>
+                Some(false) | None
+                    if default == JobState::Success
+                        && self.next.as_deref().is_some_and(|s| s.starts_with('#'))
+                        && self.id.starts_with("skill:") =>
                 {
                     return (
                         JobState::Failed,
@@ -612,11 +613,14 @@ mod tests {
         )
         .unwrap();
         let (_, mut row) = fixture(dir.path());
+        assert_eq!(row.outcome(&file, JobState::Success), (JobState::Success, None));
         for exit in [JobState::Failed, JobState::Cancelled] {
             assert_eq!(row.outcome(&file, exit).0, JobState::Success);
         }
         row.id = "skill:b".into();
         assert_eq!(row.outcome(&file, JobState::Cancelled).0, JobState::Cancelled);
+        assert_eq!(row.outcome(&file, JobState::Success).0, JobState::Failed);
+        row.id = "skill:missing".into();
         assert_eq!(row.outcome(&file, JobState::Success).0, JobState::Failed);
     }
 
