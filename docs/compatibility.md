@@ -2,7 +2,7 @@
 
 ## Choose what to scan
 
-Open **Settings → Agents**. Claude Code starts enabled for fresh installs and 0.14.0 upgrades. Codex and Cursor start off. Detection checks for local installations and folders, even when the corresponding inventory is off. Turn a scanner on to inspect its inventory. A path on disk does not prove that a client loaded the skill.
+Open **Settings → Agents**. Claude Code starts enabled for fresh installs and 0.14.0 upgrades. Codex and Cursor start off. Detection checks for local installations and folders, even when the corresponding inventory is off. Turn a scanner on to inspect its inventory. Before changing a Claude skill, Kitkeeper checks for links from other clients even if their inventories are hidden. This check skips excluded clients' configuration and unrelated skill contents. A path on disk does not prove that a client loaded the skill.
 
 Optional changes have three separate switches, all initially off. Turning off a scanner in Settings clears its optional permissions without uninstalling anything. To stop new changes while investigating a problem, leave scanning enabled and turn off the relevant permission. Existing Claude actions still use their own review flow. Check operation history and rescan before retrying interrupted work. Revoking access does not reverse completed changes.
 

@@ -280,7 +280,8 @@ impl Book {
 }
 
 pub struct Live {
-    inventory: Inventory,
+    inventory: std::cell::OnceCell<Inventory>,
+    impact: std::cell::OnceCell<Inventory>,
     roots: AgentRoots,
     settings: Settings,
     items: Vec<Item>,
@@ -368,9 +369,9 @@ impl Live {
         } else {
             items.clear();
         }
-        let inventory = agents::scan(&roots, &settings, &items);
         Self {
-            inventory,
+            inventory: Default::default(),
+            impact: Default::default(),
             roots,
             settings,
             items,
@@ -406,6 +407,7 @@ impl Live {
             }
             let (install, b) = self
                 .inventory
+                .get_or_init(|| agents::scan(&self.roots, &self.settings, &self.items))
                 .installations
                 .iter()
                 .find_map(|i| {
@@ -511,7 +513,8 @@ impl Live {
             row.key = identity(path)?;
             row.fingerprint = stamp(path)?;
             let install = self
-                .inventory
+                .impact
+                .get_or_init(|| agents::for_claude_change(&self.roots, &self.settings, &self.items))
                 .installations
                 .iter()
                 .find(|i| i.id == row.key)
@@ -533,17 +536,7 @@ impl Live {
                     row.clients.push(b.agent);
                 }
             }
-            // Warn about known compatibility roots without scanning excluded client trees.
-            if self.settings.excluded_agents.contains(&Agent::Cursor)
-                && (self.roots.cli[2] || self.roots.home.join(".cursor").is_dir())
-                && !row.clients.contains(&Agent::Cursor)
-            {
-                row.clients.push(Agent::Cursor);
-            }
             if let CheckInfo::SkillsCli { name, .. } = &item.check {
-                if !row.clients.contains(&Agent::Codex) && self.settings.excluded_agents.contains(&Agent::Codex) {
-                    row.clients.push(Agent::Codex);
-                }
                 let target = paths::agents_skills_dir().join(name);
                 if identity(&target)? != row.key {
                     return Err("Claude has a separate copy. Resolve it before changing this skill.".into());
@@ -553,7 +546,7 @@ impl Live {
                     row.effect = "unlink".into();
                 }
             } else if req.action == Action::Uninstall {
-                if row.clients.len() > 1 {
+                if !install.claude_only() {
                     return Err("Shared folders cannot be removed.".into());
                 }
                 row.effect = "trash".into();

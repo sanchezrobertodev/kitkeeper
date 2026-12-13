@@ -541,6 +541,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn hidden_codex_reference_protects_local_claude_folder() {
+        use crate::{agents, paths::AgentRoots, settings::Settings};
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path();
+        let roots = AgentRoots {
+            home: home.into(),
+            codex: home.join(".codex"),
+            claude: home.join(".claude"),
+            cli: [false; 3],
+        };
+        let target = roots.claude.join("skills/docs");
+        let link = home.join(".agents/skills/alias");
+        let other = roots.codex.join("skills/private");
+        for dir in [&target, &other] {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(dir.join("SKILL.md"), "local").unwrap();
+        }
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        #[cfg(windows)]
+        make_junction(&target, &link).await;
+
+        let mut item = Item::new("skill:docs".into(), Kind::Skill, Source::Local, "docs".into());
+        item.path = Some(target.display().to_string());
+        let items = [item];
+        let prefs = Settings::default();
+        let visible = agents::scan(&roots, &prefs, &items);
+        assert_eq!(visible.installations[0].bindings.len(), 1);
+        let impact = agents::for_claude_change(&roots, &prefs, &items);
+        assert_eq!(impact.installations.len(), 1);
+        assert!(!impact.installations[0].claude_only());
+        let bindings = &impact.installations[0].bindings;
+        assert_eq!(bindings.len(), 2);
+        assert_eq!(bindings[1].agent, agents::Agent::Codex);
+        assert!(target.join("SKILL.md").is_file());
+    }
+
+    #[tokio::test]
     async fn skills_cli_uninstall_only_unlinks_claude() {
         let mut item = Item::new("skill:a".into(), Kind::Skill, Source::SkillsCli, "a".into());
         item.check = CheckInfo::SkillsCli {

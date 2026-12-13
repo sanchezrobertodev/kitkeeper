@@ -33,6 +33,12 @@ pub(crate) struct Installation {
     pub(crate) bindings: Vec<Binding>,
 }
 
+impl Installation {
+    pub(crate) fn claude_only(&self) -> bool {
+        !self.bindings.is_empty() && self.bindings.iter().all(|b| b.agent == Agent::Claude)
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Binding {
@@ -126,6 +132,7 @@ struct Scanner {
     at: u64,
     rules: Option<Vec<Rule>>,
     visited: HashSet<(Agent, PathBuf)>,
+    references_only: bool,
 }
 
 impl Scanner {
@@ -149,6 +156,11 @@ impl Scanner {
             self.warn(agent, folder, "unresolved");
             return;
         };
+        // Excluded clients may still use a Claude folder. Resolve references only,
+        // without loading unrelated skills or the excluded client's configuration.
+        if self.references_only && !self.installs.contains_key(&real) {
+            return;
+        }
         let file = folder.join("SKILL.md");
         // Reuse metadata across bindings and bound reads of unfamiliar instruction files.
         let meta = if let Some(old) = self.installs.get(&real) {
@@ -301,7 +313,17 @@ impl Scanner {
 }
 
 pub fn scan(roots: &AgentRoots, settings: &Settings, items: &[Item]) -> Inventory {
+    scan_inner(roots, settings, items, false)
+}
+
+/// Internal impact check for a Claude skill operation. Never expose this as Library inventory.
+pub(crate) fn for_claude_change(roots: &AgentRoots, settings: &Settings, items: &[Item]) -> Inventory {
+    scan_inner(roots, settings, items, true)
+}
+
+fn scan_inner(roots: &AgentRoots, settings: &Settings, items: &[Item], check_links: bool) -> Inventory {
     let mut scanner = Scanner {
+        references_only: false,
         installs: BTreeMap::new(),
         diagnostics: vec![],
         at: now_ms(),
@@ -325,8 +347,10 @@ pub fn scan(roots: &AgentRoots, settings: &Settings, items: &[Item]) -> Inventor
     .into_iter()
     .enumerate()
     {
+        let excluded = settings.excluded_agents.contains(&agent);
+        scanner.references_only = check_links && excluded && agent != Agent::Claude;
         let mut cursor_folders = Vec::new();
-        if agent == Agent::Cursor && !settings.excluded_agents.contains(&agent) {
+        if agent == Agent::Cursor && (!excluded || scanner.references_only) {
             for project in &projects {
                 cursor_folders.extend(scanner.cursor_folders(project));
                 cursor_folders.extend(ancestors(project).into_iter().skip(1).map(Path::to_owned));
@@ -351,7 +375,7 @@ pub fn scan(roots: &AgentRoots, settings: &Settings, items: &[Item]) -> Inventor
         if found {
             detected.push(agent);
         }
-        if !found || settings.excluded_agents.contains(&agent) {
+        if !found || (excluded && !scanner.references_only) {
             continue;
         }
         match agent {
@@ -369,10 +393,12 @@ pub fn scan(roots: &AgentRoots, settings: &Settings, items: &[Item]) -> Inventor
                 }
             }
             Agent::Codex => {
-                let config = root.join("config.toml");
-                scanner.rules = rules(&config);
-                if scanner.rules.is_none() {
-                    scanner.warn(agent, &config, "config");
+                if !scanner.references_only {
+                    let config = root.join("config.toml");
+                    scanner.rules = rules(&config);
+                    if scanner.rules.is_none() {
+                        scanner.warn(agent, &config, "config");
+                    }
                 }
                 scanner.skills(agent, roots.home.join(".agents/skills"), None, "shared");
                 scanner.skills(agent, root.join("skills"), None, "native");
