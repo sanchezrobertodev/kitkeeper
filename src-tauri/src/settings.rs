@@ -18,6 +18,7 @@ pub struct Settings {
     /// Announce new updates with an OS notification.
     pub notifications: bool,
     pub pause_usage: bool,
+    pub excluded_agents: Vec<crate::agents::Agent>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -46,6 +47,7 @@ impl Default for Settings {
             close_to_tray: true,
             notifications: true,
             pause_usage: false,
+            excluded_agents: Vec::new(),
         }
     }
 }

@@ -2,6 +2,30 @@
 
 use std::path::{Path, PathBuf};
 
+/// Injected in scanner tests. The adapters never run the agent or load its plugins.
+pub struct AgentRoots {
+    pub home: PathBuf,
+    pub codex: PathBuf,
+    pub claude: PathBuf,
+    pub cli: [bool; 3],
+}
+
+impl AgentRoots {
+    pub fn local() -> Self {
+        let home = home();
+        let codex = std::env::var_os("CODEX_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".codex"));
+        Self {
+            home,
+            codex,
+            claude: claude_dir(),
+            cli: ["claude", "codex", "cursor"].map(|name| crate::proc::resolve(name).is_some()),
+        }
+    }
+}
+
 pub fn home() -> PathBuf {
     dirs::home_dir().unwrap_or_else(|| PathBuf::from("."))
 }

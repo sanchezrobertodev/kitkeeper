@@ -8,6 +8,8 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ### Added
 
+- Browse local Codex and Cursor skills alongside Claude Code. Choose an agent and project, inspect shared folders and separate copies, and see which other agents a Claude update could affect. The new views are read-only.
+
 - Update reviews show pending, flagged and unknown changes. Only completed checks without flags are preselected. Install reviews also ask before proceeding with flagged or unverified contents.
 - Settings shows the dates covered by local usage history and lets you pause indexing, clear the index or rebuild it. Clean Up hides unused suggestions when history is limited or unavailable.
 - Compare skill folders, including scripts and references, before removing a possible duplicate.

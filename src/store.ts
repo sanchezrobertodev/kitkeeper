@@ -23,8 +23,11 @@ import {
 import type { ActionRequest, CatalogContents, CatalogEntry, Item, Job, JobEvent, McpReport, McpServer, Settings, TraySummary, Usage, UsageProgress, UsageReport } from "./types";
 
 export type Busy = "idle" | "scanning" | "checking";
+import { clients, initialScope, projectInventory, scanView, type Scope } from "./lib/inventory";
+import type { Inventory } from "./types";
+
 export type Screen = "overview" | "library" | "discover" | "cleanup" | "mcp" | "settings";
-export type SettingsSection = "general" | "appearance" | "updates" | "projects" | "about";
+export type SettingsSection = "general" | "appearance" | "updates" | "projects" | "agents" | "about";
 
 export type Confirmation =
   | { type: "update"; items: Item[] }
@@ -35,6 +38,10 @@ export type Confirmation =
   | { type: "pluginOff"; item: Item; server: McpServer };
 
 interface State extends Prefs {
+  raw: Item[];
+  scope: Scope;
+  inventory?: Inventory;
+  setScope: (patch: Partial<Scope>) => void;
   items: Item[];
   busy: Busy;
   scannedAt: number | null;
@@ -149,9 +156,9 @@ export const launchedAt = Date.now();
 
 export const updatable = (items: Item[]) => items.filter((i) => i.status === "updateAvailable" && canUpdate(i));
 export function updateSummary(items: Item[]) {
-  const available = items.filter((i) => i.status === "updateAvailable");
+  const available = items.filter((i) => !i.readOnly && i.status === "updateAvailable");
   const manual = available.filter((i) => !canUpdate(i));
-  const incomplete = items.filter((i) => ["unknown", "unchecked", "error"].includes(i.status));
+  const incomplete = items.filter((i) => !i.readOnly && ["unknown", "unchecked", "error"].includes(i.status));
   return { available, manual, automatic: updatable(available), incomplete };
 }
 
@@ -203,13 +210,18 @@ function appUpdateLabel(): string | null {
 
 function traySummary(s: State): TraySummary {
   const summary = updateSummary(s.items);
+  const readOnly = s.scope.agent !== "claude";
+  const scope = [s.scope.agent === "all" ? t("agents.all") : clients[s.scope.agent],
+    s.scope.project === "*" ? t("agents.projects") : s.scope.project || t("agents.global"),
+    s.scope.filter === "any" ? "" : t(`agents.${s.scope.filter}`)].filter(Boolean).join(" · ");
   return {
+    scope, readOnly,
     manual: summary.manual.length,
     incomplete: s.checkedAt ? summary.incomplete.length : 0,
     updates: summary.automatic.map((i) => [i.id, i.name]),
     checking: s.busy === "checking",
-    tokens: s.items.length ? sessionTokens(s.items) : null,
-    unused: s.usage ? s.items.filter((i) => isUnused(i, s.usage)).length : null,
+    tokens: !readOnly && s.items.length ? sessionTokens(s.items) : null,
+    unused: !readOnly && s.usage ? s.items.filter((i) => isUnused(i, s.usage)).length : null,
     appUpdate: appUpdateLabel(),
     text: group("tray."),
   };
@@ -236,6 +248,18 @@ export const useStore = create<State>((set, get) => {
 
   return {
     ...prefs,
+    raw: [],
+    scope: initialScope,
+    setScope: (patch) => {
+      set((s) => {
+        const scope = { ...s.scope, ...patch };
+        return { scope, items: projectInventory(s.raw, s.inventory, scope), selected: new Set<string>(), activeId: null,
+          detailOpen: false, query: "", filters: emptyFilters,
+          confirmation: s.confirmation?.type === "command" ? s.confirmation : null };
+      });
+      persist();
+      if (patch.agent === "claude" && !get().usageInfo) void get().loadUsage();
+    },
     items: [],
     busy: "idle",
     scannedAt: null,
@@ -317,11 +341,13 @@ export const useStore = create<State>((set, get) => {
       try {
         // The scan command already keeps the last check's verdicts (scan::keep_verdicts).
         const r = await api.scan();
-        const ids = new Set(r.items.map((i) => i.id));
+        const view = scanView(r.items, r.inventory, get().scope, get().settings);
+        const ids = new Set(view.items.map((i) => i.id));
         set((s) => ({
           ...(r.checkedAt !== s.checkedAt ? invalidateCatalog(s) : {}),
           ...(s.confirmation?.type === "update" ? { confirmation: keepReview(s, r.items) } : {}),
-          items: r.items,
+          ...view,
+          ...(view.scope.agent !== s.scope.agent ? { filters: emptyFilters, query: "", detailOpen: false } : {}),
           warnings: r.warnings,
           scannedAt: r.scannedAt,
           checkedAt: r.checkedAt,
@@ -334,6 +360,10 @@ export const useStore = create<State>((set, get) => {
         return;
       }
       set({ busy: "idle" });
+      if (get().scope.agent !== "claude") {
+        runPending();
+        return;
+      }
       void get().loadUsage();
       // checkUpdates runs the pending rescan itself when it finishes.
       const { settings, checkedAt, items } = get();
@@ -415,7 +445,7 @@ export const useStore = create<State>((set, get) => {
     },
 
     loadUsage: async () => {
-      if (get().settings.pauseUsage || get().usageProgress) return;
+      if (get().scope.agent !== "claude" || get().settings.pauseUsage || get().usageProgress) return;
       set({ usageProgress: { read: 0, total: 0 } });
       try {
         const { byItem, byMcp, ...usageInfo } = await api.usage();
@@ -430,6 +460,7 @@ export const useStore = create<State>((set, get) => {
 
     checkUpdates: async () => {
       if (get().busy !== "idle") return;
+      if (get().scope.agent !== "claude") return get().refresh({ check: false });
       // The backend refuses a check while actions run; the rescan after the queue drains does it instead.
       if (Object.values(get().jobs).some(isActive)) {
         pending = { check: true };
@@ -439,7 +470,7 @@ export const useStore = create<State>((set, get) => {
       try {
         const r = await api.checkUpdates();
         set((s) => ({
-          items: r.items,
+          ...scanView(r.items, s.inventory, s.scope, s.settings),
           checkedAt: r.checkedAt,
           confirmation: keepReview(s, r.items),
           warnings: [...new Set([...s.warnings, ...r.warnings])],
@@ -454,6 +485,7 @@ export const useStore = create<State>((set, get) => {
     },
 
     run: async (requests) => {
+      if (get().scope.agent !== "claude" || requests.some((r) => r.itemId.startsWith("installation:"))) return;
       // The buttons stay enabled while a job waits; a second click would only queue a job that fails.
       // shortcut: a job counts once its queued event arrives, add an in-flight set if two calls can beat that.
       const active = Object.values(get().jobs).filter(isActive);
@@ -495,7 +527,7 @@ export const useStore = create<State>((set, get) => {
           e.state === "log"
             ? { ...job, logs: [...job.logs, e.line ?? ""].slice(-500) }
             : { ...job, state: e.state, message: e.message ?? job.message, confirm: e.confirm ?? job.confirm };
-        const item = s.items.find((i) => i.id === e.itemId);
+        const item = s.raw.find((i) => i.id === e.itemId);
         // A plugin being installed isn't in the scan yet.
         const restartNeeded = s.restartNeeded || (e.state === "success" && (item?.kind === "plugin" || e.action === "install"));
         const confirmation =
@@ -600,11 +632,12 @@ export const useStore = create<State>((set, get) => {
     setScreen: (screen) => set({ screen }),
     setSettingsSection: (settingsSection) => set({ settingsSection }),
     saveSettings: async (settings) => {
+      const agentsChanged = settings.excludedAgents?.join() !== get().settings.excludedAgents?.join();
       const projectsChanged = settings.projects.join("\n") !== get().settings.projects.join("\n");
       await api.saveSettings(settings);
       const resumed = get().settings.pauseUsage && !settings.pauseUsage;
       set(settings.pauseUsage ? { settings, usage: null, mcpUsage: null } : { settings });
-      if (projectsChanged) await get().refresh();
+      if (projectsChanged || agentsChanged) await get().refresh({ check: false });
       else if (resumed) await get().loadUsage();
     },
   };

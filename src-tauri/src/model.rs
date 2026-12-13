@@ -195,6 +195,7 @@ impl Item {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanResult {
+    pub inventory: crate::agents::Inventory,
     pub items: Vec<Item>,
     pub warnings: Vec<String>,
     pub scanned_at: u64,

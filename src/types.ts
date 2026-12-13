@@ -20,7 +20,32 @@ export interface Child {
   description: string | null;
 }
 
+export type Agent = "claude" | "codex" | "cursor";
+export interface Binding {
+  agent: Agent;
+  client: "code" | "codex" | "cursor";
+  path: string;
+  origin: "shared" | "native" | "compat" | "admin";
+  project: string | null;
+  itemId: string | null;
+  observation: { at: number; result: "found" | "disabled" | "unknown"; coverage: "disk" };
+}
+export interface Installation {
+  id: string;
+  name: string;
+  description: string | null;
+  version: string | null;
+  bindings: Binding[];
+}
+export interface Inventory {
+  detected: Agent[];
+  installations: Installation[];
+  diagnostics: { agent: Agent; path: string; issue: "config" | "unresolved" | "limited" }[];
+}
+
 export interface Item {
+  installation?: Installation;
+  readOnly?: boolean;
   id: string;
   kind: Kind;
   source: Source;
@@ -80,6 +105,7 @@ export interface Upstream {
 }
 
 export interface ScanResult {
+  inventory?: Inventory;
   items: Item[];
   warnings: string[];
   scannedAt: number;
@@ -129,6 +155,7 @@ export interface Job {
 }
 
 export interface Settings {
+  excludedAgents?: Agent[];
   pauseUsage: boolean;
   projects: string[];
   /** Off: check only when asked. */
@@ -313,6 +340,8 @@ export interface Readme {
 
 /** What the tray menu and window title show; sent to the backend whenever it changes. */
 export interface TraySummary {
+  scope: string;
+  readOnly: boolean;
   manual: number;
   incomplete: number;
   /** [item id, name] of each pending update. */

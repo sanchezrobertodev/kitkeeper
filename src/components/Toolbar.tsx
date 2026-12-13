@@ -18,8 +18,9 @@ export function Toolbar() {
   const t = useT();
   const screen = useStore((s) => s.screen);
   // Discover searches the plugins you can install, MCP its servers; everywhere else searches the Library.
-  const discover = screen === "discover";
-  const mcp = screen === "mcp";
+  const readOnly = useStore((s) => s.scope.agent !== "claude");
+  const discover = !readOnly && screen === "discover";
+  const mcp = !readOnly && screen === "mcp";
   const query = useStore((s) => (discover ? s.discoverQuery : mcp ? s.mcpQuery : s.query));
   const setQuery = useStore((s) => (discover ? s.setDiscoverQuery : mcp ? s.setMcpQuery : s.setQuery));
   const busy = useStore((s) => s.busy);
@@ -30,7 +31,7 @@ export function Toolbar() {
   const confirm = useStore((s) => s.confirm);
   const search = useRef<HTMLInputElement>(null);
 
-  const libraryShortcut = screen === "settings";
+  const libraryShortcut = screen === "settings" || (readOnly && screen !== "library");
   const { automatic: toUpdate, manual, incomplete } = updateSummary(items);
   const browse = useStore((s) => s.browse);
   const showCoverage = (screen === "overview" || screen === "library") && checkedAt && (manual.length || incomplete.length);
@@ -63,7 +64,7 @@ export function Toolbar() {
       ? t("toolbar.scanning")
       : busy === "checking"
         ? t("toolbar.checking")
-        : checkedAt
+        : readOnly ? t("tray.readOnly") : checkedAt
           ? t("toolbar.checked", { time: relativeTime(checkedAt) })
           : t("toolbar.notChecked");
 
@@ -107,22 +108,22 @@ export function Toolbar() {
           </div>
         </div>}
 
-        <Button onClick={() => void checkUpdates()} disabled={busy !== "idle"} title={t("toolbar.checkTitle")}>
+        <Button onClick={() => void checkUpdates()} disabled={busy !== "idle"} title={t(readOnly ? "agents.rescan" : "toolbar.checkTitle")}>
           {busy === "checking" ? (
             <LoaderCircle aria-hidden className="size-4 animate-spin" />
           ) : (
             <RefreshCw aria-hidden className="size-4" />
           )}
-          {t("toolbar.check")}
+          {t(readOnly ? "agents.rescan" : "toolbar.check")}
         </Button>
-        <Button variant="update" disabled={!toUpdate.length} onClick={() => confirm({ type: "update", items: toUpdate })}>
+        {!readOnly && <Button variant="update" disabled={!toUpdate.length} onClick={() => confirm({ type: "update", items: toUpdate })}>
           <Download aria-hidden className="size-4" />
           {toUpdate.length
             ? t("toolbar.review", { count: toUpdate.length })
             : busy === "idle" && checkedAt && !manual.length && !incomplete.length
               ? t("toolbar.noUpdates")
               : t("toolbar.reviewUpdates")}
-        </Button>
+        </Button>}
       </header>
       {!!showCoverage && (
         <div className="mx-5 mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-border bg-surface px-3 py-2 text-xs">

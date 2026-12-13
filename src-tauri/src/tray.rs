@@ -21,6 +21,8 @@ const LISTED: usize = 8;
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrayState {
+    pub scope: String,
+    pub read_only: bool,
     /// `(item id, name)` of each pending update.
     pub updates: Vec<(String, String)>,
     pub manual: usize,
@@ -146,7 +148,9 @@ fn menu(app: &AppHandle, s: &TrayState) -> tauri::Result<Menu<Wry>> {
     let menu = Menu::new(app)?;
     let item = |id: &str, text: &str, enabled: bool| MenuItem::with_id(app, id, text, enabled, None::<&str>);
     let t = Text(&s.text);
+    menu.append(&item("scope", &s.scope, false)?)?;
     let header = match s.updates.len() + s.manual {
+        _ if s.read_only => t.get("tray.readOnly", &[]),
         0 if s.incomplete > 0 => t.get("tray.partial", &[]),
         0 => t.get("tray.none", &[]),
         n => t.count("tray.header", n, &[]),
@@ -173,7 +177,9 @@ fn menu(app: &AppHandle, s: &TrayState) -> tauri::Result<Menu<Wry>> {
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     let check = t.get(if s.checking { "tray.checking" } else { "tray.check" }, &[]);
-    menu.append(&item("check", &check, !s.checking)?)?;
+    if !s.read_only {
+        menu.append(&item("check", &check, !s.checking)?)?;
+    }
     if s.tokens.is_some() || s.unused.is_some() {
         menu.append(&PredefinedMenuItem::separator(app)?)?;
     }

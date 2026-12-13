@@ -12,16 +12,27 @@ use crate::settings::Settings;
 
 pub async fn scan_all(settings: &Settings) -> ScanResult {
     // Skills are read while `claude plugin list` runs, which is most of a scan's time.
+    let roots = crate::paths::AgentRoots::local();
+    let claude = !settings.excluded_agents.contains(&crate::agents::Agent::Claude);
+    let options = settings.clone();
     let settings = settings.clone();
     let skills = tauri::async_runtime::spawn_blocking(move || {
         let mut warnings = Vec::new();
-        let mut items = skills::scan(&settings, &mut warnings);
+        let mut items = if claude {
+            skills::scan(&settings, &mut warnings)
+        } else {
+            Vec::new()
+        };
         // It only judges skills, and every skill comes from here.
         crate::health::check(&mut items);
         (items, warnings)
     });
     let mut warnings = Vec::new();
-    let mut items: Vec<Item> = plugins::scan(&mut warnings).await;
+    let mut items: Vec<Item> = if claude {
+        plugins::scan(&mut warnings).await
+    } else {
+        Vec::new()
+    };
     let (skills, skill_warnings) = skills.await.expect("the skill scan panicked");
     items.extend(skills);
     warnings.extend(skill_warnings);
@@ -29,7 +40,14 @@ pub async fn scan_all(settings: &Settings) -> ScanResult {
     for item in &mut items {
         item.cost = crate::cost::estimate(item);
     }
+    let (items, inventory) = tauri::async_runtime::spawn_blocking(move || {
+        let inventory = crate::agents::scan(&roots, &options, &items);
+        (items, inventory)
+    })
+    .await
+    .expect("agent scan failed");
     ScanResult {
+        inventory,
         items,
         warnings,
         scanned_at: now_ms(),

@@ -206,7 +206,7 @@ export function Discover() {
   const t = useT();
   const catalog = useStore((s) => s.catalog);
   const error = useStore((s) => s.catalogError);
-  const items = useStore((s) => s.items);
+  const items = useStore((s) => s.raw);
   const installing = useBusyIds("install");
   const revision = useStore((s) => s.catalogRevision);
   const checking = useStore((s) => s.busy === "checking");

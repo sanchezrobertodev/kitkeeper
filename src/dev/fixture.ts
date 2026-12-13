@@ -1,7 +1,8 @@
-import type { Item } from "../types";
+import type { Agent, Binding, Inventory, Item } from "../types";
 
 // Browser tests use no machine data. The first ten changes contain one error and one flag.
 export function fixtureItems(scenario: string): Item[] {
+  if (scenario === "codex-only" || scenario === "cursor-only") return [];
   const names = ["atlas-engineering-workflows", "branch-audit", "changelog", "docs", "editor", "format", "graphs", "icons", "lint", "metrics", "notes", "release"];
   const base: Item = {
     id: "", kind: "skill", name: "", source: "skillsCli", description: "Review project changes and prepare a concise summary.",
@@ -26,4 +27,29 @@ export function fixtureItems(scenario: string): Item[] {
     ...["alpha", "beta"].map((project) => ({ ...base, id: project, name: project + "-tools", source: "project" as const,
       scope: "project", meta: { Project: project }, status: "untracked" as const, latest: null })),
   ];
+}
+
+export function fixtureInventory(scenario: string | null, excluded: Agent[] = []): Inventory | undefined {
+  if (!scenario || !["agents", "codex-only", "cursor-only"].includes(scenario)) return;
+  const detected: Agent[] = scenario === "codex-only" ? ["codex"] : scenario === "cursor-only" ? ["cursor"] : ["claude", "codex", "cursor"];
+  const binding = (agent: Agent, path: string, project: string | null = null, disabled = false): Binding => ({
+    agent, path, project, client: agent === "claude" ? "code" : agent,
+    itemId: agent === "claude" ? "docs" : null, origin: path.includes(".agents/") ? "shared" : "native",
+    observation: { at: Date.now(), result: disabled ? "disabled" : "found", coverage: "disk" },
+  });
+  const entry = (name: string, bindings: Binding[]) => ({
+    id: bindings[0].path, name, description: "Prepare documentation for the project.", version: "1.2.0",
+    bindings: bindings.filter((b) => detected.includes(b.agent) && !excluded.includes(b.agent)),
+  });
+  return {
+    detected, diagnostics: detected.includes("cursor") ? [{ agent: "cursor", issue: "unresolved", path: "~/.cursor/skills/missing" }] : [],
+    installations: [
+      entry("docs", [binding("claude", "~/.claude/skills/docs"), binding("codex", "~/.agents/skills/docs"), binding("cursor", "~/.agents/skills/docs")]),
+      entry("docs", [binding("cursor", "~/.cursor/skills/docs")]),
+      entry("monorepo", [binding("codex", "/work/.agents/skills/monorepo", "/work")]),
+      entry("web-only", [binding("codex", "/work/web/.agents/skills/web-only", "/work/web", true)]),
+      entry("api-only", [binding("codex", "/work/api/.agents/skills/api-only", "/work/api")]),
+      entry("refactor", [binding("cursor", "/work/web/.cursor/skills/refactor", "/work/web")]),
+    ].filter((i) => i.bindings.length),
+  };
 }

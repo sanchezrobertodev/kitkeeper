@@ -79,6 +79,14 @@ A skill that ships an update manifest can publish release notes in one of two op
 
 Use one heading per release with the version in it (`## 1.4.0`, `## [1.4.0] - 2026-10-01`, `## v1.4.0`). Kitkeeper shows the releases newer than the installed version, up to the latest. A changelog without version headings is shown whole.
 
+## Agent and project inventory
+
+Use **Settings → Agents** to include or exclude local scanners. Add working directories under **Project folders**. In the Library, select a client and a project to see global skills plus relevant project additions. **Shared** groups paths that resolve to the same folder across agents. **Different copies** finds separate folders with the same skill name, even when their contents happen to match.
+
+- Claude Code keeps its existing controls. Claude Desktop plugins are shown separately. **All agents**, Codex, Cursor and Desktop are read-only. Use **Available to** to inspect the paths behind each skill.
+- **Found on disk** is evidence of a local file. The client may still ignore it because of trust, settings or version differences. No agent server is launched by the new adapters. See the [discovery notes and checks](docs/agent-discovery.md).
+- Usage, cleanup recommendations and context estimates are specific to Claude Code. Other clients do not inherit them.
+
 ## Context cost and usage
 
 - **Context cost** estimates the tokens an item adds to every session: the names and descriptions of its skills, commands and agents, which Claude Code always sends. It counts about 4 characters per token, so treat it as a rough guide. MCP tool definitions and hook output can't be known without running them, so they aren't counted. The total is in the window title.
