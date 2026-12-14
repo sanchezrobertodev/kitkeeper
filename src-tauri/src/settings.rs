@@ -22,6 +22,8 @@ pub struct Settings {
     pub setup_seen: bool,
     pub codex_writes: bool,
     pub standalone_installs: bool,
+    pub codex_installs: bool,
+    pub cursor_installs: bool,
     pub preset_writes: bool,
 }
 
@@ -55,6 +57,8 @@ impl Default for Settings {
             setup_seen: false,
             codex_writes: false,
             standalone_installs: false,
+            codex_installs: false,
+            cursor_installs: false,
             preset_writes: false,
         }
     }
@@ -63,6 +67,12 @@ impl Default for Settings {
 impl Settings {
     pub fn allow_change(&self, id: &str, preset: bool) -> bool {
         use crate::agents::Agent;
+        if id.starts_with("standalone:codex:") {
+            return !preset && self.codex_installs && !self.excluded_agents.contains(&Agent::Codex);
+        }
+        if id.starts_with("standalone:cursor:") {
+            return !preset && self.cursor_installs && !self.excluded_agents.contains(&Agent::Cursor);
+        }
         if id.starts_with("codex:") || id.starts_with("undo:") {
             return self.codex_writes && !self.excluded_agents.contains(&Agent::Codex);
         }
@@ -135,6 +145,13 @@ mod tests {
         s.standalone_installs = true;
         assert!(s.allow_change("plugin:a:user", true));
         assert!(s.allow_change("standalone:a", false));
+        assert!(!s.allow_change("standalone:codex:a", false));
+        assert!(!s.allow_change("standalone:cursor:a", false));
+        s.codex_installs = true;
+        assert!(s.allow_change("standalone:codex:a", false));
+        assert!(!s.allow_change("standalone:codex:a", true));
+        s.excluded_agents.push(Agent::Codex);
+        assert!(!s.allow_change("standalone:codex:a", false));
         s.excluded_agents.push(Agent::Claude);
         s.save(&settings).unwrap();
         let s = Settings::load(&settings);

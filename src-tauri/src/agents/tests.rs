@@ -28,6 +28,19 @@ fn skill(root: &Path, name: &str) -> PathBuf {
 }
 
 #[test]
+fn incomplete_metadata_keeps_the_skill_visible_for_cleanup() {
+    let home = tempfile::tempdir().unwrap();
+    let roots = roots(home.path());
+    let folder = skill(&roots.codex, "problem");
+    fs::write(folder.join("SKILL.md"), "no front matter").unwrap();
+    skill(&roots.codex, "complete");
+    let inv = scan(&roots, &opted_in(), &[]);
+    assert_eq!(inv.installations.len(), 2);
+    assert!(inv.installations.iter().any(|s| s.name == "problem" && s.incomplete));
+    assert!(inv.installations.iter().any(|s| s.name == "complete" && !s.incomplete));
+}
+
+#[test]
 fn bindings_keep_claude_ids_and_distinguish_copies() {
     let home = tempfile::tempdir().unwrap();
     let roots = roots(home.path());

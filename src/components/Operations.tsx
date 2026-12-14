@@ -61,7 +61,15 @@ export function CodexControl({ binding }: { binding: Binding }) {
 
 export function FindSkills() {
   const t = useT();
-  const installs = useStore((s) => s.settings.standaloneInstalls);
+  const agent = useStore((s) => s.scope.agent);
+  const target = agent === "codex" || agent === "cursor" ? agent : "claude";
+  const installs = useStore((s) => s.settings[target === "codex" ? "codexInstalls" : target === "cursor" ? "cursorInstalls" : "standaloneInstalls"]);
+  const review = (skill: SkillCandidate) => {
+    setShow(false);
+    if (target !== agent) useStore.getState().setScope({agent: target, filter: "any"});
+    const itemId = target === "claude" ? skill.id : skill.id.replace("standalone:", "standalone:" + target + ":");
+    void run([{ itemId, action: "install" }]);
+  };
   const [url, setUrl] = useState("");
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -80,6 +88,7 @@ export function FindSkills() {
   return <>
     <Button size="sm" onClick={() => setShow(true)}><GitBranch className="size-3.5" />{t("plan.find")}</Button>
     {show && <Modal wide title={t("plan.find")} onClose={() => setShow(false)}>
+      <p className="mb-2 text-sm font-medium"><AgentIcon agent={target} /> {clients[target]} · {target === "codex" ? "~/.agents/skills" : target === "cursor" ? "~/.cursor/skills" : t("agents.global")}</p>
       <p className="mb-3 text-sm text-muted">{t("plan.findHelp")}</p>
       <form className="mb-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); void load(); }}>
         <input type="url" aria-label="GitHub" required placeholder="https://github.com/owner/repo" value={url} disabled={loading}
@@ -92,8 +101,8 @@ export function FindSkills() {
         <summary className="cursor-pointer text-sm font-semibold">{i.name} · {i.revision.slice(0, 7)}</summary>
         <p className="my-2 break-all text-xs text-muted">{i.source}</p>
         <pre className="mb-3 max-h-60 overflow-auto rounded-lg bg-surface-2 p-3 text-xs whitespace-pre-wrap break-all">{i.content}</pre>
-        {installs ? <Button onClick={() => { setShow(false); void run([{ itemId: i.id, action: "install" }]); }}>{t("plan.title")}</Button>
-          : <p className="text-xs text-muted">{t("beta.locked")} · {t("beta.standalone")}</p>}
+        {installs ? <Button onClick={() => review(i)}>{t("plan.title")}</Button>
+          : <p className="text-xs text-muted">{t("beta.locked")} · {t(target === "codex" ? "beta.codexSkills" : target === "cursor" ? "beta.cursorSkills" : "beta.standalone")}</p>}
       </details>)}
     </Modal>}
   </>;

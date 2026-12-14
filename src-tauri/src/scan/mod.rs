@@ -41,7 +41,8 @@ pub async fn scan_all(settings: &Settings) -> ScanResult {
         item.cost = crate::cost::estimate(item);
     }
     let (items, inventory) = tauri::async_runtime::spawn_blocking(move || {
-        let inventory = crate::agents::scan(&roots, &options, &items);
+        let mut inventory = crate::agents::scan(&roots, &options, &items);
+        inventory.desktop = claude && (plugins::desktop_config().is_some() || plugins::desktop_plugin_list().is_some());
         (items, inventory)
     })
     .await

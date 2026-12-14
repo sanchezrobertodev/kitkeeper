@@ -54,7 +54,7 @@ const lastRuns: Record<string, LastRun> = {};
 let items: Item[] = [];
 let settings: Settings = { ...(scenario === "upgrade" ? {
   excludedAgents: ["codex", "cursor"] as ("codex" | "cursor")[], setupSeen: false, codexWrites: false, standaloneInstalls: false, presetWrites: false,
-} : { setupSeen: true, codexWrites: true, standaloneInstalls: true, presetWrites: true }), pauseUsage: false, projects: [], autoCheck: true, checkInterval: "daily", closeToTray: true, notifications: true };
+} : { setupSeen: true, codexWrites: true, codexInstalls: true, cursorInstalls: true, standaloneInstalls: true, presetWrites: true }), pauseUsage: false, projects: [], autoCheck: true, checkInterval: "daily", closeToTray: true, notifications: true };
 let autostart = false;
 let job = 1;
 /** MCP servers removed in this mock session, as `name|folder`. */
@@ -413,10 +413,11 @@ export const mockApi = {
     return { id: ++previewId, rows: requests.map((r) => {
       const item = items.find((i) => i.id === r.itemId);
       const toggle = /^(codex|undo):/.test(r.itemId);
-      const adding = r.itemId === sampleSkill.id;
-      const path = toggle ? r.itemId.slice(r.itemId.indexOf(":") + 1) + "/SKILL.md" : adding ? "~/.claude/skills/release-notes" : item?.path;
+      const adding = r.itemId.startsWith("standalone:");
+      const target = r.itemId.startsWith("standalone:codex:") ? "codex" : r.itemId.startsWith("standalone:cursor:") ? "cursor" : "claude";
+      const path = toggle ? r.itemId.slice(r.itemId.indexOf(":") + 1) + "/SKILL.md" : adding ? "~/" + (target === "codex" ? ".agents" : "." + target) + "/skills/release-notes" : item?.path;
       return { id: r.itemId, name: item?.name ?? (adding ? sampleSkill.name : path?.split("/").slice(-2)[0] ?? r.itemId),
-        action: r.action, path, scope: item?.meta.Project ?? item?.scope ?? "global", clients: toggle ? ["codex"] : r.itemId === "docs" && scenario === "agents" ? ["claude", "codex", "cursor"] : ["claude"],
+        action: r.action, path, scope: item?.meta.Project ?? item?.scope ?? "global", clients: adding ? [target] : toggle ? ["codex"] : r.itemId === "docs" && scenario === "agents" ? ["claude", "codex", "cursor"] : ["claude"],
         version: r.expectedEnabled !== undefined ? String(r.expectedEnabled) : item?.version, next: r.expectedEnabled !== undefined ? String(!r.expectedEnabled) : adding ? sampleSkill.revision : item?.latest, deleteData: r.deleteData,
         effect: toggle ? r.itemId.startsWith("undo:") ? "undo" : "toggle" : adding ? "add" : item?.source === "skillsCli" && r.action === "uninstall" ? "unlink" : "cli" };
     }) };
@@ -518,7 +519,14 @@ export const mockApi = {
       ].filter((x) => !mockRemoved.has(`${x.name}|${x.folder ?? ""}`)),
     };
   },
+  codexMcpStatus: async (): Promise<McpServer[]> => {
+    mcpCalls.push("codex");
+    return [{ agent: "codex", source: ".codex/config.toml", scope: "user", folder: null,
+      target: "demo.example.com", transport: "HTTP", name: "rea", plugin: null, claudeAi: false, state: "connected", reason: null }];
+  },
   mcpConfigured: async (): Promise<McpServer[]> => [
+    ...(scenario === "desktop" ? [{ source: "claude_desktop_config.json", scope: "user" as const, folder: null,
+      target: "node", transport: null, name: "desktop-files", plugin: null, claudeAi: false, state: "checking" as const, reason: null }] : []),
     ...(
       [
         ["rea", "node", "user", null],

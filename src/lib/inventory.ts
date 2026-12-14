@@ -22,7 +22,7 @@ export const clients = { claude: "Claude Code", codex: "Codex", cursor: "Cursor"
 export function choices(raw: Item[], inventory: Inventory | undefined, settings: Settings): Client[] {
   const detected = inventory?.detected ?? ["claude"];
   const enabled: Client[] = detected.filter((a) => !settings.excludedAgents?.includes(a));
-  if (raw.some((i) => i.source === "desktop")) enabled.push("desktop");
+  if (!settings.excludedAgents?.includes("claude") && (inventory?.desktop || raw.some((i) => i.source === "desktop"))) enabled.push("desktop");
   if (enabled.length > 1) enabled.push("all");
   return enabled;
 }
@@ -46,7 +46,7 @@ export function inScope(folder: string | null | undefined, project: string) {
 }
 
 export function activeBindings(installation: Installation, scope: Scope) {
-  return installation.bindings.filter((b) => (scope.agent === "all" || b.agent === scope.agent) && inScope(b.project, scope.project));
+  return installation.bindings.filter((b) => (scope.agent === "all" || b.agent === (scope.agent === "desktop" ? "claude" : scope.agent)) && inScope(b.project, scope.project));
 }
 
 export const agentsOf = (i?: Installation, project = "*") =>
@@ -54,7 +54,9 @@ export const agentsOf = (i?: Installation, project = "*") =>
 
 export function itemClients(item: Item, project: string): (keyof typeof clients)[] {
   const links = agentsOf(item.installation, project);
-  return links.length ? links : [item.source === "desktop" ? "desktop" : "claude"];
+  if (!links.length) links.push("claude");
+  if (item.source === "desktop") return ["desktop"];
+  return item.desktopCode && links.includes("claude") ? [...links, "desktop"] : links;
 }
 
 function readOnlyItem(installation: Installation, binding: Binding): Item {
@@ -70,7 +72,9 @@ function readOnlyItem(installation: Installation, binding: Binding): Item {
 
 // Keep Claude IDs for its jobs, favorites and verdicts. Foreign paths never become action IDs.
 export function projectInventory(raw: Item[], inventory: Inventory | undefined, scope: Scope) {
+  const desktop = inventory?.desktop || raw.some((i) => i.source === "desktop");
   const installs = inventory?.installations ?? [];
+  const byRaw = new Map(raw.map((i) => [i.id, i]));
   const byId = new Map<string, Installation>();
   const copies = new Map<string, number>();
   for (const install of installs) {
@@ -82,20 +86,24 @@ export function projectInventory(raw: Item[], inventory: Inventory | undefined, 
   for (const i of raw) {
     if (!inScope(i.meta.Project, scope.project)) continue;
     const agent = i.source === "desktop" ? "desktop" : "claude";
-    if (scope.agent !== agent && scope.agent !== "all") continue;
+    const desktopCode = desktop && i.kind === "skill" && agent === "claude";
+    if (scope.agent !== agent && scope.agent !== "all" && !(scope.agent === "desktop" && desktopCode)) continue;
     const installation = byId.get(i.id);
     if (scope.agent === "all" && installation) continue;
     const d = saved[i.id];
     const deferred = !!(d && d.version === i.latest && (!d.until || d.until > Date.now()));
-    rows.push({ ...i, deferred, installation, readOnly: scope.agent !== "claude" });
+    rows.push({ ...i, desktopCode, cost: scope.agent === "claude" ? i.cost : null, deferred, installation, readOnly: scope.agent !== "claude" });
   }
   if (scope.agent !== "claude" && scope.agent !== "desktop") {
     for (const install of installs) {
       const [binding] = activeBindings(install, scope);
-      if (binding) rows.push(readOnlyItem(install, binding));
+      if (binding) {
+        const original = binding.itemId && byRaw.get(binding.itemId);
+        rows.push({ ...readOnlyItem(install, binding), desktopCode: desktop, issues: original ? original.issues : [] });
+      }
     }
   }
-  if (scope.filter === "shared") return rows.filter((i) => agentsOf(i.installation, scope.project).length > 1);
+  if (scope.filter === "shared") return rows.filter((i) => itemClients(i, scope.project).length > 1);
   if (scope.filter === "copies") return rows.filter((i) => i.installation && (copies.get(i.name) ?? 0) > 1);
   return rows;
 }
