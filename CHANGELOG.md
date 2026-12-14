@@ -8,6 +8,8 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ### Added
 
+- Library switches now appear before the name for Claude Code plugins and eligible personal Codex skills. All agent views support filters, with source and location columns, local status and explanations for unavailable data. Cursor is marked Beta.
+
 - Clean Up and Overview rows show the colored icons for every agent sharing an item.
 
 - Claude Desktop shows local Code skills and shared MCP configuration alongside its own plugins and servers. Overview now scrolls to the selected Library row.

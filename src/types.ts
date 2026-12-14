@@ -45,7 +45,10 @@ export interface Inventory {
   diagnostics: { agent: Agent; path: string; issue: "config" | "unresolved" | "limited" }[];
 }
 
+export type DiskState = Binding["observation"]["result"] | "mixed";
+
 export interface Item {
+  diskState?: DiskState;
   desktopCode?: boolean;
   installation?: Installation;
   readOnly?: boolean;

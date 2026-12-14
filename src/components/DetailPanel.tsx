@@ -5,7 +5,7 @@ import { api, errorText } from "../api";
 import { type TKey, useT } from "../i18n";
 import { showsChangelog } from "../lib/changelog";
 import { cx } from "../lib/cx";
-import { canReinstall, canToggle, canUninstall, canUpdate, fullDate, kindLabel, knownVersion, sourceHelp, sourceLabel } from "../lib/format";
+import { canReinstall, canToggle, canUninstall, canUpdate, fullDate, kindLabel, knownVersion, originLabel, sourceHelp, sourceLabel } from "../lib/format";
 import { alsoIn } from "../lib/insights";
 import { detailWidths } from "../lib/prefs";
 import { isActive, useStore } from "../store";
@@ -310,9 +310,9 @@ export function DetailPanel({ item, overlay }: { item: Item; overlay: boolean })
           {(!item.installation || !item.readOnly) && (
             <>
               <Fact label={t("detail.source")}>
-                <span title={sourceHelp[item.source]}>{sourceLabel[item.source]}</span>
+                <span title={item.readOnly ? undefined : sourceHelp[item.source]}>{sourceLabel[item.source]}</span>
               </Fact>
-              {item.origin && <Fact label={item.kind === "plugin" ? t("source.marketplace") : t("detail.from")} mono>{item.origin}</Fact>}
+              {item.origin && <Fact label={item.kind === "plugin" ? t("source.marketplace") : t("detail.from")} mono>{originLabel(item)}</Fact>}
               {item.scope && <Fact label={t("detail.scope")}>{item.scope}</Fact>}
             </>
           )}

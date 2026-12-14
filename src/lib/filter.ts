@@ -17,7 +17,7 @@ export interface FilterContext {
 export const flagTest: Record<Flag, (i: Item, c: FilterContext) => boolean> = {
   favorite: (i, c) => c.favorites.includes(i.id),
   mod: (i) => i.isMod,
-  issues: (i) => i.issues.length > 0,
+  issues: (i) => i.issues.length > 0 || (!!i.readOnly && !!i.installation?.incomplete),
   unused: (i, c) => unusedItem(i, c.usage),
   twice: (i, c) => c.twice.has(i.id),
   hooks: hasHooks,
@@ -39,7 +39,7 @@ function matchesQuery(i: Item, q: string) {
 /** `except` skips one facet so the filters can show how many items each option would add. */
 export function matches(i: Item, f: Filters, q: string, c: FilterContext, except?: Facet) {
   if (except !== "kinds" && f.kinds.length && !f.kinds.includes(i.kind)) return false;
-  if (except !== "statuses" && f.statuses.length && !f.statuses.includes(i.status)) return false;
+  if (except !== "statuses" && f.statuses.length && !f.statuses.includes(i.diskState ?? i.status)) return false;
   if (except !== "sources" && f.sources.length && !f.sources.includes(i.source)) return false;
   if (except !== "origins" && f.origins.length && !f.origins.includes(i.origin ?? "")) return false;
   if (except !== "enabled" && f.enabled !== "all") {
@@ -72,9 +72,12 @@ export function sortItems(items: Item[], key: SortKey, desc: boolean, usage: Usa
     agents: (a, b) => collator.compare(labels.get(a)!, labels.get(b)!),
     name: byName,
     kind: (a, b) => collator.compare(a.kind, b.kind),
+    location: (a, b) => collator.compare(a.meta.Project ?? "", b.meta.Project ?? "") || collator.compare(a.path ?? "", b.path ?? ""),
     source: (a, b) => collator.compare(a.source, b.source) || collator.compare(a.origin ?? "", b.origin ?? ""),
     version: (a, b) => collator.compare(knownVersion(a.version) ?? "", knownVersion(b.version) ?? ""),
-    status: (a, b) => statusOrder[a.status] - statusOrder[b.status],
+    status: (a, b) => a.diskState && b.diskState
+      ? collator.compare(a.diskState, b.diskState)
+      : statusOrder[a.status] - statusOrder[b.status],
     updated: (a, b) => (a.updatedAt ?? "").localeCompare(b.updatedAt ?? ""),
     installed: (a, b) => (a.installedAt ?? "").localeCompare(b.installedAt ?? ""),
     cost: (a, b) => (a.cost?.total ?? 0) - (b.cost?.total ?? 0),

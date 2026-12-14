@@ -6,7 +6,7 @@ Kitkeeper (formerly Skillshelf) is a desktop app for managing Claude Code skills
 
 ## First run or upgrade
 
-1. Open **Library → Set up agents** or **Settings → Agents**. Claude Code is on by default. Choose Codex or Cursor to include their local files.
+1. Open **Library → Set up agents** or **Settings → Agents**. Claude Code is on by default. Choose Codex or Cursor (Beta) to include their local files. Cursor has only been tested with sample folders.
 2. Add project folders in Settings. Use the Library's agent and project selectors to compare shared skills and independent copies.
 3. Leave the new permissions off to inspect and preview. Enable only the actions you want. Turning off a scanner clears its optional permissions and leaves its files in place.
 
@@ -92,6 +92,10 @@ A skill that ships an update manifest can publish release notes in one of two op
 Use one heading per release with the version in it (`## 1.4.0`, `## [1.4.0] - 2026-10-01`, `## v1.4.0`). Kitkeeper shows the releases newer than the installed version, up to the latest. A changelog without version headings is shown whole.
 
 ## Agent and project inventory
+
+The Library puts the on/off switch before the name for Claude Code plugins and eligible personal Codex skills. Codex switches require **Settings → Agents → Codex personal skill switches**. Review the proposed change before applying it.
+
+Use the top or side filters in any agent view. Outside Claude Code, Status reflects local files and configuration. Source and Location show where skills came from and which project they belong to. The Columns menu explains unavailable dates, Claude Code metrics and columns hidden for space.
 
 Click a color logo in the Library's **Agents** column to switch clients within the selected project. Hover for scope and availability. A chain marks a shared folder. Click the column heading to sort or use **Columns** to hide it. Overview counts a shared installation once per client.
 

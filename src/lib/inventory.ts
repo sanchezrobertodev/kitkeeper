@@ -1,4 +1,4 @@
-import type { Agent, Binding, Inventory, Item, Installation, Settings } from "../types";
+import type { Agent, Binding, DiskState, Inventory, Item, Installation, Settings } from "../types";
 
 const deferredKey = "kitkeeper.deferred.v1";
 function deferrals(): Record<string, { version: string; until: number }> {
@@ -47,6 +47,17 @@ export function inScope(folder: string | null | undefined, project: string) {
 
 export function activeBindings(installation: Installation, scope: Scope) {
   return installation.bindings.filter((b) => (scope.agent === "all" || b.agent === (scope.agent === "desktop" ? "claude" : scope.agent)) && inScope(b.project, scope.project));
+}
+
+export function canConfigureCodex(binding: Binding) {
+  return binding.agent === "codex" && !binding.project && binding.origin !== "admin" && binding.observation.result !== "unknown";
+}
+
+function diskState(item: Item, scope: Scope): DiskState {
+  if (item.enabled === false) return "disabled";
+  const states = item.installation ? activeBindings(item.installation, scope).map((b) => b.observation.result) : [];
+  if (states.includes("disabled") && states.some((s) => s !== "disabled")) return "mixed";
+  return states.includes("found") ? "found" : states.includes("unknown") ? "unknown" : states[0] ?? "found";
 }
 
 export const agentsOf = (i?: Installation, project = "*") =>
@@ -99,9 +110,13 @@ export function projectInventory(raw: Item[], inventory: Inventory | undefined, 
       const [binding] = activeBindings(install, scope);
       if (binding) {
         const original = binding.itemId && byRaw.get(binding.itemId);
-        rows.push({ ...readOnlyItem(install, binding), desktopCode: desktop, issues: original ? original.issues : [] });
+        rows.push({ ...readOnlyItem(install, binding), desktopCode: desktop, issues: original ? original.issues : [],
+          updatedAt: original ? original.updatedAt : null, installedAt: original ? original.installedAt : null });
       }
     }
+  }
+  if (scope.agent !== "claude") {
+    for (const row of rows) row.diskState = diskState(row, scope);
   }
   if (scope.filter === "shared") return rows.filter((i) => itemClients(i, scope.project).length > 1);
   if (scope.filter === "copies") return rows.filter((i) => i.installation && (copies.get(i.name) ?? 0) > 1);

@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { libraryStatusLabel } from "../lib/format";
 import { AgentIcon, optionMark } from "./AgentIcon";
 import { CodexControl } from "./Operations";
 import { FolderTree, Layers, Link2, ScanSearch } from "lucide-react";
@@ -31,7 +32,7 @@ export function ScopeBar() {
         <select className={select + " agent-picker cursor-pointer pl-9"} aria-label={t("agents.title")} value={scope.agent}
           onChange={(e) => change({ agent: e.target.value as Client, filter: "any" })}>
           {(agents.length ? agents : ["all" as const]).map((a) =>
-            <option value={a} key={a} style={optionMark(a)}>{nameOf(a, t("agents.all"))}</option>)}
+            <option value={a} key={a} style={optionMark(a)}>{nameOf(a, t("agents.all"))}{a === "cursor" && ` · ${t("agents.beta")}`}</option>)}
         </select>
       </div>
       {!discover && <><FolderTree className="ml-1 size-4" aria-hidden />
@@ -66,10 +67,12 @@ export function AgentSettings({ change }: { change: (patch: Partial<Settings>) =
           <div className="flex items-center gap-3">
             <AgentIcon agent={agent} className="size-6" />
             <span className="text-sm font-medium">{clients[agent]}</span>
+            {agent === "cursor" && <span className="rounded border border-info/30 bg-info/10 px-1.5 py-0.5 text-xs text-info">{t("agents.beta")}</span>}
             <span className="mr-auto text-xs text-muted">{t(inventory?.detected.includes(agent) ? "agents.detected" : "agents.absent")}</span>
             <Switch label={clients[agent]} checked={!excluded.includes(agent)} disabled={busy !== "idle"}
               onChange={() => change({ excludedAgents: excluded.includes(agent) ? excluded.filter((a) => a !== agent) : [...excluded, agent] })} />
           </div>
+          {agent === "cursor" && <p className="mt-1 text-xs text-muted">{t("agents.cursorBeta")}</p>}
           {inventory?.diagnostics.filter((d) => d.agent === agent).map((d, idx) =>
             <p key={idx} className="mt-2 break-all text-xs text-warn">{t(`agents.${d.issue}`)} · {d.path}</p>)}
         </div>
@@ -155,11 +158,8 @@ export function AgentCounts() {
 }
 
 export function DiskStatus({ item }: { item: Item }) {
-  const t = useT();
-  const scope = useStore((s) => s.scope);
-  const states = item.installation ? activeBindings(item.installation, scope).map((b) => b.observation.result) : [];
-  const state = item.enabled === false ? "disabled" : states.includes("found") ? "found" : states.includes("unknown") ? "unknown" : states[0] ?? "found";
-  return <span className="text-xs text-muted">{t(state === "found" ? "agents.found" : state === "unknown" ? "status.unknown" : "agents.disabled")}</span>;
+  useT();
+  return <span className="text-xs text-muted">{libraryStatusLabel(item.diskState ?? "found")}</span>;
 }
 
 export function ClientLabel({ item, allProjects }: { item: Item; allProjects?: boolean }) {

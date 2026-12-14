@@ -1,13 +1,9 @@
 import { Check, ChevronDown, SlidersHorizontal, Star } from "lucide-react";
-import { useCallback, useDeferredValue, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { cx } from "../lib/cx";
-import { countBy, flagTest, matches, type Facet } from "../lib/filter";
-import { loadsTwice } from "../lib/insights";
-import { sourceHelp, sourceLabel, statusLabel, statusOrder } from "../lib/format";
-import type { Filters, Flag } from "../lib/prefs";
-import { useStore } from "../store";
-import type { Kind, Source, Status } from "../types";
+import { useLibraryFilters } from "./useLibraryFilters";
+import type { Kind } from "../types";
 import { Menu } from "./ContextMenu";
 import { KindIcon } from "./ui";
 
@@ -105,55 +101,11 @@ function FilterMenu({ label, icon: Icon, active, children }: { label: string; ic
 /** The Library's filters in one row: type as a segmented control, the rest in Status, Source and More menus. */
 export function FilterBar() {
   const t = useT();
-  const items = useStore((s) => s.items);
-  const filters = useStore((s) => s.filters);
-  const setFilters = useStore((s) => s.setFilters);
-  const clearFilters = useStore((s) => s.clearFilters);
-  const query = useDeferredValue(useStore((s) => s.query));
-  const usage = useStore((s) => s.usage);
-  const favorites = useStore((s) => s.favorites);
-
-  const facets = useMemo(() => {
-    const ctx = { usage, favorites, twice: loadsTwice(items) };
-    const pool = (f: Facet) => items.filter((i) => matches(i, filters, query, ctx, f));
-    const kindPool = pool("kinds");
-    const kinds = countBy(kindPool, (i) => i.kind);
-    const statuses = countBy(pool("statuses"), (i) => i.status);
-    const sources = countBy(pool("sources"), (i) => i.source);
-    const origins = countBy(pool("origins"), (i) => i.origin);
-    const allOrigins = [...new Set(items.map((i) => i.origin).filter((o): o is string => !!o))];
-    const enabledPool = pool("enabled");
-    const flagPool = pool("flags");
-    const flags = new Map((Object.keys(flagTest) as Flag[]).map((k) => [k, flagPool.filter((i) => flagTest[k](i, ctx)).length]));
-    return { all: kindPool.length, kinds, statuses, sources, origins, allOrigins, enabledPool, flags };
-  }, [items, filters, query, usage, favorites]);
-
-  const presentStatuses = [...new Set(items.map((i) => i.status))].sort((a, b) => statusOrder[a] - statusOrder[b]);
-  const statusOpts: Option<Status>[] = presentStatuses.map((s) => ({ value: s, label: statusLabel[s], count: facets.statuses.get(s) ?? 0 }));
-  const sourceOpts: Option<Source>[] = (["marketplace", "synced", "desktop", "skillsCli", "local", "project"] as Source[])
-    .filter((s) => items.some((i) => i.source === s))
-    .map((s) => ({ value: s, label: sourceLabel[s], count: facets.sources.get(s) ?? 0, hint: sourceHelp[s] }));
-  const originOpts: Option<string>[] = facets.allOrigins
-    .map((o) => ({ value: o, label: o, count: facets.origins.get(o) ?? 0 }))
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-  const flagOpts: Option<Flag>[] = (
-    [
-      ["unused", t("filters.unused"), t("filters.unusedHint")],
-      ["twice", t("filters.twice"), t("filters.twiceHint")],
-      ["issues", t("filters.issues"), t("filters.issuesHint")],
-      ["hooks", t("filters.hooks"), t("filters.hooksHint")],
-      ["mod", t("filters.mods"), t("filters.modsHint")],
-    ] as const
-  )
-    .filter(([k]) => k !== "unused" || usage)
-    .map(([value, label, hint]) => ({ value, label, hint, count: facets.flags.get(value) ?? 0 }));
-
-  const set = (f: Partial<Filters>) => setFilters(f);
+  const { facets, filters, set, clearFilters, statusOpts, sourceOpts, originOpts, flagOpts, pluginState, originTitle, active } = useLibraryFilters();
   const kind: Kind | null = filters.kinds.length === 1 ? filters.kinds[0] : null;
   // Favorites has its own chip, so it doesn't count toward More.
   const fav = filters.flags.includes("favorite");
   const more = filters.flags.length - (fav ? 1 : 0) + (filters.enabled !== "all" ? 1 : 0);
-  const active = filters.kinds.length + filters.statuses.length + filters.sources.length + filters.origins.length + more + (fav ? 1 : 0);
   const segments: [Kind | null, string, number][] = [
     [null, t("filters.all"), facets.all],
     ["plugin", t("filters.plugins"), facets.kinds.get("plugin") ?? 0],
@@ -207,15 +159,15 @@ export function FilterBar() {
         <Choices options={sourceOpts} selected={filters.sources} onToggle={(v) => set({ sources: toggle(filters.sources, v) })} />
         {originOpts.length > 0 && (
           <>
-            <Heading>{t("filters.origin")}</Heading>
+            <Heading>{originTitle}</Heading>
             <Choices options={originOpts} selected={filters.origins} onToggle={(v) => set({ origins: toggle(filters.origins, v) })} />
           </>
         )}
       </FilterMenu>
       <FilterMenu label={t("filters.more")} icon={SlidersHorizontal} active={more}>
         <Heading>{t("filters.showOnly")}</Heading>
-        <Choices options={flagOpts} selected={filters.flags} onToggle={(v) => set({ flags: toggle(filters.flags, v) })} />
-        <Heading>{t("filters.pluginState")}</Heading>
+        <Choices options={flagOpts.filter((o) => o.value !== "favorite")} selected={filters.flags} onToggle={(v) => set({ flags: toggle(filters.flags, v) })} />
+        {pluginState && <><Heading>{t("filters.pluginState")}</Heading>
         {(
           [
             ["all", t("filters.all"), null],
@@ -224,7 +176,7 @@ export function FilterBar() {
           ] as const
         ).map(([v, label, n]) => (
           <Choice key={v} radio label={label} count={n} on={filters.enabled === v} onClick={() => set({ enabled: v })} />
-        ))}
+        ))}</>}
       </FilterMenu>
 
       {active > 0 && (

@@ -79,10 +79,10 @@ export default function App() {
   const accent = useStore((s) => s.accent);
   const t = useT();
   const screen = useStore((s) => s.screen);
-  const usage = useStore((s) => s.usage);
+  const usage = useStore((s) => s.scope.agent === "claude" ? s.usage : null);
   const favorites = useStore((s) => s.favorites);
   const readOnly = useStore((s) => s.scope.agent !== "claude");
-  const top = useStore((s) => s.filterPlacement) === "top" || readOnly;
+  const top = useStore((s) => s.filterPlacement) === "top";
   const shortList = useStore((s) => s.shortList);
   const workspace = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(false);
@@ -164,7 +164,7 @@ export default function App() {
         )}
         {screen === "library" ? (
           <div className={cx("flex min-h-0 flex-1 gap-3 pb-4", top ? "flex-col px-5" : "pr-5")}>
-            {!readOnly && (top ? <FilterBar /> : <FilterSidebar />)}
+            {top ? <FilterBar /> : <FilterSidebar />}
             <div ref={workspace} className="relative flex min-h-0 min-w-0 flex-1 gap-3">
               <ItemList covered={!!active && !wide} rows={rows} twice={twice} short={shortList && !!active && wide} />
               {active && <DetailPanel key={active.id} item={active} overlay={!wide} />}

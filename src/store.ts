@@ -231,9 +231,11 @@ let pending: { check?: boolean | "due" } | null = null;
 const DAY_MS = 86_400_000;
 
 export const useStore = create<State>((set, get) => {
+  let claudeFilters = prefs.filters;
   const persist = () => {
-    const { theme, palette, accent, language, sort, filters, columns, favorites, filterPlacement, shortList, compactRows, detailWidth, panel, discoverHidden, discoverSeen } = get();
-    savePrefs({ theme, palette, accent, language, sort, filters, columns, favorites, filterPlacement, shortList, compactRows, detailWidth, panel, discoverHidden, discoverSeen });
+    const { theme, palette, accent, language, sort, filters, columns, inventoryFields, favorites, filterPlacement, shortList, compactRows, detailWidth, panel, discoverHidden, discoverSeen } = get();
+    if (get().scope.agent === "claude") claudeFilters = filters;
+    savePrefs({ theme, palette, accent, language, sort, filters: claudeFilters, columns, inventoryFields, favorites, filterPlacement, shortList, compactRows, detailWidth, panel, discoverHidden, discoverSeen });
   };
   const runPending = () => {
     const s = get();
@@ -578,7 +580,11 @@ export const useStore = create<State>((set, get) => {
       persist();
     },
     toggleColumn: (column) => {
-      set((s) => ({ columns: s.columns.includes(column) ? s.columns.filter((c) => c !== column) : [...s.columns, column] }));
+      set((s) => {
+        const key = s.scope.agent !== "claude" && (column === "source" || column === "location") ? "inventoryFields" : "columns";
+        const current = s[key];
+        return { [key]: current.includes(column) ? current.filter((c) => c !== column) : [...current, column] };
+      });
       persist();
     },
     setTheme: (theme) => {

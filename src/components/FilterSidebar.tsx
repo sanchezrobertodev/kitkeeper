@@ -1,13 +1,9 @@
 import { ChevronDown, type LucideIcon } from "lucide-react";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useState } from "react";
 import { type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
-import { countBy, flagTest, matches, type Facet } from "../lib/filter";
-import { loadsTwice } from "../lib/insights";
-import { sourceHelp, sourceLabel, statusLabel, statusOrder } from "../lib/format";
-import type { Filters, Flag } from "../lib/prefs";
-import { useStore } from "../store";
-import type { Kind, Source, Status } from "../types";
+import { useLibraryFilters } from "./useLibraryFilters";
+import type { Kind } from "../types";
 
 const kindPlural: Record<Kind, TKey> = { plugin: "filters.plugins", skill: "filters.skills" };
 
@@ -90,73 +86,14 @@ export function toggle<T>(list: T[], v: T): T[] {
 
 export function FilterSidebar() {
   const t = useT();
-  const items = useStore((s) => s.items);
-  const filters = useStore((s) => s.filters);
-  const setFilters = useStore((s) => s.setFilters);
-  const clearFilters = useStore((s) => s.clearFilters);
-  const query = useDeferredValue(useStore((s) => s.query));
-  const usage = useStore((s) => s.usage);
-  const favorites = useStore((s) => s.favorites);
-
-  const facets = useMemo(() => {
-    const ctx = { usage, favorites, twice: loadsTwice(items) };
-    const pool = (f: Facet) => items.filter((i) => matches(i, filters, query, ctx, f));
-    const kinds = countBy(pool("kinds"), (i) => i.kind);
-    const statuses = countBy(pool("statuses"), (i) => i.status);
-    const sources = countBy(pool("sources"), (i) => i.source);
-    const originPool = pool("origins");
-    const origins = countBy(originPool, (i) => i.origin);
-    const allOrigins = [...new Set(items.map((i) => i.origin).filter((o): o is string => !!o))];
-    const enabledPool = pool("enabled");
-    const flagPool = pool("flags");
-    const flags = new Map((Object.keys(flagTest) as Flag[]).map((k) => [k, flagPool.filter((i) => flagTest[k](i, ctx)).length]));
-    return { kinds, statuses, sources, origins, allOrigins, enabledPool, flags };
-  }, [items, filters, query, usage, favorites]);
-
+  const { facets, filters, set, clearFilters, statusOpts, sourceOpts, originOpts, flagOpts, pluginState, originTitle, active } = useLibraryFilters();
   const kindOpts: Option<Kind>[] = (["plugin", "skill"] as Kind[]).map((k) => ({
     value: k,
     label: t(kindPlural[k]),
     count: facets.kinds.get(k) ?? 0,
   }));
-  const presentStatuses = [...new Set(items.map((i) => i.status))].sort((a, b) => statusOrder[a] - statusOrder[b]);
-  const statusOpts: Option<Status>[] = presentStatuses.map((s) => ({
-    value: s,
-    label: statusLabel[s],
-    count: facets.statuses.get(s) ?? 0,
-  }));
-  const presentSources = (["marketplace", "synced", "desktop", "skillsCli", "local", "project"] as Source[]).filter((s) =>
-    items.some((i) => i.source === s),
-  );
-  const sourceOpts: Option<Source>[] = presentSources.map((s) => ({
-    value: s,
-    label: sourceLabel[s],
-    count: facets.sources.get(s) ?? 0,
-    hint: sourceHelp[s],
-  }));
-  const originOpts: Option<string>[] = facets.allOrigins
-    .map((o) => ({ value: o, label: o, count: facets.origins.get(o) ?? 0 }))
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-
-  const flagOpts: Option<Flag>[] = (
-    [
-      ["favorite", t("filters.favorites"), t("filters.favoritesHint")],
-      ["unused", t("filters.unused"), t("filters.unusedHint")],
-      ["twice", t("filters.twice"), t("filters.twiceHint")],
-      ["issues", t("filters.issues"), t("filters.issuesHint")],
-      ["hooks", t("filters.hooks"), t("filters.hooksHint")],
-      ["mod", t("filters.mods"), t("filters.modsHint")],
-    ] as const
-  )
-    .filter(([k]) => k !== "unused" || usage)
-    .map(([value, label, hint]) => ({ value, label, hint, count: facets.flags.get(value) ?? 0 }));
-
   const enabledCount = facets.enabledPool.filter((i) => i.enabled === true).length;
   const disabledCount = facets.enabledPool.filter((i) => i.enabled === false).length;
-  const active =
-    filters.kinds.length + filters.statuses.length + filters.sources.length + filters.origins.length +
-    filters.flags.length + (filters.enabled !== "all" ? 1 : 0);
-
-  const set = (f: Partial<Filters>) => setFilters(f);
 
   return (
     <aside aria-label={t("filters.title")} className="flex w-[216px] shrink-0 flex-col pl-3">
@@ -188,7 +125,7 @@ export function FilterSidebar() {
           selected={filters.sources}
           onToggle={(v) => set({ sources: toggle(filters.sources, v) })}
         />
-        <fieldset className="mb-5">
+        {pluginState && <fieldset className="mb-5">
           <legend className="mb-1.5 px-2 text-[11px] font-semibold tracking-wider text-muted uppercase">{t("filters.pluginState")}</legend>
           <div role="radiogroup" className="mx-2 grid grid-cols-3 rounded-md border border-border-strong p-0.5 text-xs">
             {(
@@ -214,9 +151,9 @@ export function FilterSidebar() {
               </button>
             ))}
           </div>
-        </fieldset>
+        </fieldset>}
         <Group
-          title={t("filters.origin")}
+          title={originTitle}
           options={originOpts}
           selected={filters.origins}
           onToggle={(v) => set({ origins: toggle(filters.origins, v) })}
