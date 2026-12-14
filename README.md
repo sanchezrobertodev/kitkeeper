@@ -93,6 +93,8 @@ Use one heading per release with the version in it (`## 1.4.0`, `## [1.4.0] - 20
 
 ## Agent and project inventory
 
+Click a logo in the Library's **Agents** column to switch clients within the selected project. Hover for scope and availability. A chain marks a shared folder. Click the column heading to sort or use **Columns** to hide it. Overview counts a shared installation once per client.
+
 Use **Settings → Agents** to include or exclude local scanners. Add working directories under **Project folders**. In the Library, select a client and a project to see global skills plus relevant project additions. **Shared** groups paths that resolve to the same folder across agents. **Different copies** finds separate folders with the same skill name, even when their contents happen to match.
 
 - Claude Code keeps its existing controls. Claude Desktop plugins are shown separately. Use **Available to** to inspect skill paths. The Codex view offers reviewed personal skill overrides and one-step Undo. Project bindings, **All agents**, Cursor and Desktop remain read-only.

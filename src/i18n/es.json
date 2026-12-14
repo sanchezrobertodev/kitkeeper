@@ -1,4 +1,7 @@
 {
+  "agents.show": "Ver {agent} en la biblioteca",
+  "agents.byClient": "Instalaciones por agente",
+
   "beta.start": "Elige tus agentes. Los análisis de Codex y Cursor son opcionales. Puedes explorar primero y activar los cambios por separado.",
   "beta.choose": "Configurar agentes",
   "beta.permissions": "Cambios opcionales",

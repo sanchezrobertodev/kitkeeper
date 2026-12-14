@@ -12,9 +12,9 @@ export const accents = ["theme", "violet", "blue", "teal", "green", "pink"] as c
 export type Accent = (typeof accents)[number];
 /** The accent a palette already has, left out of its picker. Workbench differs from Violet only in the button gradient. */
 export const ownAccent: Partial<Record<Palette, Accent>> = { workbench: "violet" };
-export type SortKey = "name" | "kind" | "source" | "version" | "status" | "updated" | "installed" | "cost" | "uses" | "lastUsed";
+export type SortKey = "agents" | "name" | "kind" | "source" | "version" | "status" | "updated" | "installed" | "cost" | "uses" | "lastUsed";
 /** Library columns you can show or hide (Columns menu); Name and Status always show. */
-export const listColumns = ["type", "source", "version", "cost", "uses", "lastUsed", "updated", "installed"] as const;
+export const listColumns = ["agents", "type", "source", "version", "cost", "uses", "lastUsed", "updated", "installed"] as const;
 export type ListColumn = (typeof listColumns)[number];
 /** "Show only" filters that cut across type and source. */
 export type Flag = "favorite" | "mod" | "issues" | "unused" | "twice" | "hooks";
@@ -69,7 +69,7 @@ const defaults: Prefs = {
   language: "system",
   sort: { key: "status", desc: false },
   filters: emptyFilters,
-  columns: ["type", "version", "uses", "lastUsed", "updated"],
+  columns: ["agents", "type", "version", "uses", "lastUsed", "updated"],
   favorites: [],
   filterPlacement: "top",
   shortList: false,
@@ -86,7 +86,11 @@ export function loadPrefs(): Prefs {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return defaults;
-    const p = JSON.parse(raw) as Partial<Prefs>;
+    const p = JSON.parse(raw) as Partial<Prefs> & { columnVersion?: number };
+    // Add Agents once to existing layouts. Respect an explicit opt-out on later launches.
+    if (Array.isArray(p.columns) && !p.columnVersion && !p.columns.includes("agents")) {
+      p.columns = ["agents", ...p.columns];
+    }
     const favorites = Array.isArray(p.favorites)
       ? [...new Set(p.favorites.filter((id) => typeof id === "string" && id.length > 0))]
       : [];
@@ -98,7 +102,7 @@ export function loadPrefs(): Prefs {
 
 export function savePrefs(p: Prefs) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(p));
+    localStorage.setItem(KEY, JSON.stringify({ ...p, columnVersion: 1 }));
   } catch {
     /* storage unavailable: preferences just won't persist */
   }

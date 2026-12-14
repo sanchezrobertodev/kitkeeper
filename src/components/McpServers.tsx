@@ -1,3 +1,4 @@
+import { AgentIcon } from "./AgentIcon";
 import {
   Check,
   CircleAlert,
@@ -149,6 +150,7 @@ function ServerRow({ server: s, onMenu }: { server: McpServer; onMenu: ((x: numb
       <div className="min-w-0">
         <p className="truncate font-mono text-xs font-medium">{s.name}</p>
         <p className="truncate text-[11px] text-muted">
+          <AgentIcon agent={s.agent ?? "claude"} className="mr-1 size-3.5" />
           {clients[s.agent ?? "claude"]} · {s.source && <>{s.source} · </>}{from}
           {where && (
             <>

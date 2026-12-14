@@ -1,3 +1,4 @@
+import { clients, itemClients } from "./inventory";
 import type { Item, Usage } from "../types";
 import { knownVersion, statusOrder } from "./format";
 import { hasHooks, unusedItem } from "./insights";
@@ -60,10 +61,15 @@ export function countBy<T extends string>(items: Item[], key: (i: Item) => T | n
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
-export function sortItems(items: Item[], key: SortKey, desc: boolean, usage: UsageMap) {
+export function sortItems(items: Item[], key: SortKey, desc: boolean, usage: UsageMap, project = "*") {
   const dir = desc ? -1 : 1;
   const byName = (a: Item, b: Item) => collator.compare(a.name, b.name);
+  const labels = new Map<Item, string>();
+  if (key === "agents") {
+    for (const i of items) labels.set(i, itemClients(i, project).map((a) => clients[a]).join(", "));
+  }
   const cmp: Record<SortKey, (a: Item, b: Item) => number> = {
+    agents: (a, b) => collator.compare(labels.get(a)!, labels.get(b)!),
     name: byName,
     kind: (a, b) => collator.compare(a.kind, b.kind),
     source: (a, b) => collator.compare(a.source, b.source) || collator.compare(a.origin ?? "", b.origin ?? ""),

@@ -113,9 +113,10 @@ export default function App() {
   );
 
   const twice = useMemo(() => loadsTwice(readOnly ? [] : items), [items, readOnly]);
+  const project = useStore((s) => s.scope.project);
   const rows = useMemo(
-    () => sortItems(items.filter((i) => matches(i, filters, query, { usage, favorites, twice })), sort.key, sort.desc, usage),
-    [items, filters, query, sort, usage, favorites, twice],
+    () => sortItems(items.filter((i) => matches(i, filters, query, { usage, favorites, twice })), sort.key, sort.desc, usage, project),
+    [items, filters, query, sort, usage, favorites, twice, project],
   );
   const active = detailOpen ? rows.find((i) => i.id === activeId) : undefined;
   useLayoutEffect(() => {

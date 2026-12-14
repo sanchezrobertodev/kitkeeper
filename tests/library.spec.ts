@@ -69,7 +69,7 @@ for (const language of ["de", "ja"]) for (const filterPlacement of ["top", "side
     await page.goto("/?case=normal");
     const fits = () => expect.poll(() => grid(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
     const plugin = grid(page).getByText("atlas-engineering-workflows", { exact: true });
-    await expect(grid(page).getByRole("columnheader")).toHaveCount(filterPlacement === "top" ? 8 : 7);
+    await expect(grid(page).getByRole("columnheader")).toHaveCount(filterPlacement === "top" ? 9 : 7);
     await plugin.click();
     const details = page.getByRole("complementary", { name: /atlas-engineering-workflows/ });
     await expect(details).toBeVisible();
@@ -88,7 +88,7 @@ for (const language of ["de", "ja"]) for (const filterPlacement of ["top", "side
     await expect(grid(page)).toBeFocused();
     await expect(plugin).toBeInViewport();
     await page.setViewportSize({ width: 1360, height: 860 });
-    await expect(grid(page).getByRole("columnheader")).toHaveCount(filterPlacement === "top" ? 8 : 7);
+    await expect(grid(page).getByRole("columnheader")).toHaveCount(filterPlacement === "top" ? 9 : 7);
   });
 }
 
