@@ -15,14 +15,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/user-attachments/assets/d8f5a81a-2ac9-4ba7-8ad8-07688768b721">
+  <a href="https://github.com/user-attachments/assets/881df4c2-cf0c-4b88-8a4a-dc80cdcb42df">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshot-dark.png">
       <img src="docs/kitkeeper-tour.webp" width="960" alt="Kitkeeper follows a shared skill from Claude Code to Codex, then flags an update that changes hooks.">
     </picture>
   </a>
   <br>
-  <a href="https://github.com/user-attachments/assets/d8f5a81a-2ac9-4ba7-8ad8-07688768b721">Watch the 26-second tour</a>
+  <a href="https://github.com/user-attachments/assets/881df4c2-cf0c-4b88-8a4a-dc80cdcb42df">Watch the 26-second tour with sound</a>
 </p>
 
 ## Get started
