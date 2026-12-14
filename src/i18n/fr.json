@@ -1,4 +1,7 @@
 {
+  "list.moveColumn": "Faites glisser un en-tête ou appuyez sur Alt + ← / → pour déplacer une colonne.",
+  "list.resetOrder": "Réinitialiser l’ordre des colonnes",
+
   "list.needSpace": "Élargir la fenêtre",
 
   "agents.mixed": "État mixte",

@@ -16,6 +16,11 @@ export type SortKey = "agents" | "name" | "kind" | "location" | "source" | "vers
 /** Library columns you can show or hide (Columns menu); Name and Status always show. */
 export const listColumns = ["agents", "type", "source", "location", "version", "cost", "uses", "lastUsed", "updated", "installed"] as const;
 export type ListColumn = (typeof listColumns)[number];
+export type GridColumn = ListColumn | "name" | "status" | "actions";
+export const defaultColumnOrder: GridColumn[] = [
+  "name", "agents", "type", "source", "location", "version", "status",
+  "cost", "uses", "lastUsed", "updated", "installed", "actions",
+];
 /** "Show only" filters that cut across type and source. */
 export type Flag = "favorite" | "mod" | "issues" | "unused" | "twice" | "hooks";
 /** Where the Library's filters sit: a bar above the list, or a column beside it. */
@@ -43,6 +48,7 @@ export interface Prefs {
   sort: { key: SortKey; desc: boolean };
   filters: Filters;
   columns: ListColumn[];
+  columnOrder: GridColumn[];
   inventoryFields: ListColumn[];
   /** Ids of starred items. */
   favorites: string[];
@@ -71,6 +77,7 @@ const defaults: Prefs = {
   sort: { key: "status", desc: false },
   filters: emptyFilters,
   inventoryFields: ["source", "location"],
+  columnOrder: defaultColumnOrder,
   columns: ["agents", "type", "version", "uses", "lastUsed", "updated"],
   favorites: [],
   filterPlacement: "top",
@@ -96,7 +103,9 @@ export function loadPrefs(): Prefs {
     const favorites = Array.isArray(p.favorites)
       ? [...new Set(p.favorites.filter((id) => typeof id === "string" && id.length > 0))]
       : [];
-    return { ...defaults, ...p, favorites, filters: { ...emptyFilters, ...p.filters }, panel: { ...defaults.panel, ...p.panel } };
+    const order = Array.isArray(p.columnOrder) ? p.columnOrder.filter((c) => defaultColumnOrder.includes(c)) : [];
+    const columnOrder = [...new Set([...order, ...defaultColumnOrder])];
+    return { ...defaults, ...p, columnOrder, favorites, filters: { ...emptyFilters, ...p.filters }, panel: { ...defaults.panel, ...p.panel } };
   } catch {
     return defaults;
   }

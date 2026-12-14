@@ -1,4 +1,7 @@
 {
+  "list.moveColumn": "Drag a header or press Alt + ← / → to move a column.",
+  "list.resetOrder": "Reset column order",
+
   "list.needSpace": "Widen window",
 
   "agents.mixed": "Mixed status",

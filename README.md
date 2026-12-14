@@ -93,7 +93,9 @@ Use one heading per release with the version in it (`## 1.4.0`, `## [1.4.0] - 20
 
 ## Agent and project inventory
 
-The Library puts the on/off switch before the name for Claude Code plugins and eligible personal Codex skills. Codex switches require **Settings → Agents → Codex personal skill switches**. Review the proposed change before applying it.
+Drag a Library header to move its column, or focus it and press **Alt + ←** or **Alt + →**. KitKeeper remembers the order across agent views. **Columns → Reset column order** restores the default layout and keeps your visibility settings.
+
+The on/off switch appears on the far right by default for Claude Code plugins and eligible personal Codex skills. Codex switches require **Settings → Agents → Codex personal skill switches**. Review the proposed change before applying it.
 
 Use the top or side filters in any agent view. Outside Claude Code, Status reflects local files and configuration. Source and Location show where skills came from and which project they belong to. The Columns menu explains unavailable dates, Claude Code metrics and columns hidden for space.
 

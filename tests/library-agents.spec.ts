@@ -12,12 +12,13 @@ async function start(page: Page) {
   await expect(page.getByText("Checked just now")).toBeVisible();
 }
 
-test("Library switches precede names and Codex only previews an eligible personal binding", async ({ page }) => {
+test("Library switches default to the far right and Codex only previews an eligible personal binding", async ({ page }) => {
   await start(page);
   const plugin = grid(page).getByRole("switch", { name: "atlas-engineering-workflows enabled" });
   await expect(plugin).toBeChecked();
   const name = grid(page).getByText("atlas-engineering-workflows", {exact:true});
-  expect((await plugin.boundingBox())!.x).toBeLessThan((await name.boundingBox())!.x);
+  expect((await plugin.boundingBox())!.x).toBeGreaterThan((await name.boundingBox())!.x);
+  await expect(rows(page).filter({ has: page.getByText("atlas-engineering-workflows", { exact: true }) }).getByRole("gridcell").last().getByRole("switch")).toBeChecked();
   await expect(grid(page).getByText("87", {exact:true}).first()).toBeVisible();
   await capture(page, "library-claude");
   await plugin.click();
@@ -40,6 +41,54 @@ test("Library switches precede names and Codex only previews an eligible persona
     await expect(grid(page).getByRole("switch")).toHaveCount(0);
   }
   expect(await page.evaluate(() => (window as Window & {fixtureRequests: unknown[]}).fixtureRequests)).toEqual([]);
+});
+
+test("Library headers move with their cells, persist and reset independently of visibility", async ({ page }) => {
+  await start(page);
+  const headers = grid(page).getByRole("columnheader");
+  const status = grid(page).getByRole("columnheader", { name: "Status" });
+  const name = grid(page).getByRole("columnheader", { name: "Name" });
+  const columns = grid(page).getByRole("button", { name: "Columns" });
+  const plugin = rows(page).filter({ has: page.getByText("atlas-engineering-workflows", { exact: true }) });
+  const cells = plugin.getByRole("gridcell");
+  await expect(plugin.getByText("87", { exact: true })).toBeVisible();
+  const size = page.viewportSize()!;
+  const initial = await headers.allTextContents();
+  const statusText = await cells.nth(initial.indexOf("Status")).innerText();
+  await status.getByRole("button").dragTo(grid(page).getByRole("columnheader", { name: "Agents" }));
+  await expect(headers.nth(1)).toHaveText("Status");
+  await expect(cells.nth(1)).toHaveText(statusText);
+  await expect(status).toHaveAttribute("aria-sort", "ascending");
+  await page.mouse.move(1, 1);
+  await capture(page, "library-reordered");
+
+  await columns.dragTo(name);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(cells.first().getByRole("switch")).toBeChecked();
+  await columns.press("Alt+ArrowRight");
+  await expect(columns).toBeFocused();
+  await expect(cells.nth(1).getByRole("switch")).toBeChecked();
+  await status.getByRole("button").press("Alt+ArrowLeft");
+  await expect(headers.nth(1)).toHaveText("Status");
+  await expect(cells.nth(2).getByRole("switch")).toBeChecked();
+  await columns.click();
+  await page.getByRole("menuitemcheckbox", { name: "Type" }).click();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(page.getByText("Checked just now")).toBeVisible();
+  await expect(cells.nth(2).getByRole("switch")).toBeChecked();
+  await agent(page).selectOption("codex");
+  await expect(headers.nth(1)).toHaveText("Status");
+  await agent(page).selectOption("claude");
+  await page.setViewportSize({ width: 960, height: 640 });
+  await expect(headers.nth(1)).toHaveText("Status");
+  await page.setViewportSize(size);
+  await columns.click();
+  await page.getByRole("menuitem", { name: "Reset column order" }).click();
+  await expect(headers).toHaveText(initial.filter((label) => label !== "Type"));
+  await expect(cells.last().getByRole("switch")).toBeChecked();
+  await status.getByRole("button").click();
+  await expect(status).toHaveAttribute("aria-sort", "descending");
 });
 
 test("Filters follow inventory status and columns explain missing data", async ({ page }) => {

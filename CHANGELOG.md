@@ -8,7 +8,8 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ### Added
 
-- Library switches now appear before the name for Claude Code plugins and eligible personal Codex skills. All agent views support filters, with source and location columns, local status and explanations for unavailable data. Cursor is marked Beta.
+- Drag Library headers or use Alt + ← / → to rearrange columns. The order is saved and can be reset in Columns. Switches for Claude Code plugins and eligible personal Codex skills default to the far right.
+- All agent views support filters, with source and location columns, local status and explanations for unavailable data. Cursor is marked Beta.
 
 - Clean Up and Overview rows show the colored icons for every agent sharing an item.
 

@@ -1,4 +1,7 @@
 {
+  "list.moveColumn": "Zum Verschieben einer Spalte die Überschrift ziehen oder Alt + ← / → drücken.",
+  "list.resetOrder": "Spaltenreihenfolge zurücksetzen",
+
   "list.needSpace": "Fenster verbreitern",
 
   "agents.mixed": "Gemischter Status",
