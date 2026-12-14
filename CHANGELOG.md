@@ -8,7 +8,7 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ### Added
 
-- The Library now shows clickable agent logos, shared folders and disabled bindings in a sortable Agents column. Overview groups installations by client. The same logos appear in Settings, details, MCP and change reviews.
+- The Library now shows clickable full-color agent logos, shared folders and disabled bindings in a sortable Agents column. Overview groups installations by client. The same logos appear in Settings, details, MCP and change reviews.
 
 - Set up optional Codex and Cursor scans from the Library. Enable Codex personal skill switches, standalone Claude installs and Claude plugin changes from imports or profiles separately. The upgrade keeps existing settings, favorites, last runs and matching update results.
 

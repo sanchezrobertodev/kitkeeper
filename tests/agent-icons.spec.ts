@@ -24,7 +24,9 @@ test("Shared marks switch agents without opening a row or losing the project", a
   await expect(docs.locator("[data-agent]")).toHaveCount(3);
   const codex = docs.getByRole("button", { name: /Show Codex in Library/ });
   await expect(codex).toHaveAttribute("title", /Global · Found on disk/);
-  await expect(codex.locator("[data-agent]")).not.toHaveCSS("mask-image", "none");
+  const marks = docs.locator("img[data-agent]");
+  await expect.poll(() => marks.evaluateAll((icons) => icons.every((logo) => (logo as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  await expect(codex.locator("img")).toHaveAttribute("src", /codex-color\.svg|^data:image\/svg/);
   await codex.click();
   await expect(selector(page, "Agents")).toHaveValue("codex");
   await expect(selector(page, "Project folders")).toHaveValue("/work/web");
@@ -83,6 +85,18 @@ test("Overview counts distinct installations per client and links to the scoped 
   await counts.getByRole("button", { name: "Codex 3" }).click();
   await expect(selector(page, "Agents")).toHaveValue("codex");
   await expect(page.getByRole("grid").getByRole("rowgroup").getByRole("row")).toHaveCount(3);
+});
+
+test("Color marks stay visible in high contrast, including in shared details", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("skillshelf.prefs.v1", JSON.stringify({ palette: "contrast" })));
+  await start(page);
+  await selector(page, "Agents").selectOption("all");
+  await selector(page, "Storage").selectOption("shared");
+  await page.getByRole("grid").getByText("docs", { exact: true }).click();
+  const icons = page.getByRole("complementary").locator("img[data-agent]");
+  await expect(icons).toHaveCount(3);
+  await expect(icons.first()).toHaveCSS("filter", /contrast/);
+  await capture(page, "contrast");
 });
 
 test("An out-of-scope link stays out of the column and Shared, but remains available for change review", () => {

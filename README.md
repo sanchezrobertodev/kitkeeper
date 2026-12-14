@@ -93,7 +93,9 @@ Use one heading per release with the version in it (`## 1.4.0`, `## [1.4.0] - 20
 
 ## Agent and project inventory
 
-Click a logo in the Library's **Agents** column to switch clients within the selected project. Hover for scope and availability. A chain marks a shared folder. Click the column heading to sort or use **Columns** to hide it. Overview counts a shared installation once per client.
+Click a color logo in the Library's **Agents** column to switch clients within the selected project. Hover for scope and availability. A chain marks a shared folder. Click the column heading to sort or use **Columns** to hide it. Overview counts a shared installation once per client.
+
+The app bundles the Claude Code, Claude Desktop and Codex marks from [Lobe Icons](https://github.com/lobehub/lobe-icons) ([MIT](public/lobe-icons-LICENSE.txt)) and the shaded cube from [Cursor's brand kit](https://cursor.com/brand).
 
 Use **Settings → Agents** to include or exclude local scanners. Add working directories under **Project folders**. In the Library, select a client and a project to see global skills plus relevant project additions. **Shared** groups paths that resolve to the same folder across agents. **Different copies** finds separate folders with the same skill name, even when their contents happen to match.
 
