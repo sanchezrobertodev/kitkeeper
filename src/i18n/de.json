@@ -1,4 +1,13 @@
 {
+  "list.needSpace": "Fenster verbreitern",
+
+  "agents.mixed": "Gemischter Status",
+  "agents.beta": "Beta",
+  "agents.cursorBeta": "Nur mit Beispielordnern getestet. Prüfe, ob Cursor die erwarteten Skills lädt.",
+  "filters.locationType": "Herkunft",
+  "list.noDates": "Keine Datumsangaben",
+  "list.claudeMetrics": "Nur Claude Code",
+
   "agents.desktopCode": "Lokale Code-Sitzungen teilen Skills und MCP-Einstellungen mit Claude Code. Chat und Cowork können abweichen.",
   "agents.review": "Zu prüfen",
   "agents.incomplete": "Unvollständige Skill-Metadaten",

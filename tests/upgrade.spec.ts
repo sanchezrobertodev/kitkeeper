@@ -42,6 +42,7 @@ test("0.14 preferences survive startup offline and additional scans require a ch
   await nav(page, "Library");
   await expect(page.getByRole("button",{ name:"Set up agents" })).toHaveCount(0);
   await agent(page).selectOption("codex");
+  await expect(page.getByRole("grid").getByRole("switch", {name:/docs enabled/})).toBeDisabled();
   await page.getByRole("grid").getByText("docs", {exact:true}).click();
   await expect(page.getByText(/Enable in Settings/)).toBeVisible();
   await expect(page.getByText("Disable in Codex")).toHaveCount(0);

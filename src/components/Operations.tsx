@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { GitBranch, Undo2 } from "lucide-react";
 import { api, errorText } from "../api";
 import { useT } from "../i18n";
-import { clients } from "../lib/inventory";
+import { canConfigureCodex, clients } from "../lib/inventory";
 import { useStore } from "../store";
 import type { Binding, Operation, Preview, SkillCandidate } from "../types";
 import { Button, Modal } from "./ui";
@@ -42,8 +42,7 @@ export function CodexControl({ binding }: { binding: Binding }) {
   const run = useStore((s) => s.run);
   const [undo, setUndo] = useState<string | null>(null);
   const writes = useStore((s) => s.settings.codexWrites);
-  const available = scope.agent === "codex" && binding.agent === "codex" && !binding.project
-    && binding.origin !== "admin" && binding.observation.result !== "unknown";
+  const available = scope.agent === "codex" && canConfigureCodex(binding);
   useEffect(() => {
     let current = true;
     if (available && writes) api.undoTarget().then((path) => { if (current) setUndo(path); }, () => setUndo(null));

@@ -1,7 +1,7 @@
 // Per-viewer UI preferences. Storage can be unavailable, so every access is guarded.
 
 import type { LanguagePref } from "../i18n";
-import type { Kind, Source, Status } from "../types";
+import type { DiskState, Kind, Source, Status } from "../types";
 
 export type Theme = "system" | "light" | "dark";
 /** Colour themes in index.css; each has a light and a dark variant. */
@@ -12,9 +12,9 @@ export const accents = ["theme", "violet", "blue", "teal", "green", "pink"] as c
 export type Accent = (typeof accents)[number];
 /** The accent a palette already has, left out of its picker. Workbench differs from Violet only in the button gradient. */
 export const ownAccent: Partial<Record<Palette, Accent>> = { workbench: "violet" };
-export type SortKey = "agents" | "name" | "kind" | "source" | "version" | "status" | "updated" | "installed" | "cost" | "uses" | "lastUsed";
+export type SortKey = "agents" | "name" | "kind" | "location" | "source" | "version" | "status" | "updated" | "installed" | "cost" | "uses" | "lastUsed";
 /** Library columns you can show or hide (Columns menu); Name and Status always show. */
-export const listColumns = ["agents", "type", "source", "version", "cost", "uses", "lastUsed", "updated", "installed"] as const;
+export const listColumns = ["agents", "type", "source", "location", "version", "cost", "uses", "lastUsed", "updated", "installed"] as const;
 export type ListColumn = (typeof listColumns)[number];
 /** "Show only" filters that cut across type and source. */
 export type Flag = "favorite" | "mod" | "issues" | "unused" | "twice" | "hooks";
@@ -28,7 +28,7 @@ export const panelHeights = { min: 140, initial: 280 };
 
 export interface Filters {
   kinds: Kind[];
-  statuses: Status[];
+  statuses: (Status | DiskState)[];
   sources: Source[];
   origins: string[];
   enabled: "all" | "enabled" | "disabled";
@@ -43,6 +43,7 @@ export interface Prefs {
   sort: { key: SortKey; desc: boolean };
   filters: Filters;
   columns: ListColumn[];
+  inventoryFields: ListColumn[];
   /** Ids of starred items. */
   favorites: string[];
   filterPlacement: FilterPlacement;
@@ -69,6 +70,7 @@ const defaults: Prefs = {
   language: "system",
   sort: { key: "status", desc: false },
   filters: emptyFilters,
+  inventoryFields: ["source", "location"],
   columns: ["agents", "type", "version", "uses", "lastUsed", "updated"],
   favorites: [],
   filterPlacement: "top",

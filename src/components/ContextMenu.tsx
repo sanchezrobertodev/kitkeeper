@@ -92,7 +92,7 @@ export function ContextMenu({ target, onClose }: { target: MenuTarget; onClose: 
 export function Menu({ x, y, label, onClose, children }: { x: number; y: number; label: string; onClose: () => void; children: ReactNode }) {
   const menu = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
-  const items = () => [...(menu.current?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? [])];
+  const items = () => [...(menu.current?.querySelectorAll<HTMLElement>("[role^=menuitem]:not(:disabled)") ?? [])];
 
   useLayoutEffect(() => {
     const r = menu.current?.getBoundingClientRect();
@@ -105,7 +105,7 @@ export function Menu({ x, y, label, onClose, children }: { x: number; y: number;
 
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    menu.current?.querySelector<HTMLElement>("[role^=menuitem]")?.focus();
+    menu.current?.querySelector<HTMLElement>("[role^=menuitem]:not(:disabled)")?.focus();
     const away = (e: PointerEvent) => {
       if (!menu.current?.contains(e.target as Node)) onClose();
     };

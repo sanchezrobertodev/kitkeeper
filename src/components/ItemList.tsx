@@ -4,7 +4,8 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Check, CircleAlert, CircleCheck, Colum
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { t, type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
-import { canToggle, canUninstall, fullDate, issueText, kindLabel, knownVersion, modKey, relativeTime, sourceLabel, statusLabel } from "../lib/format";
+import { canToggle, canUninstall, fullDate, issueText, kindLabel, knownVersion, modKey, originLabel, relativeTime, sourceLabel, statusLabel } from "../lib/format";
+import { activeBindings, canConfigureCodex } from "../lib/inventory";
 import { loadsEverywhere, shortCount } from "../lib/insights";
 import { type ListColumn, listColumns, type SortKey } from "../lib/prefs";
 import { updatable, useBusyIds, useStore } from "../store";
@@ -14,13 +15,16 @@ import { Sparkline } from "./Sparkline";
 import { AnthropicMark, Button, card, Checkbox, IconButton, KindIcon, StatusBadge, Switch } from "./ui";
 
 /** Columns left of Status, then right of it, in grid order. */
-const before: ListColumn[] = ["agents", "type", "source", "version"];
+const before: ListColumn[] = ["agents", "type", "source", "location", "version"];
 const after: ListColumn[] = ["cost", "uses", "lastUsed", "updated", "installed"];
-const width: Record<ListColumn, number> = { agents: 98, type: 80, source: 136, version: 172, cost: 72, uses: 112, lastUsed: 96, updated: 104, installed: 96 };
+const width: Record<ListColumn, number> = { agents: 98, type: 80, source: 136, location: 152, version: 172, cost: 72, uses: 112, lastUsed: 96, updated: 104, installed: 96 };
+// Inventory versions show one value, so Source, Location and Version can fit beside the filter sidebar.
+const inventoryWidth = { ...width, type: 68, source: 116, location: 132, version: 96 };
 const colLabel: Record<ListColumn, TKey> = {
   agents: "agents.title",
   type: "list.colType",
   source: "list.colSource",
+  location: "detail.location",
   version: "list.colVersion",
   cost: "list.colCost",
   uses: "list.colUses",
@@ -32,6 +36,7 @@ const colSort: Record<ListColumn, SortKey> = {
   agents: "agents",
   type: "kind",
   source: "source",
+  location: "location",
   version: "version",
   cost: "cost",
   uses: "uses",
@@ -45,11 +50,14 @@ const COMPACT_HEIGHT = 36;
 const HEADER_HEIGHT = 40;
 
 /** The grid columns and the width they need: drop optional columns in reverse priority without changing preferences. */
-function layout(cols: Set<ListColumn>, selecting: boolean) {
-  const px = (list: ListColumn[]) => list.filter((c) => cols.has(c)).map((c) => width[c]);
-  // Checkbox (only while selecting), name (190px at least, then the rest of the room), status and the switch.
-  const fixed = [...(selecting ? [40] : []), ...px(before), 152, ...px(after), 36];
-  const tracks = [...(selecting ? ["40px"] : []), "minmax(190px,1fr)", ...[...px(before), 152, ...px(after), 36].map((w) => `${w}px`)];
+function layout(cols: Set<ListColumn>, selecting: boolean, inventory: boolean) {
+  const sizes = inventory ? inventoryWidth : width;
+  const px = (list: ListColumn[]) => list.filter((c) => cols.has(c)).map((c) => sizes[c]);
+  // Keep the switch beside the name even when optional columns are dropped.
+  const leading = selecting ? [40, 36] : [36];
+  const trailing = [...px(before), 152, ...px(after)];
+  const fixed = [...leading, ...trailing];
+  const tracks = [...leading.map((w) => `${w}px`), "minmax(190px,1fr)", ...trailing.map((w) => `${w}px`)];
   return { grid: tracks.join(" "), minWidth: 190 + fixed.reduce((a, b) => a + b, 0) + GAP * (tracks.length - 1) + 32 };
 }
 
@@ -84,7 +92,7 @@ function SortHeader({ label, k, className }: { label: string; k: SortKey; classN
 function VersionCell({ item }: { item: Item }) {
   const t = useT();
   const version = knownVersion(item.version);
-  const update = item.status === "updateAvailable" && item.latest && item.latest !== item.version;
+  const update = !item.readOnly && item.status === "updateAvailable" && item.latest && item.latest !== item.version;
   // The orange is the Update button's alone, so the new version stays plain.
   return (
     <div className="flex min-w-0 items-center gap-1.5 font-mono text-xs">
@@ -119,6 +127,7 @@ function ColumnCell({ col, item, usage, compact }: { col: ListColumn; item: Item
     </div>
   );
   const u = usage?.[item.id];
+  const origin = originLabel(item);
   switch (col) {
     case "agents":
       return <AgentCell item={item} />;
@@ -130,15 +139,23 @@ function ColumnCell({ col, item, usage, compact }: { col: ListColumn; item: Item
       );
     case "source":
       return (
-        <div role="gridcell" className="min-w-0 text-[13px]" title={compact ? (item.origin ?? undefined) : undefined}>
+        <div role="gridcell" className="min-w-0 text-[13px]" title={compact ? (origin ?? undefined) : undefined}>
           <div className="truncate">{sourceLabel[item.source]}</div>
           {!compact && (
-            <div className="truncate font-mono text-[11px] text-muted" title={item.origin ?? undefined}>
-              {item.origin ?? ""}
+            <div className="truncate font-mono text-[11px] text-muted" title={origin ?? undefined}>
+              {origin ?? ""}
             </div>
           )}
         </div>
       );
+    case "location": {
+      const folder = item.meta.Project;
+      const path = item.path?.replace(/[\\/][^\\/]+[\\/]?$/, "");
+      return <div role="gridcell" className="min-w-0 text-[13px]" title={item.path || folder || undefined}>
+        <div className="truncate">{folder ? folder.split(/[\\/]/).filter(Boolean).pop() || folder : t("agents.global")}</div>
+        {!compact && <div className="truncate text-[11px] text-muted">{path}</div>}
+      </div>;
+    }
     case "version":
       return (
         <div role="gridcell" className="min-w-0">
@@ -179,9 +196,8 @@ const menuItem =
   "flex h-8 w-full min-w-48 items-center gap-2 rounded-md px-2.5 text-left text-[13px] transition-colors duration-100 hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none";
 
 /** Ticks which columns the list shows, and compact rows. */
-function ColumnsButton() {
+function ColumnsButton({ columns, unavailable, visible }: { columns: ListColumn[]; unavailable: Set<ListColumn>; visible: Set<ListColumn> }) {
   const t = useT();
-  const columns = useStore((s) => s.columns);
   const toggleColumn = useStore((s) => s.toggleColumn);
   const compactRows = useStore((s) => s.compactRows);
   const setCompactRows = useStore((s) => s.setCompactRows);
@@ -196,7 +212,7 @@ function ColumnsButton() {
         className="size-7"
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
-          setAt(at ? null : { x: r.right - 208, y: r.bottom + 4 });
+          setAt(at ? null : { x: r.left, y: r.bottom + 4 });
         }}
       >
         <Columns3 aria-hidden className="size-4" />
@@ -204,7 +220,10 @@ function ColumnsButton() {
       {at && (
         <Menu x={at.x} y={at.y} label={t("list.columns")} onClose={close}>
           {listColumns.map((c) => {
-            const on = columns.includes(c);
+            const locked = unavailable.has(c);
+            const on = !locked && columns.includes(c);
+            const hint = locked ? t(c === "installed" || c === "updated" ? "list.noDates" : "list.claudeMetrics")
+              : on && !visible.has(c) ? t("list.needSpace") : undefined;
             return (
               <button
                 key={c}
@@ -212,11 +231,14 @@ function ColumnsButton() {
                 role="menuitemcheckbox"
                 aria-checked={on}
                 tabIndex={-1}
+                disabled={locked}
+                title={hint}
                 onClick={() => toggleColumn(c)}
-                className={menuItem}
+                className={cx(menuItem, "disabled:cursor-default disabled:text-muted")}
               >
                 <Check aria-hidden className={cx("size-4 shrink-0 text-accent", !on && "invisible")} />
                 {t(colLabel[c])}
+                {hint && <span className="ml-auto pl-3 text-[11px]">{hint}</span>}
               </button>
             );
           })}
@@ -276,17 +298,23 @@ function StatusCell({ item, busy }: { item: Item; busy: boolean }) {
 }
 
 /** The Enabled switch, so turning things on and off doesn't need the details panel. */
-function RowSwitch({ item, busy }: { item: Item; busy: boolean }) {
+function RowSwitch({ item, busyIds }: { item: Item; busyIds: Set<string> }) {
   const t = useT();
   const run = useStore((s) => s.run);
-  if (!canToggle(item)) return null;
+  const scope = useStore((s) => s.scope);
+  const writes = useStore((s) => s.settings.codexWrites);
+  const links = scope.agent === "codex" && item.installation ? activeBindings(item.installation, scope) : [];
+  const binding = links.length === 1 && canConfigureCodex(links[0]) ? links[0] : null;
+  if (!binding && !canToggle(item)) return null;
+  const itemId = binding ? "codex:" + binding.path : item.id;
+  const on = binding ? binding.observation.result !== "disabled" : item.enabled !== false;
+  const locked = binding && !writes;
   return (
     <Switch
-      tabIndex={-1}
-      label={t("list.enabled", { name: item.name })}
-      checked={item.enabled !== false}
-      disabled={busy}
-      onChange={() => void run([{ itemId: item.id, action: item.enabled === false ? "enable" : "disable" }])}
+      label={t("list.enabled", { name: item.name }) + (locked ? " · " + t("beta.locked") : "")}
+      checked={on}
+      disabled={!!locked || busyIds.has(itemId) || (!!binding && busyIds.has("undo:" + binding.path))}
+      onChange={() => void run([{ itemId, action: on ? "disable" : "enable" }])}
     />
   );
 }
@@ -396,7 +424,8 @@ function SkeletonRows() {
 export function ItemList({ rows, twice, short, covered }: { covered: boolean; rows: Item[]; twice: Map<string, Item[]>; short: boolean }) {
   const t = useT();
   const busy = useStore((s) => s.busy);
-  const total = useStore((s) => s.items.length);
+  const items = useStore((s) => s.items);
+  const total = items.length;
   const readOnly = useStore((s) => s.scope.agent !== "claude");
   const selected = useStore((s) => s.selected);
   const activeId = useStore((s) => s.activeId);
@@ -412,8 +441,22 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
   const closeMenu = useCallback(() => setMenu(null), []);
 
   const scroller = useRef<HTMLDivElement>(null);
-  const usage = useStore((s) => s.usage);
-  const columns = useStore((s) => s.columns);
+  const usage = useStore((s) => s.scope.agent === "claude" ? s.usage : null);
+  // Source and Location have separate visibility preferences outside Claude Code.
+  const savedColumns = useStore((s) => s.columns);
+  const inventoryFields = useStore((s) => s.inventoryFields);
+  const columns = useMemo(() => readOnly
+    ? [...savedColumns.filter((c) => c !== "source" && c !== "location"), ...inventoryFields]
+    : savedColumns, [readOnly, savedColumns, inventoryFields]);
+  const unavailable = useMemo(() => {
+    const locked = new Set<ListColumn>();
+    if (readOnly) {
+      locked.add("cost").add("uses").add("lastUsed");
+      if (!items.some((i) => i.updatedAt)) locked.add("updated");
+      if (!items.some((i) => i.installedAt)) locked.add("installed");
+    }
+    return locked;
+  }, [readOnly, items]);
   const [available, setAvailable] = useState(0);
   useLayoutEffect(() => {
     const el = scroller.current!;
@@ -451,14 +494,14 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
   // Checkboxes show only once something is selected (Ctrl- or Shift-click, Space, Ctrl+A or the row menu).
   const selecting = selectedRows.length > 0;
   const cols = useMemo(() => {
-    const next = new Set(short ? [] : readOnly ? columns.filter((c) => c === "agents" || c === "type" || c === "version") : columns);
-    for (const key of ["installed", "updated", "lastUsed", "source", "version", "type", "cost", "agents", "uses"] as const) {
-      if (layout(next, selecting).minWidth <= available) break;
+    const next = new Set(short ? [] : columns.filter((c) => !unavailable.has(c)));
+    for (const key of ["installed", "updated", "lastUsed", "version", "location", "source", "type", "cost", "agents", "uses"] as const) {
+      if (layout(next, selecting, readOnly).minWidth <= available) break;
       next.delete(key);
     }
     return next;
-  }, [columns, short, selecting, available, readOnly]);
-  const { grid, minWidth } = layout(cols, selecting);
+  }, [columns, short, selecting, available, unavailable, readOnly]);
+  const { grid, minWidth } = layout(cols, selecting, readOnly);
   const favoritesOnly = filters.flags.length === 1 && filters.flags[0] === "favorite";
 
   const clickRow = (e: React.MouseEvent, item: Item, index: number) => {
@@ -577,6 +620,10 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
               />
             </div>
           )}
+          <div role="columnheader" className="flex justify-center">
+            <span className="sr-only">{t("list.colActions")}</span>
+            {!short && <ColumnsButton columns={columns} unavailable={unavailable} visible={cols} />}
+          </div>
           <SortHeader label={t("list.colName")} k="name" />
           {before
             .filter((c) => cols.has(c))
@@ -589,10 +636,6 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
             .map((c) => (
               <SortHeader key={c} label={t(colLabel[c])} k={colSort[c]} />
             ))}
-          <div role="columnheader" className="flex justify-end">
-            <span className="sr-only">{t("list.colActions")}</span>
-            {!short && <ColumnsButton />}
-          </div>
         </div>
 
         <div role="rowgroup">
@@ -649,6 +692,9 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
                         <Checkbox label={t("list.select", { name: item.name })} checked={isSelected} onChange={() => toggleSelected(item.id)} />
                       </div>
                     )}
+                    <div role="gridcell" className="flex">
+                      <RowSwitch item={item} busyIds={busyIds} />
+                    </div>
                     <div role="gridcell" className="@container min-w-0">
                       <div className="flex items-center gap-2">
                         <KindIcon kind={item.kind} className="size-4" />
@@ -709,9 +755,6 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
                       .map((c) => (
                         <ColumnCell key={c} col={c} item={item} usage={usage} compact={compact} />
                       ))}
-                    <div role="gridcell" className="flex">
-                      <RowSwitch item={item} busy={busyIds.has(item.id)} />
-                    </div>
                   </div>
                 );
               })}

@@ -1,4 +1,13 @@
 {
+  "list.needSpace": "Amplía la ventana",
+
+  "agents.mixed": "Estado mixto",
+  "agents.beta": "Beta",
+  "agents.cursorBeta": "Solo probado con carpetas de ejemplo. Comprueba que Cursor cargue las habilidades esperadas.",
+  "filters.locationType": "Origen",
+  "list.noDates": "Sin fechas",
+  "list.claudeMetrics": "Solo Claude Code",
+
   "agents.desktopCode": "Las sesiones locales de Code comparten habilidades y ajustes MCP con Claude Code. Chat y Cowork pueden variar.",
   "agents.review": "Por revisar",
   "agents.incomplete": "Metadatos incompletos",

@@ -1,4 +1,13 @@
 {
+  "list.needSpace": "Widen window",
+
+  "agents.mixed": "Mixed status",
+  "agents.beta": "Beta",
+  "agents.cursorBeta": "Tested with sample folders only. Check that Cursor loads the skills you expect.",
+  "filters.locationType": "Origin",
+  "list.noDates": "No dates found",
+  "list.claudeMetrics": "Claude Code only",
+
   "agents.desktopCode": "Local Code sessions share Claude Code skills and MCP settings. Chat and Cowork may differ.",
   "agents.review": "To review",
   "agents.incomplete": "Incomplete skill metadata",

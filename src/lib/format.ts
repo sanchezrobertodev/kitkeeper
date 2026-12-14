@@ -1,5 +1,5 @@
 import { locale, t, type TKey } from "../i18n";
-import type { Issue, Item, Kind, Risk, Source, Status } from "../types";
+import type { DiskState, Issue, Item, Kind, Risk, Source, Status } from "../types";
 import { managedElsewhere } from "./insights";
 
 /** A record whose values are looked up in the current language each time they're read. */
@@ -31,6 +31,19 @@ export const sourceHelp = labels<Source>({
   local: "sourceHelp.local",
   project: "sourceHelp.project",
 });
+
+export function libraryStatusLabel(state: DiskState | Status) {
+  if (state === "found" || state === "disabled" || state === "mixed") return t(`agents.${state}`);
+  return statusLabel[state];
+}
+
+export function originLabel(item: Item) {
+  const origin = item.origin;
+  if (item.id.startsWith("installation:") && (origin === "native" || origin === "compat" || origin === "admin" || origin === "shared")) {
+    return t(`agents.${origin}`);
+  }
+  return origin;
+}
 
 export const statusLabel = labels<Status>({
   updateAvailable: "status.updateAvailable",

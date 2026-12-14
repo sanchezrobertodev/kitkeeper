@@ -1,4 +1,13 @@
 {
+  "list.needSpace": "ウィンドウを広げる",
+
+  "agents.mixed": "状態が混在",
+  "agents.beta": "ベータ",
+  "agents.cursorBeta": "サンプルフォルダーのみでテスト済みです。必要なスキルが Cursor に読み込まれることを確認してください。",
+  "filters.locationType": "入手元",
+  "list.noDates": "日付なし",
+  "list.claudeMetrics": "Claude Code のみ",
+
   "agents.desktopCode": "ローカルの Code セッションでは Claude Code のスキルと MCP 設定を共有します。Chat と Cowork では異なる場合があります。",
   "agents.review": "要確認",
   "agents.incomplete": "スキルのメタデータが不完全",
