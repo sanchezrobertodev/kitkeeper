@@ -77,8 +77,8 @@ test("Agent settings isolate diagnostics and remove excluded agents", async ({ p
   await page.getByText("Agents", { exact: true }).first().click();
   await expect(page.getByText(/Cannot resolve path/)).toBeVisible();
   await capture(page, "agent-settings");
-  await page.getByRole("switch", { name: "Cursor" }).click();
-  await expect(page.getByRole("switch", { name: "Cursor" })).not.toBeChecked();
+  await page.getByRole("switch", { name: "Cursor", exact: true }).click();
+  await expect(page.getByRole("switch", { name: "Cursor", exact: true })).not.toBeChecked();
   await page.getByText("Library", { exact: true }).first().click();
   await expect(selector(page, "Agents").locator("option[value=cursor]")).toHaveCount(0);
 });

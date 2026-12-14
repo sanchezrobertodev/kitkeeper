@@ -114,6 +114,9 @@ pub async fn list(url: &str) -> Result<Vec<Candidate>, String> {
 
 pub fn install(destination: &Path, content: &str) -> Result<(), String> {
     let parent = destination.parent().ok_or("No destination folder")?;
+    if parent.is_symlink() || parent.parent().is_some_and(Path::is_symlink) {
+        return Err("Cannot install through a linked skill directory".into());
+    }
     std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     std::fs::create_dir(destination).map_err(|e| e.to_string())?;
     let path = destination.join("SKILL.md");

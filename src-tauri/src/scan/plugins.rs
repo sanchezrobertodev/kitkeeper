@@ -114,12 +114,25 @@ pub async fn scan(warnings: &mut Vec<String>) -> Vec<Item> {
 /// The Claude desktop app's own plugin list (`plugin-list/<org>/<account>/plugins.json`). The Windows Store
 /// build keeps its data in `Claude-Data/<package>` instead of `Claude`.
 /// shortcut: with several accounts signed in, the most recently written list wins; pick by account if that misleads.
-fn desktop_plugin_list() -> Option<PathBuf> {
+fn desktop_roots() -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> = dirs::config_dir().map(|d| d.join("Claude")).into_iter().collect();
     if let Some(local) = dirs::data_local_dir() {
         roots.extend(subdirs(&local.join("Claude-Data")));
     }
     roots
+}
+
+pub(crate) fn desktop_config() -> Option<PathBuf> {
+    desktop_roots()
+        .into_iter()
+        .map(|root| root.join("claude_desktop_config.json"))
+        .filter_map(|file| Some((file.metadata().ok()?.modified().ok()?, file)))
+        .max()
+        .map(|(_, file)| file)
+}
+
+pub(crate) fn desktop_plugin_list() -> Option<PathBuf> {
+    desktop_roots()
         .iter()
         .flat_map(|r| subdirs(&r.join("plugin-list")))
         .flat_map(|org| subdirs(&org))

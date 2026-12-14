@@ -203,6 +203,9 @@ pub fn configured(settings: &crate::settings::Settings) -> Vec<McpServer> {
     let mut rows = vec![];
     if !settings.excluded_agents.contains(&Agent::Claude) {
         rows.extend(own().into_iter().map(|o| o.server));
+        if let Some(file) = crate::scan::plugins::desktop_config() {
+            rows.extend(read_agent(Agent::Claude, &file, None));
+        }
     }
     for agent in [Agent::Codex, Agent::Cursor] {
         if settings.excluded_agents.contains(&agent) {
@@ -221,20 +224,84 @@ pub fn configured(settings: &crate::settings::Settings) -> Vec<McpServer> {
     rows
 }
 
+fn codex_state(name: &str, results: &[Value]) -> McpState {
+    let mut matches = results
+        .iter()
+        .filter(|s| s["name"] == name && s["pluginId"].is_null() && s["environmentId"].is_null());
+    let Some(row) = matches.next() else {
+        return McpState::Unknown;
+    };
+    if matches.next().is_some() {
+        return McpState::Unknown;
+    }
+    if row["authStatus"] == "notLoggedIn" {
+        McpState::NeedsAuth
+    } else if !row["toolsError"].is_null() {
+        McpState::Failed
+    } else if row["serverInfo"].is_object() || row["tools"].as_object().is_some_and(|m| !m.is_empty()) {
+        McpState::Connected
+    } else {
+        McpState::Unknown
+    }
+}
+
+pub(crate) async fn check_codex() -> Option<Vec<McpServer>> {
+    let file = paths::AgentRoots::local().codex.join("config.toml");
+    let before = std::fs::read_to_string(&file).ok()?;
+    let mut rows = parse_agent(Agent::Codex, &before, None);
+    rows.retain(|r| !r.disabled);
+    if rows.is_empty() {
+        return None;
+    }
+    let results = proc::codex_mcp_status().await?;
+    if std::fs::read_to_string(file).ok()? != before {
+        return None;
+    }
+    for row in &mut rows {
+        row.state = codex_state(&row.name, &results);
+    }
+    Some(rows)
+}
+
+#[test]
+fn codex_status_is_scoped_and_discards_details() {
+    let data = serde_json::json!([
+        {"name":"demo", "pluginId":"plugin", "toolsError":"secret"},
+        {"name":"demo", "serverInfo":{}},
+        {"name":"remote","environmentId":"other","serverInfo":{}},
+        {"name":"broken","toolsError":"private command failed"},
+        {"name":"login","toolsError":"authorization failed","authStatus":"notLoggedIn"}
+    ]);
+    let rows = data.as_array().unwrap();
+    assert_eq!(codex_state("demo", rows), McpState::Connected);
+    assert_eq!(codex_state("remote", rows), McpState::Unknown);
+    assert_eq!(codex_state("broken", rows), McpState::Failed);
+    assert_eq!(codex_state("login", rows), McpState::NeedsAuth);
+    assert_eq!(codex_state("missing", rows), McpState::Unknown);
+}
+
 fn read_agent(agent: Agent, file: &Path, project: Option<&str>) -> Vec<McpServer> {
     let Ok(text) = std::fs::read_to_string(file) else {
         return vec![];
     };
+    parse_agent(agent, &text, project)
+}
+
+fn parse_agent(agent: Agent, text: &str, project: Option<&str>) -> Vec<McpServer> {
     let (settings, key, source) = if agent == Agent::Codex {
-        let Ok(settings) = toml::from_str::<toml::Table>(&text) else {
+        let Ok(settings) = toml::from_str::<toml::Table>(text) else {
             return vec![];
         };
         (serde_json::to_value(settings).ok(), "mcp_servers", ".codex/config.toml")
     } else {
         (
-            serde_json::from_str::<Value>(&text).ok(),
+            serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')).ok(),
             "mcpServers",
-            ".cursor/mcp.json",
+            if agent == Agent::Claude {
+                "claude_desktop_config.json"
+            } else {
+                ".cursor/mcp.json"
+            },
         )
     };
     let Some(servers) = settings.as_ref().and_then(|s| s.get(key)).and_then(Value::as_object) else {
@@ -330,7 +397,9 @@ Authorization="secret"
     )
     .unwrap();
     rows.extend(read_agent(Agent::Cursor, &json, Some("project")));
-    assert_eq!(rows.len(), 2);
+    rows.extend(read_agent(Agent::Claude, &json, None));
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[2].source, "claude_desktop_config.json");
     assert_eq!(rows[0].name, rows[1].name);
     assert_ne!(rows[0].agent, rows[1].agent);
     assert!(rows[0].disabled);

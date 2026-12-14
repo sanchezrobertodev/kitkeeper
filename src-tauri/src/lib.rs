@@ -822,6 +822,20 @@ async fn mcp_status() -> Result<mcp::McpReport, String> {
     mcp::status().await
 }
 
+#[tauri::command]
+async fn codex_mcp_status(state: State<'_, AppState>) -> Result<Vec<mcp::McpServer>, ()> {
+    if state
+        .settings
+        .lock()
+        .unwrap()
+        .excluded_agents
+        .contains(&agents::Agent::Codex)
+    {
+        return Err(());
+    }
+    mcp::check_codex().await.ok_or(())
+}
+
 /// Read configuration without starting servers or client processes.
 #[tauri::command]
 async fn mcp_configured(state: State<'_, AppState>) -> Result<Vec<mcp::McpServer>, String> {
@@ -1109,6 +1123,7 @@ pub fn run() {
             open_changelog_link,
             mcp_status,
             mcp_configured,
+            codex_mcp_status,
             mcp_check,
             mcp_remove,
             catalog,

@@ -21,7 +21,7 @@ export function Toolbar() {
   const previewing = useStore((s) => s.previewing);
   const agent = useStore((s) => s.scope.agent);
   const readOnly = useStore((s) => s.scope.agent !== "claude");
-  const discover = !readOnly && screen === "discover";
+  const discover = screen === "discover";
   const mcp = screen === "mcp";
   const query = useStore((s) => (discover ? s.discoverQuery : mcp ? s.mcpQuery : s.query));
   const setQuery = useStore((s) => (discover ? s.setDiscoverQuery : mcp ? s.setMcpQuery : s.setQuery));
@@ -33,7 +33,7 @@ export function Toolbar() {
   const confirm = useStore((s) => s.confirm);
   const search = useRef<HTMLInputElement>(null);
 
-  const libraryShortcut = screen === "settings" || (readOnly && screen !== "library" && !mcp);
+  const libraryShortcut = screen === "settings" || (readOnly && screen !== "library" && !mcp && !discover);
   const { automatic: toUpdate, manual, incomplete } = updateSummary(items);
   const browse = useStore((s) => s.browse);
   const deferred = items.filter((i) => i.deferred && i.status === "updateAvailable" && !i.readOnly).length;
@@ -67,7 +67,7 @@ export function Toolbar() {
       ? t("toolbar.scanning")
       : busy === "checking"
         ? t("toolbar.checking")
-        : readOnly ? t(agent === "codex" && !mcp ? "plan.codex" : "tray.readOnly") : checkedAt
+        : readOnly ? discover ? "" : t(agent === "codex" && screen === "library" ? "plan.codex" : "tray.readOnly") : checkedAt
           ? t("toolbar.checked", { time: relativeTime(checkedAt) })
           : t("toolbar.notChecked");
 
@@ -96,7 +96,7 @@ export function Toolbar() {
             onKeyDown={(e) => {
               if (e.key === "Escape") setQuery("");
             }}
-            placeholder={t(discover ? "toolbar.searchDiscover" : mcp ? "toolbar.searchMcp" : screen === "library" ? "toolbar.searchPlaceholder" : "toolbar.searchLibrary")}
+            placeholder={t(discover ? agent === "codex" || agent === "cursor" ? "toolbar.searchPlaceholder" : "toolbar.searchDiscover" : mcp ? "toolbar.searchMcp" : screen === "library" ? "toolbar.searchPlaceholder" : "toolbar.searchLibrary")}
             aria-label={t("toolbar.search")}
             className="h-9 w-full rounded-lg border border-border bg-surface pr-16 pl-9 text-sm shadow-card placeholder:text-muted focus-visible:outline-2 [&::-webkit-search-cancel-button]:appearance-none"
           />

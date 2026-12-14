@@ -442,23 +442,46 @@ impl Live {
             let item = Item::new(id.clone(), Kind::Skill, Source::Local, row.name.clone());
             return Ok((item, Plan::Codex { file, enabled, undo }, row));
         }
-        if self.settings.excluded_agents.contains(&Agent::Claude) {
-            return Err(STALE.into());
-        }
-        if id.starts_with("standalone:") && req.action == Action::Install {
+        if id.starts_with("standalone:") {
+            if req.action != Action::Install {
+                return Err(STALE.into());
+            }
+            let (client, root, candidate) = if let Some(key) = id.strip_prefix("standalone:codex:") {
+                (
+                    Agent::Codex,
+                    self.roots.home.join(".agents/skills"),
+                    format!("standalone:{key}"),
+                )
+            } else if let Some(key) = id.strip_prefix("standalone:cursor:") {
+                (
+                    Agent::Cursor,
+                    self.roots.home.join(".cursor/skills"),
+                    format!("standalone:{key}"),
+                )
+            } else {
+                (Agent::Claude, paths::user_skills_dir(), id.clone())
+            };
+            row.clients = vec![client];
             let c = state
                 .operations
                 .candidates
                 .lock()
                 .unwrap()
-                .get(id)
+                .get(&candidate)
                 .cloned()
                 .ok_or(STALE)?;
-            let root = paths::user_skills_dir();
             let dest = root.join(&c.name);
             if root.is_symlink()
                 || dest.symlink_metadata().is_ok()
-                || self.items.iter().any(|i| i.kind == Kind::Skill && i.name == c.name)
+                || root.parent().is_some_and(Path::is_symlink)
+                || (client == Agent::Claude && self.items.iter().any(|i| i.kind == Kind::Skill && i.name == c.name))
+                || (client != Agent::Claude
+                    && self
+                        .inventory
+                        .get_or_init(|| agents::scan(&self.roots, &self.settings, &self.items))
+                        .installations
+                        .iter()
+                        .any(|i| i.name == c.name && i.bindings.iter().any(|b| b.agent == client)))
             {
                 return Err("Choose a new skill name. Existing folders cannot be overwritten.".into());
             }
@@ -468,7 +491,7 @@ impl Live {
             row.path = Some(row.key.clone());
             row.effect = "add".into();
             row.fingerprint = hash(c.content.as_bytes());
-            if self.roots.home.join(".cursor").is_dir() || self.roots.cli[2] {
+            if client != Agent::Cursor && (self.roots.home.join(".cursor").is_dir() || self.roots.cli[2]) {
                 row.clients.push(Agent::Cursor);
             }
             return Ok((
@@ -479,6 +502,9 @@ impl Live {
                 },
                 row,
             ));
+        }
+        if self.settings.excluded_agents.contains(&Agent::Claude) {
+            return Err(STALE.into());
         }
         let mut item = if req.action == Action::Install {
             catalog::install_item(id)?

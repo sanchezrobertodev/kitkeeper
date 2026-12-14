@@ -23,7 +23,7 @@ See [compatibility and upgrade checks](docs/compatibility.md) for tested version
 - **Discover plugins** from the marketplaces you've added, and install them after a review of what they would run without asking, their context cost and their contents.
 - **Preview a session** in Clean Up. Estimate Claude Code listing tokens before changing plugins, set a budget and inspect capabilities you would lose. Save local profiles for global or project use. [Profile behavior and Undo](docs/profiles.md).
 - **Clean up**: a summary of the tokens you could free, then unused plugins and skills, MCP servers waiting for sign-in, plugins with hooks, and skills that moved or were removed upstream (grouped by commit), with Turn off, Uninstall and Reinstall. Org-managed plugins fold into one locked line.
-- **Browse MCP servers** without starting them. Inspect Claude, Codex and Cursor configuration by project. Choose a Claude server to test it, or explicitly test all Claude servers.
+- **Browse MCP servers** without starting them. Inspect Claude, Codex and Cursor configuration by project. Inspect Desktop configuration, test one or all Claude Code servers, or confirm a Codex check for personal servers.
 - **Move settings between machines** with a versioned JSON inventory. Map projects and review matching plugin switches before applying changes. See [portable setup](docs/portable-setup.md).
 - **Filter, sort and search** by type, status, source, marketplace/repo, on/off state, and Unused, Possible duplicates, Has issues, Has hooks or Mods. Sort by context cost or uses too. Each filter option shows a count.
 - **Turn plugins on and off**, **uninstall** items (always with a confirmation), and open an item's folder or source repo.
@@ -99,10 +99,10 @@ The app bundles the Claude Code, Claude Desktop and Codex marks from [Lobe Icons
 
 Use **Settings → Agents** to include or exclude local scanners. Add working directories under **Project folders**. In the Library, select a client and a project to see global skills plus relevant project additions. **Shared** groups paths that resolve to the same folder across agents. **Different copies** finds separate folders with the same skill name, even when their contents happen to match.
 
-- Claude Code keeps its existing controls. Claude Desktop plugins are shown separately. Use **Available to** to inspect skill paths. The Codex view offers reviewed personal skill overrides and one-step Undo. Project bindings, **All agents**, Cursor and Desktop remain read-only.
-- Review the affected clients, revisions and paths before applying changes. **Settings** shows local operation history. **Discover → Skill from GitHub** can inspect and install a standalone Markdown skill into your personal Claude folder. See [supported operations and recovery](docs/reviewed-operations.md).
-- **Found on disk** is evidence of a local file. The client may still ignore it because of trust, settings or version differences. No agent server is launched by the new adapters. See the [discovery notes and checks](docs/agent-discovery.md).
-- Usage, cleanup recommendations and context estimates are specific to Claude Code. Other clients do not inherit them.
+- Claude Code keeps its existing controls. Claude Desktop includes its plugins and skills shared with local Code sessions. Use **Available to** to inspect skill paths. The Codex view offers reviewed personal skill overrides and one-step Undo. Project bindings, **All agents**, Cursor and Desktop have read-only Library views.
+- Review the affected clients, revisions and paths before applying changes. **Settings** shows local operation history. **Discover → Skill from GitHub** can inspect and install a standalone Markdown skill into a personal Claude, Codex or Cursor folder with a separate opt-in for each agent. See [supported operations and recovery](docs/reviewed-operations.md).
+- **Found on disk** is evidence of a local file. The client may still ignore it because of trust, settings or version differences. Browsing inventory starts no MCP servers. See the [discovery notes and checks](docs/agent-discovery.md).
+- Usage and context estimates are specific to Claude Code. Other Overview and Clean Up views show local findings such as same-name copies, incomplete metadata and disabled entries.
 
 ## Context cost and usage
 
@@ -219,7 +219,7 @@ src-tauri/src/
   cost.rs      context cost estimate
   usage.rs     uses counted from local transcripts (no network)
   health.rs    skill health checks
-  mcp.rs       Local MCP inventory and explicit Claude connection checks
+  mcp.rs       Local MCP inventory and explicit Claude and Codex connection checks
   tray.rs      tray menu and notifications
   selfupdate.rs  updating a copy that runs from its git clone
   proc.rs      runs CLIs without a shell or console window

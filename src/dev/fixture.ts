@@ -20,6 +20,7 @@ export function fixtureItems(scenario: string): Item[] {
   const failed: Item = { ...base, name: "offline", id: "offline", status: "error", latest: null, statusDetail: "Network unavailable" };
   if (scenario === "failed") return [failed];
   return [
+    ...(scenario === "desktop" ? [{ ...plugin, id: "desktop-plugin", name: "desktop-tools", source: "desktop" as const, enabled: false }] : []),
     ...(scenario === "profiles" ? [
       { ...plugin, id: "team", name: "team-tools", scope: "project", meta: { Project: "alpha" } },
       { ...plugin, id: "managed", name: "managed-tools", source: "synced" as const, cost: null },
@@ -34,7 +35,7 @@ export function fixtureItems(scenario: string): Item[] {
 }
 
 export function fixtureInventory(scenario: string | null, excluded: Agent[] = []): Inventory | undefined {
-  if (!scenario || !["agents", "codex-only", "cursor-only", "upgrade"].includes(scenario)) return;
+  if (!scenario || !["agents", "desktop", "codex-only", "cursor-only", "upgrade"].includes(scenario)) return;
   const detected: Agent[] = scenario === "codex-only" ? ["codex"] : scenario === "cursor-only" ? ["cursor"] : ["claude", "codex", "cursor"];
   const binding = (agent: Agent, path: string, project: string | null = null, disabled = false): Binding => ({
     agent, path, project, client: agent === "claude" ? "code" : agent,
@@ -46,13 +47,14 @@ export function fixtureInventory(scenario: string | null, excluded: Agent[] = []
     bindings: bindings.filter((b) => detected.includes(b.agent) && !excluded.includes(b.agent)),
   });
   return {
+    desktop: scenario === "desktop" && !excluded.includes("claude"),
     detected, diagnostics: detected.includes("cursor") && !excluded.includes("cursor") ? [{ agent: "cursor", issue: "unresolved", path: "~/.cursor/skills/missing" }] : [],
     installations: [
       entry("docs", [binding("claude", "~/.claude/skills/docs"), binding("codex", "~/.agents/skills/docs"), binding("cursor", "~/.agents/skills/docs")]),
       entry("docs", [binding("cursor", "~/.cursor/skills/docs")]),
       entry("monorepo", [binding("codex", "/work/.agents/skills/monorepo", "/work")]),
       entry("web-only", [binding("codex", "/work/web/.agents/skills/web-only", "/work/web", true)]),
-      entry("api-only", [binding("codex", "/work/api/.agents/skills/api-only", "/work/api")]),
+      { ...entry("api-only", [binding("codex", "/work/api/.agents/skills/api-only", "/work/api")]), incomplete: scenario === "desktop" },
       entry("refactor", [binding("cursor", "/work/web/.cursor/skills/refactor", "/work/web")]),
     ].filter((i) => i.bindings.length),
   };

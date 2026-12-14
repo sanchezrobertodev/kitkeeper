@@ -56,6 +56,7 @@ interface State extends Prefs {
   checkBlocked: boolean;
   query: string;
   selected: Set<string>;
+  revealRequest: { id: string } | null;
   activeId: string | null;
   detailOpen: boolean;
   jobs: Record<number, Job>;
@@ -270,6 +271,7 @@ export const useStore = create<State>((set, get) => {
     checkBlocked: false,
     query: "",
     selected: new Set(),
+    revealRequest: null,
     activeId: null,
     detailOpen: false,
     jobs: {},
@@ -481,7 +483,9 @@ export const useStore = create<State>((set, get) => {
     run: async (requests, submitted) => {
       const scope = get().scope;
       const codex = scope.agent === "codex" && requests.every((r) => /^(codex|undo):/.test(r.itemId));
-      if (get().previewing || (scope.agent !== "claude" && !codex) || requests.some((r) => r.itemId.startsWith("installation:"))) return;
+      const standalone = (scope.agent === "codex" || scope.agent === "cursor") && requests.every((r) =>
+        r.action === "install" && r.itemId.startsWith("standalone:" + scope.agent + ":"));
+      if (get().previewing || (scope.agent !== "claude" && !codex && !standalone) || requests.some((r) => r.itemId.startsWith("installation:"))) return;
       const active = Object.values(get().jobs).filter(isActive);
       requests = requests.filter((r) => !active.some((j) => j.itemId === r.itemId));
       if (!requests.length) return;
@@ -563,7 +567,7 @@ export const useStore = create<State>((set, get) => {
     },
     reveal: (id) => {
       get().browse({});
-      set({ activeId: id, detailOpen: true });
+      set({ activeId: id, detailOpen: true, revealRequest: { id } });
     },
     clearFilters: () => {
       set({ filters: emptyFilters, query: "" });
@@ -642,7 +646,8 @@ export const useStore = create<State>((set, get) => {
     setScreen: (screen) => set({ screen }),
     setSettingsSection: (settingsSection) => set({ settingsSection }),
     saveSettings: async (settings) => {
-      if (settings.excludedAgents?.includes("codex")) settings = { ...settings, codexWrites: false };
+      if (settings.excludedAgents?.includes("codex")) settings = { ...settings, codexWrites: false, codexInstalls: false };
+      if (settings.excludedAgents?.includes("cursor")) settings = { ...settings, cursorInstalls: false };
       if (settings.excludedAgents?.includes("claude")) settings = { ...settings, standaloneInstalls: false, presetWrites: false };
       const agentsChanged = settings.excludedAgents?.join() !== get().settings.excludedAgents?.join();
       const projectsChanged = settings.projects.join("\n") !== get().settings.projects.join("\n");

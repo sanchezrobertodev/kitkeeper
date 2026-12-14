@@ -1,3 +1,6 @@
+import { choices, clients, itemClients, projectInventory } from "../lib/inventory";
+import { ClientLabel } from "./Agents";
+import { AgentIcon } from "./AgentIcon";
 import { FindSkills } from "./Operations";
 import {
   Activity,
@@ -146,7 +149,11 @@ const Row = memo(function Row({ entry, contents, installing, fresh, hidden }: { 
   const t = useT();
   const confirm = useStore((s) => s.confirm);
   const setHidden = useStore((s) => s.setHidden);
-  const review = () => confirm({ type: "install", entry });
+  const review = () => {
+    const state = useStore.getState();
+    if (state.scope.agent !== "claude") state.setScope({ agent: "claude", filter: "any" });
+    confirm({ type: "install", entry });
+  };
   const cost = contents?.cost?.total;
   const key = categoryKey(entry);
   const category = key === NONE ? null : categoryLabel(key);
@@ -204,6 +211,54 @@ const Row = memo(function Row({ entry, contents, installing, fresh, hidden }: { 
 
 /** Plugins your marketplaces list that you haven't installed, each with a review before it installs. */
 export function Discover() {
+  const t = useT();
+  const agent = useStore((s) => s.scope.agent);
+  const raw = useStore((s) => s.raw);
+  const inventory = useStore((s) => s.inventory);
+  const settings = useStore((s) => s.settings);
+  const available = choices(raw, inventory, settings);
+  const setScope = useStore((s) => s.setScope);
+  const query = useStore((s) => s.discoverQuery).trim().toLowerCase();
+  if (agent !== "codex" && agent !== "cursor" && available.includes("claude")) {
+    return <>
+      {agent !== "claude" && <p className="mx-5 mb-3 flex items-center gap-2 text-xs text-muted">
+        <AgentIcon agent="claude" />{t("discover.target")}
+      </p>}
+      <Marketplace />
+    </>;
+  }
+  const rows = projectInventory(raw, inventory, { agent: "all", project: "*", filter: "any" });
+  const personal = agent === "cursor" || agent === "codex";
+  const other = rows.filter((i) => i.kind === "skill" && (!personal || !itemClients(i, "*").includes(agent))
+    && [i.name, i.description, i.path].some((v) => v?.toLowerCase().includes(query)));
+  return <section className="mx-5 mb-4 min-h-0 flex-1 overflow-auto">
+    <div className={card + " mb-3 flex flex-wrap items-center gap-3 p-4"}>
+      <AgentIcon agent={agent} className="size-6" />
+      <div className="mr-auto">
+        <h2 className="text-sm font-medium">{personal ? clients[agent] : t("agents.all")} · {t("filters.skills")}</h2>
+        <p className="text-xs text-muted">{t("discover.other")}</p>
+      </div>
+      {personal ? <FindSkills key={agent} /> : available.map((a) => a !== "all" && <Button key={a} onClick={() => setScope({agent:a})}>{clients[a]}</Button>)}
+    </div>
+    <div className={card + " overflow-hidden"}>
+      <h3 className="px-4 py-3 text-sm font-medium">{t("discover.local")} · {other.length}</h3>
+      {!other.length && <p className="px-4 pb-4 text-xs text-muted">{t(query ? "mcp.noMatch" : "discover.noneLocal")}</p>}
+      {other.map((i) => <button type="button" key={i.id} className="flex w-full items-center gap-3 border-t border-border px-4 py-3 text-left hover:bg-surface-hover"
+        onClick={() => {
+          setScope({ agent: "all", project: "*", filter: "any" });
+          useStore.getState().reveal(i.id);
+        }}>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">{i.name}</span>
+          <span className="block truncate text-xs text-muted">{i.description || i.path}</span>
+        </span>
+        <ClientLabel item={i} allProjects />
+      </button>)}
+    </div>
+  </section>;
+}
+
+function Marketplace() {
   const t = useT();
   const catalog = useStore((s) => s.catalog);
   const error = useStore((s) => s.catalogError);

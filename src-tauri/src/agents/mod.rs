@@ -18,6 +18,7 @@ pub enum Agent {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Inventory {
+    pub(crate) desktop: bool,
     detected: Vec<Agent>,
     pub(crate) installations: Vec<Installation>,
     diagnostics: Vec<Diagnostic>,
@@ -26,6 +27,7 @@ pub struct Inventory {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Installation {
+    incomplete: bool,
     pub(crate) id: String,
     pub(crate) name: String,
     pub(crate) description: Option<String>,
@@ -187,6 +189,8 @@ impl Scanner {
             }
             crate::scan::front_matter(&String::from_utf8_lossy(&text))
         };
+        let incomplete = meta.name.as_deref().is_none_or(|s| s.trim().is_empty())
+            || meta.description.as_deref().is_none_or(|s| s.trim().is_empty());
         let name = meta
             .name
             .unwrap_or_else(|| folder.file_name().unwrap_or_default().to_string_lossy().into_owned());
@@ -196,6 +200,7 @@ impl Scanner {
             "found"
         };
         let install = self.installs.entry(real.clone()).or_insert_with(|| Installation {
+            incomplete,
             id: display(&real),
             name,
             description: meta.description,
@@ -435,6 +440,7 @@ fn scan_inner(roots: &AgentRoots, settings: &Settings, items: &[Item], check_lin
         }
     }
     Inventory {
+        desktop: false,
         detected,
         installations: scanner.installs.into_values().collect(),
         diagnostics: scanner.diagnostics,

@@ -99,11 +99,11 @@ test("Restoring scan preferences requires explicit review and does not run insta
   await start(page);
   await page.getByText("Settings", { exact: true }).first().click();
   await page.getByText("Agents", { exact: true }).first().click();
-  const cursor = page.getByRole("switch", {name:"Cursor"});
+  const cursor = page.getByRole("switch", {name:"Cursor", exact:true});
   await send(page, {format:"kitkeeper",version:1,excluded:["cursor"],entries:[]});
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name:/Include in scans/ }).click();
-  await expect(page.getByRole("switch", {name:"Cursor", includeHidden:true})).toBeChecked();
+  await expect(page.getByRole("switch", {name:"Cursor", exact:true, includeHidden:true})).toBeChecked();
   await dialog.getByText("Apply changes").click();
   await expect(page.getByRole("dialog").getByText("No changes to apply")).toBeVisible();
   await dialog.getByText("Close").click();

@@ -33,6 +33,8 @@ test("0.14 preferences survive startup offline and additional scans require a ch
   await expect(sw(page,"Cursor")).not.toBeChecked();
   await expect(sw(page,"Codex personal skill switches")).toBeDisabled();
   await expect(sw(page,"Claude standalone skill installs")).not.toBeChecked();
+  await expect(sw(page,"Codex skill installs in ~/.agents/skills (shared)")).not.toBeChecked();
+  await expect(sw(page,"Cursor skill installs in ~/.cursor/skills")).toBeDisabled();
   await expect(sw(page,"Claude plugin switches from profiles and imports")).not.toBeChecked();
   await capture(page,"agent-permissions");
   await sw(page,"Codex").click();

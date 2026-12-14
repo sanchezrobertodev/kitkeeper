@@ -52,6 +52,7 @@ const tauriApi = {
   /** Connects to every MCP server through `claude mcp list`; as slow as the slowest server. */
   mcpStatus: () => invoke<McpReport>("mcp_status"),
   /** The servers in `.claude.json`, unchecked; milliseconds. */
+  codexMcpStatus: () => invoke<McpServer[] | null>("codex_mcp_status"),
   mcpConfigured: () => invoke<McpServer[]>("mcp_configured"),
   mcpCheck: (name: string, scope: McpScope | null, folder: string | null) => invoke<McpCheck>("mcp_check", { name, scope, folder }),
   /** `claude mcp remove` for a server you added, in its folder. */

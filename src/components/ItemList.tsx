@@ -438,6 +438,14 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
   useEffect(() => virtualizer.measure(), [virtualizer, rowHeight]);
 
   const activeIndex = rows.findIndex((r) => r.id === activeId);
+  const reveal = useStore((s) => s.revealRequest);
+  useLayoutEffect(() => {
+    if (!reveal || !available) return;
+    if (activeId === reveal.id && activeIndex >= 0) {
+      virtualizer.scrollToIndex(activeIndex, { align: "center" });
+    }
+    useStore.setState({ revealRequest: null });
+  }, [activeId, activeIndex, available, reveal, virtualizer]);
   const selectedRows = rows.filter((r) => selected.has(r.id));
   const allSelected = rows.length > 0 && selectedRows.length === rows.length;
   // Checkboxes show only once something is selected (Ctrl- or Shift-click, Space, Ctrl+A or the row menu).
@@ -632,7 +640,7 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
                     }}
                     className={cx(
                       "group absolute inset-x-0 grid cursor-pointer items-center gap-3 border-b border-border px-4 transition-colors duration-100",
-                      isCurrent ? "bg-surface-2 shadow-[inset_3px_0_0_var(--accent)]" : isSelected ? "bg-accent/6" : "hover:bg-surface-hover",
+                      isCurrent ? "bg-accent/10 shadow-[inset_3px_0_0_var(--accent)]" : isSelected ? "bg-accent/6" : "hover:bg-surface-hover",
                     )}
                     style={{ height: rowHeight, transform: `translateY(${v.start - HEADER_HEIGHT}px)`, gridTemplateColumns: grid }}
                   >

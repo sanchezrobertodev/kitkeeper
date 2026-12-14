@@ -31,6 +31,7 @@ export interface Binding {
   observation: { at: number; result: "found" | "disabled" | "unknown"; coverage: "disk" };
 }
 export interface Installation {
+  incomplete?: boolean;
   id: string;
   name: string;
   description: string | null;
@@ -38,12 +39,14 @@ export interface Installation {
   bindings: Binding[];
 }
 export interface Inventory {
+  desktop?: boolean;
   detected: Agent[];
   installations: Installation[];
   diagnostics: { agent: Agent; path: string; issue: "config" | "unresolved" | "limited" }[];
 }
 
 export interface Item {
+  desktopCode?: boolean;
   installation?: Installation;
   readOnly?: boolean;
   deferred?: boolean;
@@ -177,6 +180,8 @@ export interface Settings {
   setupSeen?: boolean;
   codexWrites?: boolean;
   standaloneInstalls?: boolean;
+  codexInstalls?: boolean;
+  cursorInstalls?: boolean;
   presetWrites?: boolean;
   pauseUsage: boolean;
   projects: string[];

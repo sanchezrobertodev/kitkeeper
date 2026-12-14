@@ -153,6 +153,54 @@ pub async fn run_streaming(
     }
 }
 
+/// Ask the installed Codex runtime to check its own servers. Never forward the
+/// protocol stream (which can contain private tool schemas and error messages).
+pub(crate) async fn codex_mcp_status() -> Option<Vec<serde_json::Value>> {
+    use serde_json::{Value, json};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let dir = tempfile::tempdir().ok()?;
+    let mut child = command(
+        "codex",
+        &to_owned(&["app-server", "--listen", "stdio://"]),
+        Some(dir.path()),
+    )
+    .ok()?
+    .stdin(Stdio::piped())
+    .stderr(Stdio::null())
+    .spawn()
+    .ok()?;
+    let _tree = KillTree(child.id());
+    let mut input = child.stdin.take()?;
+    let mut output = BufReader::new(child.stdout.take()?.take(16 * 1024 * 1024)).lines();
+    let work = async {
+        let mut request = json!({"method":"initialize","id":1,"params":{"clientInfo":{"name":"kitkeeper","version":env!("CARGO_PKG_VERSION")}}});
+        let mut rows = Vec::new();
+        for id in 1..=65 {
+            input.write_all(format!("{request}\n").as_bytes()).await.ok()?;
+            let result = loop {
+                let line = output.next_line().await.ok()??;
+                let mut msg: Value = serde_json::from_str(&line).ok()?;
+                if msg["id"] == id && msg.get("method").is_none() {
+                    break msg.get_mut("result")?.take();
+                }
+            };
+            let mut params = json!({});
+            if id == 1 {
+                input.write_all(b"{\"method\":\"initialized\"}\n").await.ok()?;
+            } else {
+                rows.extend(result["data"].as_array()?.iter().cloned());
+                let Some(cursor) = result["nextCursor"].as_str() else {
+                    return Some(rows);
+                };
+                params["cursor"] = json!(cursor);
+            }
+            request = json!({"id":id+1,"method":"mcpServerStatus/list","params":params});
+        }
+        None
+    };
+    tokio::time::timeout(Duration::from_secs(45), work).await.ok().flatten()
+}
+
 fn to_owned(args: &[&str]) -> Vec<String> {
     args.iter().map(|s| s.to_string()).collect()
 }

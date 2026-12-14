@@ -2,8 +2,8 @@ import { useMemo } from "react";
 import { AgentIcon, optionMark } from "./AgentIcon";
 import { CodexControl } from "./Operations";
 import { FolderTree, Layers, Link2, ScanSearch } from "lucide-react";
-import { useT } from "../i18n";
-import { activeBindings, choices, clients, inScope, itemClients, projectInventory, projects, type Client, type Scope } from "../lib/inventory";
+import { useT, type TKey } from "../i18n";
+import { activeBindings, choices, clients, inScope, projectKey, itemClients, projectInventory, projects, type Client, type Scope } from "../lib/inventory";
 import { useStore } from "../store";
 import type { Agent, Item, Settings } from "../types";
 import { Button, card, Switch } from "./ui";
@@ -20,6 +20,7 @@ export function ScopeBar() {
   const items = useStore((s) => s.items);
   const change = useStore((s) => s.setScope);
   const agents = choices(raw, inventory, settings);
+  const discover = useStore((s) => s.screen === "discover");
   const mcp = useStore((s) => s.screen === "mcp");
   const paths = projects(raw, inventory, settings);
   const global = items.filter((i) => !i.meta.Project).length;
@@ -33,7 +34,7 @@ export function ScopeBar() {
             <option value={a} key={a} style={optionMark(a)}>{nameOf(a, t("agents.all"))}</option>)}
         </select>
       </div>
-      <FolderTree className="ml-1 size-4" aria-hidden />
+      {!discover && <><FolderTree className="ml-1 size-4" aria-hidden />
       <select className={select} aria-label={t("settings.projects")} value={scope.project} title={scope.project === "*" ? t("agents.projects") : scope.project}
         onChange={(e) => change({ project: e.target.value })}>
         <option value="*">{t("agents.projects")}</option>
@@ -45,7 +46,8 @@ export function ScopeBar() {
         onChange={(e) => change({ filter: e.target.value as Scope["filter"] })}>
         {(["any", "shared", "copies"] as const).map((f) => <option value={f} key={f}>{t(`agents.${f}`)}</option>)}
       </select>
-      <span className="ml-auto tabular-nums">{t("agents.global")} {global} · {t("source.project")} {items.length - global}</span></>}
+      <span className="ml-auto tabular-nums">{t("agents.global")} {global} · {t("source.project")} {items.length - global}</span></>}</>}
+      {scope.agent === "desktop" && !discover && <p className="basis-full">{t("agents.desktopCode")}</p>}
     </section>
   );
 }
@@ -75,7 +77,8 @@ export function AgentSettings({ change }: { change: (patch: Partial<Settings>) =
       <div className="space-y-3 border-t border-border pt-4">
         <h3 className="text-sm font-semibold">{t("beta.permissions")}</h3>
         <p className="text-xs text-muted">{t("beta.help")}</p>
-        {([["codexWrites","codex","beta.codex"], ["standaloneInstalls","claude","beta.standalone"], ["presetWrites","claude","beta.preset"]] as const)
+        {([["codexWrites","codex","beta.codex"], ["standaloneInstalls","claude","beta.standalone"],
+          ["codexInstalls","codex","beta.codexSkills"], ["cursorInstalls","cursor","beta.cursorSkills"], ["presetWrites","claude","beta.preset"]] as const)
           .map(([key,agent,label]) => <div key={key} className="flex items-center justify-between gap-4 text-sm">
             <span>{t(label)}</span>
             <Switch label={t(label)} disabled={busy !== "idle" || excluded.includes(agent)}
@@ -97,7 +100,7 @@ export function AgentCell({ item }: { item: Item }) {
   const names = itemClients(item, scope.project);
   return <div role="gridcell" className="-ml-1 flex items-center gap-0.5">
     {names.map((agent) => {
-      const links = item.installation?.bindings.filter((b) => b.agent === agent && inScope(b.project, scope.project)) ?? [];
+      const links = item.installation?.bindings.filter((b) => b.agent === (agent === "desktop" ? "claude" : agent) && inScope(b.project, scope.project)) ?? [];
       const disabled = links.length ? links.every((b) => b.observation.result === "disabled") : item.enabled === false;
       const details = links.map((b) => (b.project || t("agents.global")) + " · " + observation(b.observation.result, t));
       if (!details.length) {
@@ -106,7 +109,7 @@ export function AgentCell({ item }: { item: Item }) {
       }
       const label = t("agents.show", { agent: clients[agent] }) + "\n" + [...new Set(details)].join("\n");
       return <button type="button" key={agent} title={label} aria-label={label} aria-pressed={scope.agent === agent}
-        className="inline-flex size-6 items-center justify-center rounded text-fg hover:bg-accent/10 hover:text-accent focus-visible:text-accent"
+        className={"inline-flex items-center justify-center rounded text-fg hover:bg-accent/10 hover:text-accent focus-visible:text-accent " + (names.length > 3 ? "h-6 w-[19px]" : "size-6")}
         onClick={(event) => {
           event.stopPropagation();
           if (scope.agent === agent) return;
@@ -155,7 +158,7 @@ export function DiskStatus({ item }: { item: Item }) {
   const t = useT();
   const scope = useStore((s) => s.scope);
   const states = item.installation ? activeBindings(item.installation, scope).map((b) => b.observation.result) : [];
-  const state = states.includes("found") ? "found" : states.includes("unknown") ? "unknown" : states[0] ?? "found";
+  const state = item.enabled === false ? "disabled" : states.includes("found") ? "found" : states.includes("unknown") ? "unknown" : states[0] ?? "found";
   return <span className="text-xs text-muted">{t(state === "found" ? "agents.found" : state === "unknown" ? "status.unknown" : "agents.disabled")}</span>;
 }
 
@@ -171,9 +174,9 @@ export function ClientLabel({ item, allProjects }: { item: Item; allProjects?: b
 export function Bindings({ item }: { item: Item }) {
   const t = useT();
   if (!item.installation) {
-    const [agent] = itemClients(item, "*");
+    const agents = itemClients(item, "*");
     return <p className="mb-4 flex items-center gap-2 text-xs text-muted">
-      <AgentIcon agent={agent} /> {clients[agent]}
+      {agents.map((agent) => <AgentIcon key={agent} agent={agent} />)} <ClientLabel item={item} />
     </p>;
   }
   return (
@@ -193,19 +196,76 @@ export function Bindings({ item }: { item: Item }) {
   );
 }
 
-export function ReadOnlySummary() {
+export function AgentDashboard() {
   const t = useT();
   const items = useStore((s) => s.items);
   const scope = useStore((s) => s.scope);
+  const inventory = useStore((s) => s.inventory);
+  const settings = useStore((s) => s.settings);
+  const cleanup = useStore((s) => s.screen === "cleanup");
   const setScreen = useStore((s) => s.setScreen);
+  const reveal = useStore((s) => s.reveal);
+  const issues = new Map<Item, Set<TKey>>();
+  function flag(item: Item, key: TKey) {
+    if (!issues.has(item)) issues.set(item, new Set());
+    issues.get(item)!.add(key);
+  }
+  const names = new Map<string, Set<string>>();
+  for (const i of inventory?.installations ?? []) {
+    if (!i.bindings.some((b) => inScope(b.project, scope.project))) continue;
+    if (!names.has(i.name)) names.set(i.name, new Set());
+    names.get(i.name)!.add(i.id);
+  }
+  for (const item of items) {
+    const install = item.installation;
+    if (item.enabled === false || (install && activeBindings(install, scope).some((b) => b.observation.result === "disabled"))) {
+      flag(item, "agents.disabled");
+    }
+    if (install && (names.get(install.name)?.size ?? 0) > 1) flag(item, "agents.copies");
+    if (install?.incomplete) flag(item, "agents.incomplete");
+    for (const issue of item.issues) flag(item, `healthShort.${issue.code}`);
+  }
+  const diagnostics = inventory?.diagnostics.filter((d) => {
+    if (scope.agent !== "all" && d.agent !== (scope.agent === "desktop" ? "claude" : scope.agent)) return false;
+    const folder = settings.projects.filter((p) => projectKey(d.path).startsWith(projectKey(p)))
+      .sort((a, b) => b.length - a.length)[0];
+    return inScope(folder, scope.project);
+  }) ?? [];
+  const shared = items.filter((i) => itemClients(i, scope.project).length > 1);
+  const rows = cleanup ? [...issues.keys()] : items;
+  const skills = items.filter((i) => i.kind === "skill").length;
   return (
     <section className="min-h-0 flex-1 overflow-auto px-5 pb-4">
-      <AgentCounts />
-      <div className={card + " space-y-4 p-5"}>
-        <ScanSearch aria-hidden className="size-6 text-accent" />
-        <h2 className="font-medium">{nameOf(scope.agent, t("agents.all"))} · {items.length} · {t(scope.agent === "codex" ? "plan.codex" : "tray.readOnly")}</h2>
-        <p className="max-w-xl text-sm text-muted">{t("agents.metrics")}</p>
-        <Button onClick={() => setScreen("library")}>{t("rail.library")}</Button>
+      {!cleanup && <AgentCounts />}
+      <div className="mb-3 grid grid-cols-4 gap-2">
+        {([["filters.skills", skills], ["filters.plugins", items.length - skills], ["agents.shared", shared.length],
+          ["agents.review", issues.size + diagnostics.length]] as const).map(([key, count]) =>
+          <div key={key} className={card + " px-4 py-3"}>
+            <div className="text-xs text-muted">{t(key)}</div><strong className="text-xl tabular-nums">{count}</strong>
+          </div>)}
+      </div>
+      <div className={card + " overflow-hidden"}>
+        <div className="flex items-center gap-3 p-4">
+          <ScanSearch aria-hidden className="size-5 shrink-0 text-accent" />
+          <div className="mr-auto">
+            <h2 className="text-sm font-medium">{nameOf(scope.agent, t("agents.all"))} · {t(cleanup ? "rail.cleanup" : "rail.library")}</h2>
+            <p className="mt-1 text-xs text-muted">{t("agents.metrics")}</p>
+          </div>
+          <Button size="sm" onClick={() => setScreen(cleanup ? "library" : "cleanup")}>{t(cleanup ? "rail.library" : "rail.cleanup")}</Button>
+        </div>
+        {diagnostics.map((d, i) => <p className="break-all border-t border-border px-4 py-3 text-xs text-warn" key={i}>
+          {clients[d.agent]} · {t(`agents.${d.issue}`)} · {d.path}
+        </p>)}
+        {!rows.length && !diagnostics.length && <p className="p-4 text-sm text-muted">{t(items.length ? "agents.clear" : "agents.empty")}</p>}
+        {rows.map((i) => <button type="button" key={i.id} onClick={() => reveal(i.id)}
+          className="flex w-full items-center gap-3 border-t border-border px-4 py-2 text-left hover:bg-surface-hover">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium">{i.name}</span>
+            <span className="block truncate text-xs text-muted">{i.path || i.origin || i.meta.Project || t("agents.global")}</span>
+          </span>
+          {issues.has(i) && <span className="max-w-[42%] text-right text-xs text-warn">{[...issues.get(i)!].map((key) => t(key)).join(" · ")}</span>}
+          <ClientLabel item={i} />
+        </button>)}
       </div>
     </section>
   );

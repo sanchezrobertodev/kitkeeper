@@ -1,4 +1,4 @@
-import { ReadOnlySummary, ScopeBar } from "./components/Agents";
+import { AgentDashboard, ScopeBar } from "./components/Agents";
 import { CircleAlert, Info, RotateCcw, TriangleAlert, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
@@ -170,8 +170,8 @@ export default function App() {
               {active && <DetailPanel key={active.id} item={active} overlay={!wide} />}
             </div>
           </div>
-        ) : readOnly && screen !== "settings" && screen !== "mcp" ? (
-          <ReadOnlySummary />
+        ) : readOnly && (screen === "overview" || screen === "cleanup") ? (
+          <AgentDashboard />
         ) : screen === "overview" ? (
           <Overview />
         ) : screen === "discover" ? (
