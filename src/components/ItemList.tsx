@@ -1,26 +1,27 @@
 import { AgentCell, ClientLabel, DiskStatus } from "./Agents";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, CircleAlert, CircleCheck, Columns3, Copy, Download, FilterX, Power, PowerOff, Star, Trash2, X } from "lucide-react";
+import { Check, CircleAlert, CircleCheck, Columns3, Copy, Download, FilterX, Power, PowerOff, RotateCcw, Star, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { t, type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
 import { canToggle, canUninstall, fullDate, issueText, kindLabel, knownVersion, modKey, originLabel, relativeTime, sourceLabel, statusLabel } from "../lib/format";
 import { activeBindings, canConfigureCodex } from "../lib/inventory";
 import { loadsEverywhere, shortCount } from "../lib/insights";
-import { type ListColumn, listColumns, type SortKey } from "../lib/prefs";
+import { type GridColumn, type ListColumn, listColumns, type SortKey } from "../lib/prefs";
 import { updatable, useBusyIds, useStore } from "../store";
 import type { Item, Usage } from "../types";
 import { ContextMenu, Menu, type MenuTarget } from "./ContextMenu";
+import { LibraryHeaders } from "./LibraryHeaders";
 import { Sparkline } from "./Sparkline";
 import { AnthropicMark, Button, card, Checkbox, IconButton, KindIcon, StatusBadge, Switch } from "./ui";
 
-/** Columns left of Status, then right of it, in grid order. */
-const before: ListColumn[] = ["agents", "type", "source", "location", "version"];
-const after: ListColumn[] = ["cost", "uses", "lastUsed", "updated", "installed"];
 const width: Record<ListColumn, number> = { agents: 98, type: 80, source: 136, location: 152, version: 172, cost: 72, uses: 112, lastUsed: 96, updated: 104, installed: 96 };
 // Inventory versions show one value, so Source, Location and Version can fit beside the filter sidebar.
 const inventoryWidth = { ...width, type: 68, source: 116, location: 132, version: 96 };
-const colLabel: Record<ListColumn, TKey> = {
+type SortableColumn = Exclude<GridColumn, "actions">;
+const colLabel: Record<SortableColumn, TKey> = {
+  name: "list.colName",
+  status: "list.colStatus",
   agents: "agents.title",
   type: "list.colType",
   source: "list.colSource",
@@ -32,7 +33,9 @@ const colLabel: Record<ListColumn, TKey> = {
   updated: "list.colUpdated",
   installed: "list.colInstalled",
 };
-const colSort: Record<ListColumn, SortKey> = {
+const colSort: Record<SortableColumn, SortKey> = {
+  name: "name",
+  status: "status",
   agents: "agents",
   type: "kind",
   source: "source",
@@ -50,43 +53,22 @@ const COMPACT_HEIGHT = 36;
 const HEADER_HEIGHT = 40;
 
 /** The grid columns and the width they need: drop optional columns in reverse priority without changing preferences. */
-function layout(cols: Set<ListColumn>, selecting: boolean, inventory: boolean) {
+function layout(cols: Set<ListColumn>, selecting: boolean, inventory: boolean, order: GridColumn[]) {
   const sizes = inventory ? inventoryWidth : width;
-  const px = (list: ListColumn[]) => list.filter((c) => cols.has(c)).map((c) => sizes[c]);
-  // Keep the switch beside the name even when optional columns are dropped.
-  const leading = selecting ? [40, 36] : [36];
-  const trailing = [...px(before), 152, ...px(after)];
-  const fixed = [...leading, ...trailing];
-  const tracks = [...leading.map((w) => `${w}px`), "minmax(190px,1fr)", ...trailing.map((w) => `${w}px`)];
-  return { grid: tracks.join(" "), minWidth: 190 + fixed.reduce((a, b) => a + b, 0) + GAP * (tracks.length - 1) + 32 };
+  const shown = order.filter((c) => c === "name" || c === "status" || c === "actions" || cols.has(c));
+  const widths = shown.map((c) => c === "name" ? 190 : c === "actions" ? 36 : c === "status" ? 152 : sizes[c]);
+  const tracks = widths.map((w, i) => shown[i] === "name" ? "minmax(190px,1fr)" : `${w}px`);
+  if (selecting) {
+    widths.unshift(40);
+    tracks.unshift("40px");
+  }
+  return { shown, grid: tracks.join(" "), minWidth: widths.reduce((a, b) => a + b, 0) + GAP * (tracks.length - 1) + 32 };
 }
 
 function costTitle(item: Item) {
   if (item.enabled === false) return t("list.costOff");
   if (!loadsEverywhere(item)) return t("list.costProject");
   return t("list.costEvery");
-}
-
-function SortHeader({ label, k, className }: { label: string; k: SortKey; className?: string }) {
-  const sort = useStore((s) => s.sort);
-  const setSort = useStore((s) => s.setSort);
-  const on = sort.key === k;
-  const Icon = on ? (sort.desc ? ArrowDown : ArrowUp) : ArrowUpDown;
-  return (
-    <div role="columnheader" aria-sort={on ? (sort.desc ? "descending" : "ascending") : "none"} className={className}>
-      <button
-        type="button"
-        onClick={() => setSort(k)}
-        className={cx(
-          "-mx-1.5 inline-flex h-7 items-center gap-1 rounded px-1.5 text-xs font-semibold tracking-wide uppercase transition-colors hover:text-fg",
-          on ? "text-fg" : "text-muted",
-        )}
-      >
-        {label}
-        <Icon aria-hidden className={cx("size-3.5", !on && "opacity-50")} />
-      </button>
-    </div>
-  );
 }
 
 function VersionCell({ item }: { item: Item }) {
@@ -198,6 +180,7 @@ const menuItem =
 /** Ticks which columns the list shows, and compact rows. */
 function ColumnsButton({ columns, unavailable, visible }: { columns: ListColumn[]; unavailable: Set<ListColumn>; visible: Set<ListColumn> }) {
   const t = useT();
+  const resetOrder = useStore((s) => s.resetColumnOrder);
   const toggleColumn = useStore((s) => s.toggleColumn);
   const compactRows = useStore((s) => s.compactRows);
   const setCompactRows = useStore((s) => s.setCompactRows);
@@ -212,13 +195,14 @@ function ColumnsButton({ columns, unavailable, visible }: { columns: ListColumn[
         className="size-7"
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
-          setAt(at ? null : { x: r.left, y: r.bottom + 4 });
+          setAt(at ? null : { x: r.right - 208, y: r.bottom + 4 });
         }}
       >
         <Columns3 aria-hidden className="size-4" />
       </IconButton>
       {at && (
         <Menu x={at.x} y={at.y} label={t("list.columns")} onClose={close}>
+          <p className="w-56 px-2.5 py-1.5 text-xs text-muted">{t("list.moveColumn")}</p>
           {listColumns.map((c) => {
             const locked = unavailable.has(c);
             const on = !locked && columns.includes(c);
@@ -243,6 +227,16 @@ function ColumnsButton({ columns, unavailable, visible }: { columns: ListColumn[
             );
           })}
           <div role="separator" className="-mx-1 my-1 h-px bg-border" />
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            onClick={() => { resetOrder(); close(); }}
+            className={menuItem}
+          >
+            <RotateCcw aria-hidden className="size-4 text-muted" />
+            {t("list.resetOrder")}
+          </button>
           <button
             type="button"
             role="menuitemcheckbox"
@@ -443,6 +437,7 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
   const scroller = useRef<HTMLDivElement>(null);
   const usage = useStore((s) => s.scope.agent === "claude" ? s.usage : null);
   // Source and Location have separate visibility preferences outside Claude Code.
+  const order = useStore((s) => s.columnOrder);
   const savedColumns = useStore((s) => s.columns);
   const inventoryFields = useStore((s) => s.inventoryFields);
   const columns = useMemo(() => readOnly
@@ -496,12 +491,12 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
   const cols = useMemo(() => {
     const next = new Set(short ? [] : columns.filter((c) => !unavailable.has(c)));
     for (const key of ["installed", "updated", "lastUsed", "version", "location", "source", "type", "cost", "agents", "uses"] as const) {
-      if (layout(next, selecting, readOnly).minWidth <= available) break;
+      if (layout(next, selecting, readOnly, order).minWidth <= available) break;
       next.delete(key);
     }
     return next;
-  }, [columns, short, selecting, available, unavailable, readOnly]);
-  const { grid, minWidth } = layout(cols, selecting, readOnly);
+  }, [columns, short, selecting, available, unavailable, readOnly, order]);
+  const { grid, minWidth, shown } = layout(cols, selecting, readOnly, order);
   const favoritesOnly = filters.flags.length === 1 && filters.flags[0] === "favorite";
 
   const clickRow = (e: React.MouseEvent, item: Item, index: number) => {
@@ -620,22 +615,16 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
               />
             </div>
           )}
-          <div role="columnheader" className="flex justify-center">
-            <span className="sr-only">{t("list.colActions")}</span>
-            {!short && <ColumnsButton columns={columns} unavailable={unavailable} visible={cols} />}
-          </div>
-          <SortHeader label={t("list.colName")} k="name" />
-          {before
-            .filter((c) => cols.has(c))
-            .map((c) => (
-              <SortHeader key={c} label={t(colLabel[c])} k={colSort[c]} />
-            ))}
-          <SortHeader label={t("list.colStatus")} k="status" />
-          {after
-            .filter((c) => cols.has(c))
-            .map((c) => (
-              <SortHeader key={c} label={t(colLabel[c])} k={colSort[c]} />
-            ))}
+          <LibraryHeaders
+            shown={shown}
+            header={(c) => ({ label: t(colLabel[c]), sort: colSort[c] })}
+            actions={(
+              <>
+                <span className="sr-only">{t("list.colActions")}</span>
+                {!short && <ColumnsButton columns={columns} unavailable={unavailable} visible={cols} />}
+              </>
+            )}
+          />
         </div>
 
         <div role="rowgroup">
@@ -692,69 +681,68 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
                         <Checkbox label={t("list.select", { name: item.name })} checked={isSelected} onChange={() => toggleSelected(item.id)} />
                       </div>
                     )}
-                    <div role="gridcell" className="flex">
-                      <RowSwitch item={item} busyIds={busyIds} />
-                    </div>
-                    <div role="gridcell" className="@container min-w-0">
-                      <div className="flex items-center gap-2">
-                        <KindIcon kind={item.kind} className="size-4" />
-                        <span className="truncate font-medium" title={compact && item.description ? `${item.name} · ${item.description}` : item.name}>
-                          {item.name}
-                        </span>
-                        {item.byAnthropic && <AnthropicMark />}
-                        {!cols.has("type") && (
-                          <span className={short ? "shrink-0 text-xs text-muted" : "sr-only"}>
-                            <span aria-hidden>· </span>
-                            {kindLabel[item.kind]}
-                          </span>
-                        )}
-                        {item.enabled === false && (
-                          <span className="rounded border border-border-strong px-1.5 text-[11px] text-muted">{t("list.disabled")}</span>
-                        )}
-                        {item.isMod && (
-                          <span
-                            title={t("list.modTitle")}
-                            className="rounded border border-info/30 bg-info/10 px-1.5 text-[11px] font-medium text-info"
-                          >
-                            Mod
-                          </span>
-                        )}
-                        {alsoBy && (
-                          <span
-                            title={t("detail.twice", { count: alsoBy.length, plugins: alsoBy.map((p) => p.name).join(", ") })}
-                            className="inline-flex min-w-0 max-w-[40%] items-center gap-1 rounded border border-info/30 bg-info/10 px-1.5 text-[11px] font-medium text-info"
-                          >
-                            <Copy aria-hidden className="size-3 shrink-0" />
-                            <span className="sr-only @[300px]:not-sr-only @[300px]:truncate">{t("list.alsoIn", { name: alsoBy.map((p) => p.name).join(", ") })}</span>
-                          </span>
-                        )}
-                        {item.issues.length > 0 && (
-                          <span
-                            title={item.issues.map(issueText).join("\n")}
-                            className="inline-flex shrink-0 items-center gap-1 rounded border border-danger/35 bg-danger/10 px-1.5 text-[11px] font-medium text-danger"
-                          >
-                            <CircleAlert aria-hidden className="size-3" />
-                            {t("list.issues", { count: item.issues.length })}
-                          </span>
-                        )}
-                        <StarButton item={item} shown={isCurrent} />
-                      </div>
-                      {/* Compact rows leave it to the name's tooltip, and to screen readers. */}
-                      <p className={compact ? "sr-only" : "truncate pl-6 text-xs text-muted"}>{!cols.has("agents") && (item.readOnly || (item.installation?.bindings.length ?? 0) > 1) && <><ClientLabel item={item} /> · </>}{item.description ?? t("list.noDescription")}</p>
-                    </div>
-                    {before
-                      .filter((c) => cols.has(c))
-                      .map((c) => (
-                        <ColumnCell key={c} col={c} item={item} usage={usage} compact={compact} />
-                      ))}
-                    <div role="gridcell" className="min-w-0">
-                      <StatusCell item={item} busy={busyIds.has(item.id)} />
-                    </div>
-                    {after
-                      .filter((c) => cols.has(c))
-                      .map((c) => (
-                        <ColumnCell key={c} col={c} item={item} usage={usage} compact={compact} />
-                      ))}
+                    {shown.map((c) => {
+                      if (c === "actions") return (
+                        <div key={c} role="gridcell" className="flex">
+                          <RowSwitch item={item} busyIds={busyIds} />
+                        </div>
+                      );
+                      if (c === "status") return (
+                        <div key={c} role="gridcell" className="min-w-0">
+                          <StatusCell item={item} busy={busyIds.has(item.id)} />
+                        </div>
+                      );
+                      if (c !== "name") return <ColumnCell key={c} col={c} item={item} usage={usage} compact={compact} />;
+                      return (
+                        <div key={c} role="gridcell" className="@container min-w-0">
+                          <div className="flex items-center gap-2">
+                            <KindIcon kind={item.kind} className="size-4" />
+                            <span className="truncate font-medium" title={compact && item.description ? `${item.name} · ${item.description}` : item.name}>
+                              {item.name}
+                            </span>
+                            {item.byAnthropic && <AnthropicMark />}
+                            {!cols.has("type") && (
+                              <span className={short ? "shrink-0 text-xs text-muted" : "sr-only"}>
+                                <span aria-hidden>· </span>
+                                {kindLabel[item.kind]}
+                              </span>
+                            )}
+                            {item.enabled === false && (
+                              <span className="rounded border border-border-strong px-1.5 text-[11px] text-muted">{t("list.disabled")}</span>
+                            )}
+                            {item.isMod && (
+                              <span
+                                title={t("list.modTitle")}
+                                className="rounded border border-info/30 bg-info/10 px-1.5 text-[11px] font-medium text-info"
+                              >
+                                Mod
+                              </span>
+                            )}
+                            {alsoBy && (
+                              <span
+                                title={t("detail.twice", { count: alsoBy.length, plugins: alsoBy.map((p) => p.name).join(", ") })}
+                                className="inline-flex min-w-0 max-w-[40%] items-center gap-1 rounded border border-info/30 bg-info/10 px-1.5 text-[11px] font-medium text-info"
+                              >
+                                <Copy aria-hidden className="size-3 shrink-0" />
+                                <span className="sr-only @[300px]:not-sr-only @[300px]:truncate">{t("list.alsoIn", { name: alsoBy.map((p) => p.name).join(", ") })}</span>
+                              </span>
+                            )}
+                            {item.issues.length > 0 && (
+                              <span
+                                title={item.issues.map(issueText).join("\n")}
+                                className="inline-flex shrink-0 items-center gap-1 rounded border border-danger/35 bg-danger/10 px-1.5 text-[11px] font-medium text-danger"
+                              >
+                                <CircleAlert aria-hidden className="size-3" />
+                                {t("list.issues", { count: item.issues.length })}
+                              </span>
+                            )}
+                            <StarButton item={item} shown={isCurrent} />
+                          </div>
+                          {/* Compact rows leave it to the name's tooltip, and to screen readers. */}
+                          <p className={compact ? "sr-only" : "truncate pl-6 text-xs text-muted"}>{!cols.has("agents") && (item.readOnly || (item.installation?.bindings.length ?? 0) > 1) && <><ClientLabel item={item} /> · </>}{item.description ?? t("list.noDescription")}</p>
+                        </div>
+                      );
+                    })}
                   </div>
                 );
               })}

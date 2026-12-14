@@ -1,4 +1,7 @@
 {
+  "list.moveColumn": "Arrastra un encabezado o pulsa Alt + ← / → para mover una columna.",
+  "list.resetOrder": "Restablecer orden de columnas",
+
   "list.needSpace": "Amplía la ventana",
 
   "agents.mixed": "Estado mixto",

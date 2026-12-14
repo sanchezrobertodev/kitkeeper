@@ -16,6 +16,8 @@ import {
   type Palette,
   type Prefs,
   savePrefs,
+  defaultColumnOrder,
+  type GridColumn,
   type ListColumn,
   type SortKey,
   type Theme,
@@ -119,6 +121,8 @@ interface State extends Prefs {
   setFilters: (f: Partial<Filters>) => void;
   clearFilters: () => void;
   setSort: (key: SortKey) => void;
+  moveColumn: (from: GridColumn, to: GridColumn) => void;
+  resetColumnOrder: () => void;
   toggleColumn: (column: ListColumn) => void;
   setTheme: (t: Theme) => void;
   setPalette: (p: Palette) => void;
@@ -233,9 +237,9 @@ const DAY_MS = 86_400_000;
 export const useStore = create<State>((set, get) => {
   let claudeFilters = prefs.filters;
   const persist = () => {
-    const { theme, palette, accent, language, sort, filters, columns, inventoryFields, favorites, filterPlacement, shortList, compactRows, detailWidth, panel, discoverHidden, discoverSeen } = get();
+    const { theme, palette, accent, language, sort, filters, columns, columnOrder, inventoryFields, favorites, filterPlacement, shortList, compactRows, detailWidth, panel, discoverHidden, discoverSeen } = get();
     if (get().scope.agent === "claude") claudeFilters = filters;
-    savePrefs({ theme, palette, accent, language, sort, filters: claudeFilters, columns, inventoryFields, favorites, filterPlacement, shortList, compactRows, detailWidth, panel, discoverHidden, discoverSeen });
+    savePrefs({ theme, palette, accent, language, sort, filters: claudeFilters, columns, columnOrder, inventoryFields, favorites, filterPlacement, shortList, compactRows, detailWidth, panel, discoverHidden, discoverSeen });
   };
   const runPending = () => {
     const s = get();
@@ -577,6 +581,19 @@ export const useStore = create<State>((set, get) => {
     },
     setSort: (key) => {
       set((s) => ({ sort: { key, desc: s.sort.key === key ? !s.sort.desc : false } }));
+      persist();
+    },
+    moveColumn: (from, to) => {
+      if (from === to) return;
+      const columnOrder = [...get().columnOrder];
+      const target = columnOrder.indexOf(to);
+      columnOrder.splice(columnOrder.indexOf(from), 1);
+      columnOrder.splice(target, 0, from);
+      set({ columnOrder });
+      persist();
+    },
+    resetColumnOrder: () => {
+      set({ columnOrder: defaultColumnOrder });
       persist();
     },
     toggleColumn: (column) => {
