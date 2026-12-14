@@ -47,6 +47,25 @@ test("Desktop shows local Code skills with no extra physical copy or Claude acti
   await expect(grid.getByText("docs", {exact:true})).toHaveCount(2);
 });
 
+test("Clean Up shows scoped icons and preserves names at minimum window width", async ({ page }) => {
+  await agent(page, "all");
+  await nav(page, "Clean Up");
+  const shared = page.getByRole("button", { name: /^docs .*Claude Code/ });
+  await expect(shared.locator("img[data-agent]")).toHaveCount(4);
+  for (const id of ["claude", "codex", "cursor", "desktop"]) {
+    await expect(shared.locator(`img[data-agent="${id}"]`)).toBeVisible();
+  }
+  await expect(page.getByRole("button", { name: /web-only/ }).locator("img[data-agent=codex]")).toBeVisible();
+  await expect(page.getByText(/Cannot resolve path/).locator("img[data-agent=cursor]")).toBeVisible();
+  await capture(page, "cleanup-icons");
+  await page.setViewportSize({ width: 960, height: 600 });
+  await expect(shared.getByText("Claude Desktop", { exact: true })).toBeInViewport({ ratio: 1 });
+  expect(await shared.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
+  await capture(page, "cleanup-icons-narrow");
+  await shared.click();
+  await expect(page.getByRole("grid")).toBeVisible();
+});
+
 test("Desktop servers include shared Code config and Codex tests require confirmation", async ({ page }) => {
   await nav(page, "MCP");
   await agent(page, "desktop");

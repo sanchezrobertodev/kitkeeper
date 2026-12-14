@@ -1,3 +1,4 @@
+import { AgentIcon } from "./AgentIcon";
 import { ChevronRight, Gauge, Trash2, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { useT } from "../i18n";
@@ -78,7 +79,7 @@ export function SessionPlanner({ project }: { project: string }) {
       onClick={() => setOpen(!open)}>
       <Gauge aria-hidden className="size-4 text-accent" />
       <span className="text-sm font-semibold">{t("profile.title")}</span>
-      <span title={project || undefined} className="min-w-0 flex-1 truncate text-xs text-muted">Claude Code · {project || t("agents.global")}</span>
+      <span title={project || undefined} className="min-w-0 flex-1 truncate text-xs text-muted"><AgentIcon agent="claude" className="mr-1 size-4" /> Claude Code · {project || t("agents.global")}</span>
       <span className="text-xs tabular-nums text-muted">{t("overview.perSession", { tokens: model.before.toLocaleString() })}</span>
       <ChevronRight aria-hidden className={cx("size-4", open && "rotate-90")} />
     </button>

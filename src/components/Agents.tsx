@@ -171,6 +171,18 @@ export function ClientLabel({ item, allProjects }: { item: Item; allProjects?: b
   </span>;
 }
 
+/** Non-interactive marks keep the whole row available for navigation. */
+export function RowAgents({ item, compact = false }: { item: Item; compact?: boolean }) {
+  const project = useStore((s) => s.scope.project);
+  const agents = itemClients(item, project);
+  return <span className={compact ? "inline-flex shrink-0 gap-1" : "flex max-w-[45%] flex-wrap justify-end gap-x-3 gap-y-1 text-xs text-accent"}>
+    {agents.map((agent) => <span key={agent} title={clients[agent]} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <AgentIcon agent={agent} />
+      <span className={compact ? "sr-only" : undefined}>{clients[agent]}</span>
+    </span>)}
+  </span>;
+}
+
 export function Bindings({ item }: { item: Item }) {
   const t = useT();
   if (!item.installation) {
@@ -254,7 +266,7 @@ export function AgentDashboard() {
           <Button size="sm" onClick={() => setScreen(cleanup ? "library" : "cleanup")}>{t(cleanup ? "rail.library" : "rail.cleanup")}</Button>
         </div>
         {diagnostics.map((d, i) => <p className="break-all border-t border-border px-4 py-3 text-xs text-warn" key={i}>
-          {clients[d.agent]} · {t(`agents.${d.issue}`)} · {d.path}
+          <AgentIcon agent={d.agent} className="mr-1 size-4" /> {clients[d.agent]} · {t(`agents.${d.issue}`)} · {d.path}
         </p>)}
         {!rows.length && !diagnostics.length && <p className="p-4 text-sm text-muted">{t(items.length ? "agents.clear" : "agents.empty")}</p>}
         {rows.map((i) => <button type="button" key={i.id} onClick={() => reveal(i.id)}
@@ -263,8 +275,8 @@ export function AgentDashboard() {
             <span className="block truncate text-sm font-medium">{i.name}</span>
             <span className="block truncate text-xs text-muted">{i.path || i.origin || i.meta.Project || t("agents.global")}</span>
           </span>
-          {issues.has(i) && <span className="max-w-[42%] text-right text-xs text-warn">{[...issues.get(i)!].map((key) => t(key)).join(" · ")}</span>}
-          <ClientLabel item={i} />
+          {issues.has(i) && <span className="max-w-[30%] text-right text-xs text-warn">{[...issues.get(i)!].map((key) => t(key)).join(" · ")}</span>}
+          <RowAgents item={i} />
         </button>)}
       </div>
     </section>
