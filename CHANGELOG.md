@@ -6,41 +6,28 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
-### Added
+## [1.0.0] - 2026-12-13
 
-- Drag Library headers or use Alt + ← / → to rearrange columns. The order is saved and can be reset in Columns. Switches for Claude Code plugins and eligible personal Codex skills default to the far right.
-- All agent views support filters, with source and location columns, local status and explanations for unavailable data. Cursor is marked Beta.
+Kitkeeper 1.0 brings Claude Code, Claude Desktop and Codex into one Library. Cursor support is **Beta** and has been tested with sample folders only.
 
-- Clean Up and Overview rows show the colored icons for every agent sharing an item.
+### Getting started
 
-- Claude Desktop shows local Code skills and shared MCP configuration alongside its own plugins and servers. Overview now scrolls to the selected Library row.
-- Overview and Clean Up show local diagnostics across agents. Discover restores the Claude Code marketplace under All agents and adds local skill suggestions and opt-in GitHub installs for Codex and Cursor.
-- Test personal Codex MCP servers after confirmation. Browsing remains passive.
+- Claude Code stays enabled on upgrade. Choose **Settings → Agents** to include Codex or Cursor (Beta). Scans and optional changes have separate permissions.
+- Existing settings, favorites, last runs and matching update results carry over from 0.14.0. The installer identity is unchanged.
 
-- The Library now shows clickable full-color agent logos, shared folders and disabled bindings in a sortable Agents column. Overview groups installations by client. The same logos appear in Settings, details, MCP and change reviews.
+### What's new
 
-- Set up optional Codex and Cursor scans from the Library. Enable Codex personal skill switches, standalone Claude installs and Claude plugin changes from imports or profiles separately. The upgrade keeps existing settings, favorites, last runs and matching update results.
+- **Library** shows which agents share a skill, where it lives and which project it belongs to. Filter by agent or project, follow Overview links to the selected row and drag column headers to rearrange them. The switch defaults to the far right.
+- **Claude Desktop** shows local Code skills, Desktop plugins and shared MCP configuration in a read-only view. **Codex** supports reviewed personal skill switches with Undo when the configuration is unchanged.
+- **Review** shows affected agents, paths and flagged or unverified changes. Only completed update checks without flags are preselected. Check recent results in Settings.
+- **Discover** loads local marketplaces faster. Inspect a standalone Markdown skill from GitHub before installing it into a supported personal folder. Skip a version or snooze updates for seven days.
+- **Clean Up** compares duplicate folders, previews Claude context costs and shows what a change would remove. Save profiles, set budgets, review changes and undo supported switches. Manage local usage history in Settings.
+- **MCP** lists local server configurations without connecting. Run Claude Code or personal Codex checks explicitly. Export a portable inventory, map projects and preview supported settings before restoring them.
 
-- Clean Up previews estimated Claude listing costs, unknown costs and capabilities lost before a change. Save local profiles with a budget and Keep exemptions, review a fresh scan and undo unchanged successful switches.
+### Fixes and limitations
 
-- The MCP page now lists Claude, Codex and Cursor configuration without connecting. Run a Claude connection test only when you choose to.
-- Settings → Agents can export a portable JSON inventory, map projects and compare supported settings before restoring them.
-
-- Review targets before applying changes and see recent results in Settings. Undo the most recent personal Codex skill toggle if the configuration is unchanged.
-- Inspect single-file skills from public GitHub repositories in Discover. Skip a version or snooze updates for seven days.
-- Browse local Codex and Cursor skills alongside Claude Code. Choose an agent and project, inspect shared folders and separate copies, and see which other agents a Claude update could affect.
-- Update reviews show pending, flagged and unknown changes. Only completed checks without flags are preselected. Install reviews also ask before proceeding with flagged or unverified contents.
-- Settings shows the dates covered by local usage history and lets you pause indexing, clear the index or rebuild it. Clean Up hides unused suggestions when history is limited or unavailable.
-- Compare skill folders, including scripts and references, before removing a possible duplicate.
-
-### Fixed
-
-- Removing a verified Claude skill link preserves the shared folder and installer lock. Separate copies are protected from installer actions. Removing a skill that disappeared upstream saves a local archive first.
-
-- Library actions follow visible results. Optional columns adapt to the available space, and narrow windows return to the same row after closing details.
-- Manual updates and incomplete checks are visible separately from automatic updates. Plugins with inline hooks are protected from unused suggestions.
-
-- **Discover shows that it's loading, and loads faster.** While Kitkeeper read your marketplaces, Discover showed an empty list with every count at 0. It now shows placeholder rows and a spinner meanwhile, and reads the plugins on several threads, about three times faster.
+- Removing a verified Claude skill link preserves the shared folder and installer lock. Removed upstream skills are archived before removal. Update checks protect plugins with inline hooks and distinguish manual updates from incomplete checks.
+- Windows and macOS installers lack platform code signing. The in-app updater verifies its own signatures separately. See the [compatibility guide](https://github.com/sanchezrobertodev/kitkeeper/blob/v1.0.0/docs/compatibility.md) for tested clients and remaining checks.
 
 ## [0.14.0] - 2026-12-12
 
@@ -328,7 +315,8 @@ First release of Skillshelf, a desktop app for the skills and plugins you've ins
 - Filter, sort and search by type, status, source, marketplace/repo and on/off state.
 - Enable/disable plugins, uninstall items (always with a confirmation), and open an item's folder or source repo.
 
-[Unreleased]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/sanchezrobertodev/kitkeeper/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.14.0...v1.0.0
 [0.14.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/sanchezrobertodev/kitkeeper/compare/v0.11.0...v0.12.0

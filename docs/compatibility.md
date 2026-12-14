@@ -1,4 +1,4 @@
-# Beta compatibility and upgrades
+# Kitkeeper 1.0 compatibility and upgrades
 
 ## Choose what to scan
 
@@ -36,9 +36,9 @@ The bundle identifier remains `dev.sanchezroberto.skillshelf`. Keep the existing
 
 IDs stay unchanged. Favorites and last runs retain their original keys. No name-based transfer to another client or copy occurs. A renamed or moved folder can lose its association. `last-runs.json` is independent of the update cache. Unversioned `last-check.json` entries and format 1 entries apply only to unique ID matches with the same version and update timestamp. Unknown formats are discarded on load. The usage index rebuilds on a format mismatch (current version 4).
 
-## Before a stable release
+## Outstanding validation
 
-The browser suite uses synthetic inventory and blocks external requests during the upgrade scenario. Native tests load saved 0.14.0 data in temporary folders, guard installer identity and exercise filesystem and recovery behavior. PR builds produce test packages. These tests leave the following release checks open.
+The browser suite uses synthetic inventory and blocks external requests during the upgrade scenario. Native tests load saved 0.14.0 data in temporary folders, guard installer identity and exercise filesystem and recovery behavior. The following checks remain unverified for 1.0. Cursor remains in Beta. Windows and macOS installers do not have platform code signing.
 
 - [ ] In disposable Windows, macOS and Linux environments, run a fresh install and an in-place upgrade from 0.14.0. Record OS and package type, including MSI and NSIS on Windows. Verify a single installed app, first launch offline, preferences, favorites, project folders, last run and pending updates.
 - [ ] With the installed app, check absent clients, denied folders, linked folders, interrupted batches and restart recovery. Verify each supported Undo against a backup and an externally edited file.

@@ -2,11 +2,11 @@
 
 ![Kitkeeper](docs/screenshot-dark.png)
 
-Kitkeeper (formerly Skillshelf) is a desktop app for managing Claude Code skills and plugins and inspecting skills shared with Codex and Cursor. It runs on Windows, macOS and Linux.
+Kitkeeper (formerly Skillshelf) brings Claude Code, Claude Desktop and Codex into one Library on Windows, macOS and Linux. See which agents share a skill, review updates and manage plugins. **Cursor support is Beta** and has been tested with sample folders only.
 
 ## First run or upgrade
 
-1. Open **Library → Set up agents** or **Settings → Agents**. Claude Code is on by default. Choose Codex or Cursor (Beta) to include their local files. Cursor has only been tested with sample folders.
+1. Open **Library → Set up agents** or **Settings → Agents**. Claude Code is on by default. Choose Codex or Cursor (Beta) to include their local files.
 2. Add project folders in Settings. Use the Library's agent and project selectors to compare shared skills and independent copies.
 3. Leave the new permissions off to inspect and preview. Enable only the actions you want. Turning off a scanner clears its optional permissions and leaves its files in place.
 
