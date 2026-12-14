@@ -630,6 +630,51 @@ label[for] {
   scrollbar-color: var(--border-strong) transparent;
 }
 
+/* Keep the colored marks legible on both high-contrast surfaces. */
+[data-palette="contrast"] .agent-mark,
+[data-palette="contrast"] .agent-picker option::before {
+  filter: contrast(1.2) drop-shadow(0 0 1px var(--fg));
+}
+
+/* Native select fallback keeps the selected mark on older webviews. */
+@supports (appearance: base-select) {
+  .agent-picker, .agent-picker::picker(select) {
+    appearance: base-select;
+  }
+  .agent-picker::picker(select) {
+    min-width: max-content;
+    margin-block: 4px;
+    padding: 4px;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--fg);
+  }
+  .agent-picker option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+  }
+  .agent-picker option:not([value="all"])::before {
+    content: "";
+    width: 18px;
+    height: 18px;
+    background: var(--agent-mark) center / contain no-repeat;
+    forced-color-adjust: none;
+  }
+  .agent-picker option::checkmark {
+    order: 1;
+    margin-left: auto;
+    color: var(--accent);
+  }
+  .agent-picker option:is(:hover, :focus-visible, :checked) {
+    background: var(--surface-hover);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

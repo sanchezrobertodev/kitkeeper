@@ -20,6 +20,7 @@ import type { Item, Kind } from "../types";
 import { Button, card } from "./ui";
 import { mcpMeta } from "./McpServers";
 
+import { AgentCounts } from "./Agents";
 import { useUsageNotice } from "./UsageNotice";
 
 const TOP = 8;
@@ -285,6 +286,7 @@ export function Overview() {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
+      <AgentCounts />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
         {!checkedAt ? (
           <Stat title={t("overview.updates")} icon={CircleArrowUp} {...notChecked} />

@@ -1,4 +1,7 @@
 {
+  "agents.show": "ライブラリで {agent} を表示",
+  "agents.byClient": "エージェント別のインストール数",
+
   "beta.start": "利用するエージェントを選択してください。Codex と Cursor のスキャンは任意です。閲覧してから変更を個別に許可できます。",
   "beta.choose": "エージェント設定",
   "beta.permissions": "任意の変更",

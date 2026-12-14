@@ -1,4 +1,7 @@
 {
+  "agents.show": "Show {agent} in Library",
+  "agents.byClient": "Installations by agent",
+
   "beta.start": "Choose the agents you use. Codex and Cursor scans are optional. You can browse first and enable changes separately.",
   "beta.choose": "Set up agents",
   "beta.permissions": "Optional changes",

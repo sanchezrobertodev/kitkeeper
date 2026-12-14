@@ -49,7 +49,13 @@ export function activeBindings(installation: Installation, scope: Scope) {
   return installation.bindings.filter((b) => (scope.agent === "all" || b.agent === scope.agent) && inScope(b.project, scope.project));
 }
 
-export const agentsOf = (i?: Installation) => [...new Set(i?.bindings.map((b) => b.agent) ?? [])];
+export const agentsOf = (i?: Installation, project = "*") =>
+  [...new Set(i?.bindings.filter((b) => inScope(b.project, project)).map((b) => b.agent) ?? [])];
+
+export function itemClients(item: Item, project: string): (keyof typeof clients)[] {
+  const links = agentsOf(item.installation, project);
+  return links.length ? links : [item.source === "desktop" ? "desktop" : "claude"];
+}
 
 function readOnlyItem(installation: Installation, binding: Binding): Item {
   const { name, description, version } = installation;
@@ -89,7 +95,7 @@ export function projectInventory(raw: Item[], inventory: Inventory | undefined, 
       if (binding) rows.push(readOnlyItem(install, binding));
     }
   }
-  if (scope.filter === "shared") return rows.filter((i) => agentsOf(i.installation).length > 1);
+  if (scope.filter === "shared") return rows.filter((i) => agentsOf(i.installation, scope.project).length > 1);
   if (scope.filter === "copies") return rows.filter((i) => i.installation && (copies.get(i.name) ?? 0) > 1);
   return rows;
 }

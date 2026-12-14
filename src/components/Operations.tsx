@@ -1,3 +1,4 @@
+import { AgentIcon } from "./AgentIcon";
 import { useEffect, useState } from "react";
 import { GitBranch, Undo2 } from "lucide-react";
 import { api, errorText } from "../api";
@@ -21,6 +22,7 @@ export function PreviewDialog({ plan, onApply, onClose }: { plan: Preview; onApp
           <span className="shrink-0 text-accent">{t(`queue.action.${r.action}`)}</span>
         </div>
         <p className={r.clients.length > 1 ? "text-warn" : "text-muted"}>
+          {r.clients.map((a) => <AgentIcon key={a} agent={a} className="mr-1.5 size-4" />)}
           {r.clients.map((a) => clients[a]).join(" · ")} · {r.scope === "global" ? t("agents.global") : r.scope}
         </p>
         {r.path && <code className="block break-all text-xs">{r.path}</code>}

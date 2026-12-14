@@ -1,4 +1,5 @@
-import { agentsOf, clients } from "../lib/inventory";
+import { AgentIcon } from "./AgentIcon";
+import { agentsOf, clients, itemClients } from "../lib/inventory";
 import { ChevronRight, Download, FileCode, LoaderCircle, Plug, ShieldCheck, Webhook, Wrench } from "lucide-react";
 import { useCallback, useLayoutEffect, useId, useRef, useState } from "react";
 import { api, errorText } from "../api";
@@ -234,7 +235,10 @@ export function ReviewSheet({ items }: { items: Item[] }) {
       footer={
         <>
           <div role="status" className="mr-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium">
-            {affected.length > 0 && <p role="alert" className="w-full text-xs text-warn">{t("agents.affected", { names: affected.map((a) => clients[a]).join(", ") })}</p>}
+            {affected.length > 0 && <p role="alert" className="w-full text-xs text-warn">
+              {affected.map((a) => <AgentIcon key={a} agent={a} className="mr-1.5 size-4" />)}
+              {t("agents.affected", { names: affected.map((a) => clients[a]).join(", ") })}
+            </p>}
             <span className="text-muted">{t("review.checked")} {count("clear")}</span>
             <span className={count("flagged") ? "text-warn" : "text-muted"}>{t("review.flagged")} {count("flagged")}</span>
             <span className="text-muted">{t("review.pending")} {count("pending")}</span>
@@ -275,6 +279,11 @@ export function ReviewSheet({ items }: { items: Item[] }) {
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-baseline gap-x-2 text-[13px] font-medium">
                 <span className="truncate">{i.name}</span>
+                {itemClients(i, "*").map((a) => (
+                  <span key={a} className="self-center text-muted" title={clients[a]}>
+                    <AgentIcon agent={a} className="size-4" /><span className="sr-only">{clients[a]}</span>
+                  </span>
+                ))}
                 <span className="font-mono text-xs font-normal text-muted">
                   {i.version ?? "?"} → {i.latest ?? t("review.latestVersion")}
                 </span>

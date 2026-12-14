@@ -1,4 +1,4 @@
-import { ClientLabel, DiskStatus } from "./Agents";
+import { AgentCell, ClientLabel, DiskStatus } from "./Agents";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, CircleAlert, CircleCheck, Columns3, Copy, Download, FilterX, Power, PowerOff, Star, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -14,10 +14,11 @@ import { Sparkline } from "./Sparkline";
 import { AnthropicMark, Button, card, Checkbox, IconButton, KindIcon, StatusBadge, Switch } from "./ui";
 
 /** Columns left of Status, then right of it, in grid order. */
-const before: ListColumn[] = ["type", "source", "version"];
+const before: ListColumn[] = ["agents", "type", "source", "version"];
 const after: ListColumn[] = ["cost", "uses", "lastUsed", "updated", "installed"];
-const width: Record<ListColumn, number> = { type: 80, source: 136, version: 172, cost: 72, uses: 112, lastUsed: 96, updated: 104, installed: 96 };
+const width: Record<ListColumn, number> = { agents: 98, type: 80, source: 136, version: 172, cost: 72, uses: 112, lastUsed: 96, updated: 104, installed: 96 };
 const colLabel: Record<ListColumn, TKey> = {
+  agents: "agents.title",
   type: "list.colType",
   source: "list.colSource",
   version: "list.colVersion",
@@ -28,6 +29,7 @@ const colLabel: Record<ListColumn, TKey> = {
   installed: "list.colInstalled",
 };
 const colSort: Record<ListColumn, SortKey> = {
+  agents: "agents",
   type: "kind",
   source: "source",
   version: "version",
@@ -118,6 +120,8 @@ function ColumnCell({ col, item, usage, compact }: { col: ListColumn; item: Item
   );
   const u = usage?.[item.id];
   switch (col) {
+    case "agents":
+      return <AgentCell item={item} />;
     case "type":
       return (
         <div role="gridcell" className="truncate text-[13px]">
@@ -439,8 +443,8 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
   // Checkboxes show only once something is selected (Ctrl- or Shift-click, Space, Ctrl+A or the row menu).
   const selecting = selectedRows.length > 0;
   const cols = useMemo(() => {
-    const next = new Set(short ? [] : readOnly ? columns.filter((c) => c === "type" || c === "version") : columns);
-    for (const key of ["installed", "updated", "lastUsed", "source", "version", "type", "cost", "uses"] as const) {
+    const next = new Set(short ? [] : readOnly ? columns.filter((c) => c === "agents" || c === "type" || c === "version") : columns);
+    for (const key of ["installed", "updated", "lastUsed", "source", "version", "type", "cost", "agents", "uses"] as const) {
       if (layout(next, selecting).minWidth <= available) break;
       next.delete(key);
     }
@@ -682,7 +686,7 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
                         <StarButton item={item} shown={isCurrent} />
                       </div>
                       {/* Compact rows leave it to the name's tooltip, and to screen readers. */}
-                      <p className={compact ? "sr-only" : "truncate pl-6 text-xs text-muted"}>{(item.readOnly || (item.installation?.bindings.length ?? 0) > 1) && <><ClientLabel item={item} /> · </>}{item.description ?? t("list.noDescription")}</p>
+                      <p className={compact ? "sr-only" : "truncate pl-6 text-xs text-muted"}>{!cols.has("agents") && (item.readOnly || (item.installation?.bindings.length ?? 0) > 1) && <><ClientLabel item={item} /> · </>}{item.description ?? t("list.noDescription")}</p>
                     </div>
                     {before
                       .filter((c) => cols.has(c))

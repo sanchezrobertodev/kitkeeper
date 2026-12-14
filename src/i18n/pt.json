@@ -1,4 +1,7 @@
 {
+  "agents.show": "Mostrar {agent} na biblioteca",
+  "agents.byClient": "Instalações por agente",
+
   "beta.start": "Escolha seus agentes. As verificações do Codex e Cursor são opcionais. Explore primeiro e ative as alterações separadamente.",
   "beta.choose": "Configurar agentes",
   "beta.permissions": "Alterações opcionais",
