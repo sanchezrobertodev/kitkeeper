@@ -8,6 +8,8 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ### Added
 
+- Clean Up and Overview rows show the colored icons for every agent sharing an item.
+
 - Claude Desktop shows local Code skills and shared MCP configuration alongside its own plugins and servers. Overview now scrolls to the selected Library row.
 - Overview and Clean Up show local diagnostics across agents. Discover restores the Claude Code marketplace under All agents and adds local skill suggestions and opt-in GitHub installs for Codex and Cursor.
 - Test personal Codex MCP servers after confirmation. Browsing remains passive.

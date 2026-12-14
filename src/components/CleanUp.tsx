@@ -27,6 +27,7 @@ import { hasHooks, isNew, loadsEverywhere, managedElsewhere, shortCount, unusedP
 import { useBusyIds, useStore } from "../store";
 import type { Item, McpServer } from "../types";
 import { CopyButton, loginCommand, pluginItem, usageKey } from "./McpServers";
+import { RowAgents } from "./Agents";
 import { SessionPlanner } from "./SessionPlanner";
 import { UsageInfo, useUsageNotice } from "./UsageNotice";
 import { Button, card, KindIcon, Switch } from "./ui";
@@ -162,6 +163,7 @@ function Row({
           {cost && <Tokens total={item.cost?.total} />} <span className="truncate">{detail}</span>
         </p>
       </div>
+      <RowAgents item={item} compact />
       {children}
     </li>
   );
@@ -324,6 +326,7 @@ function McpWaiting({ rows }: { rows: { server: McpServer; item: Item }[] | null
                       {uses !== undefined && ` · ${uses ? t("cleanup.pluginUsed", { count: uses }) : t("cleanup.pluginUnused")}`}
                     </p>
                   </div>
+                  <RowAgents item={item} compact />
                   <CopyButton text={loginCommand(s)} label={t("cleanup.copySignIn")} name={s.name} />
                 </li>
               );
