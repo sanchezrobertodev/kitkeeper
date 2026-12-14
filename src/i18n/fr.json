@@ -1,4 +1,13 @@
 {
+  "beta.start": "Choisissez vos agents. Les analyses de Codex et Cursor sont facultatives. Vous pouvez explorer puis autoriser les modifications séparément.",
+  "beta.choose": "Configurer les agents",
+  "beta.permissions": "Modifications facultatives",
+  "beta.help": "Chaque modification doit être vérifiée. Désactiver une analyse conserve les fichiers. Cursor reste en lecture seule.",
+  "beta.codex": "Activation des compétences personnelles de Codex",
+  "beta.standalone": "Installation de compétences autonomes Claude",
+  "beta.preset": "Activation des plugins Claude via profils et imports",
+  "beta.locked": "Activer dans Paramètres → Agents",
+
   "profile.title": "Aperçu de session",
   "profile.help": "Estimation des jetons de la liste. Conserver protège un élément dans cet aperçu. Seule la portée choisie peut être modifiée.",
   "profile.now": "Actuel",

@@ -83,11 +83,14 @@ test("Export, compare, cancel, restore and reapply a portable setup", async ({ p
   await dialog.getByText(/Review restore/).click();
   await dialog.getByText("Apply changes").click();
   await expect.poll(() => actions(page)).toHaveLength(1);
-  await expect.poll(async () => {
-    const result = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Export JSON" }).click();
-    return parseSetup(await readFile(await (await result).path(), "utf8")).entries.find((e) => e.kind === "plugin")?.enabled;
-  }).toBe(false);
+  const exportButton = page.getByRole("button", { name: "Export JSON" });
+  await expect(exportButton).toBeDisabled();
+  await expect(exportButton).toBeEnabled();
+  const result = page.waitForEvent("download");
+  await exportButton.click();
+  await capture(page, "restored");
+  const restored = parseSetup(await readFile(await (await result).path(), "utf8"));
+  expect(restored.entries.find((e) => e.kind === "plugin")?.enabled).toBe(false);
   await expect(page.getByRole("button", {name:"Compare JSON"})).toBeEnabled();
   await send(page, data);
   await expect(dialog.getByText("No changes to apply")).toBeVisible();

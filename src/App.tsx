@@ -64,6 +64,14 @@ export default function App() {
   const detailOpen = useStore((s) => s.detailOpen);
   const warnings = useStore((s) => s.warnings);
   const error = useStore((s) => s.error);
+  const showSetup = useStore((s) => !!s.scannedAt && !s.settings.setupSeen && s.screen === "library");
+  const setup = async (open: boolean) => {
+    const s = useStore.getState();
+    try {
+      await s.saveSettings({ ...s.settings, setupSeen: true });
+      if (open) { s.setSettingsSection("agents"); s.setScreen("settings"); }
+    } catch (e) { useStore.setState({ error: String(e) }); }
+  };
   const restartNeeded = useStore((s) => s.restartNeeded);
   const checkBlocked = useStore((s) => s.checkBlocked);
   const theme = useStore((s) => s.theme);
@@ -124,6 +132,12 @@ export default function App() {
       <main className="relative flex min-w-0 flex-1 flex-col">
         <Toolbar />
         {screen !== "settings" && <ScopeBar />}
+        {showSetup && <Banner tone="info" icon={Info} onDismiss={() => void setup(false)}>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <p className="min-w-56 flex-1">{t("beta.start")}</p>
+            <button className="font-semibold text-accent hover:underline" onClick={() => void setup(true)}>{t("beta.choose")}</button>
+          </div>
+        </Banner>}
         <AppUpdateBanner />
         {error && (
           <Banner tone="danger" onDismiss={() => useStore.setState({ error: null })}>

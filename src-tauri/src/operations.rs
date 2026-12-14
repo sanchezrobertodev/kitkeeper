@@ -280,7 +280,8 @@ impl Book {
 }
 
 pub struct Live {
-    inventory: Inventory,
+    inventory: std::cell::OnceCell<Inventory>,
+    impact: std::cell::OnceCell<Inventory>,
     roots: AgentRoots,
     settings: Settings,
     items: Vec<Item>,
@@ -368,12 +369,9 @@ impl Live {
         } else {
             items.clear();
         }
-        // A hidden client can still depend on the same folder.
-        let mut affected = settings.clone();
-        affected.excluded_agents.clear();
-        let inventory = agents::scan(&roots, &affected, &items);
         Self {
-            inventory,
+            inventory: Default::default(),
+            impact: Default::default(),
             roots,
             settings,
             items,
@@ -382,6 +380,9 @@ impl Live {
 
     pub fn resolve(&self, state: &AppState, req: &ActionRequest) -> Result<(Item, Plan, Row), String> {
         let id = &req.item_id;
+        if !self.settings.allow_change(id, req.expected_enabled.is_some()) {
+            return Err("This operation is disabled in Settings".into());
+        }
         let mut row = Row {
             id: id.clone(),
             name: String::new(),
@@ -406,6 +407,7 @@ impl Live {
             }
             let (install, b) = self
                 .inventory
+                .get_or_init(|| agents::scan(&self.roots, &self.settings, &self.items))
                 .installations
                 .iter()
                 .find_map(|i| {
@@ -511,7 +513,8 @@ impl Live {
             row.key = identity(path)?;
             row.fingerprint = stamp(path)?;
             let install = self
-                .inventory
+                .impact
+                .get_or_init(|| agents::for_claude_change(&self.roots, &self.settings, &self.items))
                 .installations
                 .iter()
                 .find(|i| i.id == row.key)
@@ -543,7 +546,7 @@ impl Live {
                     row.effect = "unlink".into();
                 }
             } else if req.action == Action::Uninstall {
-                if row.clients.len() > 1 {
+                if !install.claude_only() {
                     return Err("Shared folders cannot be removed.".into());
                 }
                 row.effect = "trash".into();

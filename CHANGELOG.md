@@ -8,6 +8,8 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ### Added
 
+- Set up optional Codex and Cursor scans from the Library. Enable Codex personal skill switches, standalone Claude installs and Claude plugin changes from imports or profiles separately. The upgrade keeps existing settings, favorites, last runs and matching update results.
+
 - Clean Up previews estimated Claude listing costs, unknown costs and capabilities lost before a change. Save local profiles with a budget and Keep exemptions, review a fresh scan and undo unchanged successful switches.
 
 - The MCP page now lists Claude, Codex and Cursor configuration without connecting. Run a Claude connection test only when you choose to.

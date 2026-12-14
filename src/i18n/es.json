@@ -1,4 +1,13 @@
 {
+  "beta.start": "Elige tus agentes. Los análisis de Codex y Cursor son opcionales. Puedes explorar primero y activar los cambios por separado.",
+  "beta.choose": "Configurar agentes",
+  "beta.permissions": "Cambios opcionales",
+  "beta.help": "Cada cambio requiere revisión. Desactivar el análisis conserva los archivos. Cursor sigue en modo de solo lectura.",
+  "beta.codex": "Activación de habilidades personales de Codex",
+  "beta.standalone": "Instalar habilidades independientes de Claude",
+  "beta.preset": "Cambios de plugins de Claude desde perfiles e importaciones",
+  "beta.locked": "Activar en Ajustes → Agentes",
+
   "profile.title": "Vista previa de sesión",
   "profile.help": "Estimación de tokens de la lista. Conservar protege un elemento en la vista previa. Solo se aplican cambios del ámbito elegido.",
   "profile.now": "Actual",

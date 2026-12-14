@@ -1,4 +1,13 @@
 {
+  "beta.start": "利用するエージェントを選択してください。Codex と Cursor のスキャンは任意です。閲覧してから変更を個別に許可できます。",
+  "beta.choose": "エージェント設定",
+  "beta.permissions": "任意の変更",
+  "beta.help": "変更には確認が必要です。スキャンをオフにしてもファイルは残ります。Cursor は読み取り専用です。",
+  "beta.codex": "Codex の個人用スキルの切り替え",
+  "beta.standalone": "Claude の単独スキルのインストール",
+  "beta.preset": "プロファイルやインポートによる Claude プラグインの変更",
+  "beta.locked": "設定 → エージェントで有効化",
+
   "profile.title": "セッションのプレビュー",
   "profile.help": "一覧の推定トークン数です。「保持」で項目を保護できます。選択した範囲の変更のみ適用できます。",
   "profile.now": "現在",

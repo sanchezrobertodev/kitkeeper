@@ -110,8 +110,75 @@ async fn scan(state: State<'_, AppState>) -> Result<ScanResult, String> {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SavedCheck {
+    #[serde(default)]
+    format: u8,
     checked_at: u64,
     verdicts: Vec<Verdict>,
+}
+
+fn load_history(check: &std::path::Path, runs: &std::path::Path) -> (SavedCheck, HashMap<String, LastRun>) {
+    // Unversioned 0.14 checks use the same Claude IDs. Rebuild unknown derived formats.
+    let saved = scan::read_json(check)
+        .and_then(|v| serde_json::from_value::<SavedCheck>(v).ok())
+        .filter(|s| s.format <= 1)
+        .unwrap_or_default();
+    let last = scan::read_json(runs)
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    (saved, last)
+}
+
+#[test]
+fn preserve_legacy_installer_identity() {
+    let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+    assert_eq!(config["identifier"], "dev.sanchezroberto.skillshelf");
+    let windows = &config["bundle"]["windows"];
+    assert_eq!(windows["wix"]["upgradeCode"], "303d0147-1c3b-583e-9da6-5ae00b9e3282");
+    assert_eq!(windows["nsis"]["installerHooks"], "./windows/hooks.nsh");
+}
+
+#[test]
+fn upgrade_014_preserves_settings_runs_and_matching_pending_updates() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("settings.json");
+    let runs = dir.path().join("last-runs.json");
+    let check = dir.path().join("last-check.json");
+    std::fs::write(&config,r#"{"projects":["test-project"],"autoCheck":false,"checkInterval":"weekly","closeToTray":false,"notifications":false}"#).unwrap();
+    std::fs::write(
+        &runs,
+        r#"{"skill:docs":{"action":"update","state":"success","lines":["test"],"finishedAt":20}}"#,
+    )
+    .unwrap();
+    std::fs::write(&check,r#"{"checkedAt":21,"verdicts":[{"id":"skill:docs","version":"1.0","status":"updateAvailable","latest":"2.0"}]}"#).unwrap();
+    let settings = Settings::load(&config);
+    assert!(!settings.auto_check && !settings.notifications && !settings.close_to_tray && !settings.codex_writes);
+    assert_eq!(settings.projects, ["test-project"]);
+    assert_eq!(settings.check_interval, settings::CheckInterval::Weekly);
+    let (old, last) = load_history(&check, &runs);
+    assert_eq!(last["skill:docs"].state, JobState::Success);
+    let mut item = Item::new(
+        "skill:docs".into(),
+        Kind::Skill,
+        model::Source::SkillsCli,
+        "docs".into(),
+    );
+    item.version = Some("1.0".into());
+    let mut ambiguous = [item.clone(), item.clone()];
+    scan::keep_verdicts(&old.verdicts, &mut ambiguous);
+    assert!(ambiguous.iter().all(|i| i.status == Status::Unchecked));
+    let duplicate = [old.verdicts[0].clone(), old.verdicts[0].clone()];
+    scan::keep_verdicts(&duplicate, std::slice::from_mut(&mut item));
+    assert_eq!(item.status, Status::Unchecked);
+    let mut changed = item.clone();
+    changed.version = Some("1.1".into());
+    scan::keep_verdicts(&old.verdicts, std::slice::from_mut(&mut item));
+    assert_eq!(item.status, Status::UpdateAvailable);
+    scan::keep_verdicts(&old.verdicts, std::slice::from_mut(&mut changed));
+    assert_eq!(changed.status, Status::Unchecked);
+    std::fs::write(&check, r#"{"format":99,"checkedAt":21,"verdicts":[]}"#).unwrap();
+    let (reset, last) = load_history(&check, &runs);
+    assert_eq!(reset.checked_at, 0);
+    assert_eq!(last.len(), 1);
 }
 
 /// check_updates' error while updates or installs hold the action lock.
@@ -158,6 +225,7 @@ async fn check_updates(app: AppHandle, state: State<'_, AppState>) -> Result<Che
     let verdicts: Vec<Verdict> = result.items.iter().map(Verdict::of).collect();
     // Failed checks aren't saved: the next launch sees those items as unchecked and checks again.
     let saved = SavedCheck {
+        format: 1,
         checked_at: result.checked_at,
         verdicts: verdicts.iter().filter(|v| v.status != Status::Error).cloned().collect(),
     };
@@ -977,12 +1045,7 @@ pub fn run() {
             let last_runs_file = data_dir.join("last-runs.json");
             let announced_file = data_dir.join("announced.json");
             let verdicts_file = data_dir.join("last-check.json");
-            let saved: SavedCheck = scan::read_json(&verdicts_file)
-                .and_then(|v| serde_json::from_value(v).ok())
-                .unwrap_or_default();
-            let last_runs = scan::read_json(&last_runs_file)
-                .and_then(|v| serde_json::from_value(v).ok())
-                .unwrap_or_default();
+            let (saved, last_runs) = load_history(&verdicts_file, &last_runs_file);
             app.manage(AppState {
                 operations: operations::Book::new(&data_dir),
                 items: Mutex::new(Vec::new()),

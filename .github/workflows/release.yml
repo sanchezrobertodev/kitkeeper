@@ -162,6 +162,9 @@ jobs:
       - *rust-cache
       - *setup-node
       - *npm-ci
+      - name: Native upgrade and recovery checks
+        if: matrix.platform != 'ubuntu-22.04'
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
       - uses: tauri-apps/tauri-action@v0
         with:
           args: ${{ matrix.args }} --config src-tauri/tauri.no-updater.conf.json

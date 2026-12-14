@@ -52,7 +52,9 @@ const listeners = new Set<(e: JobEvent) => void>();
 const usageListeners = new Set<(p: UsageProgress) => void>();
 const lastRuns: Record<string, LastRun> = {};
 let items: Item[] = [];
-let settings: Settings = { pauseUsage: false, projects: [], autoCheck: true, checkInterval: "daily", closeToTray: true, notifications: true };
+let settings: Settings = { ...(scenario === "upgrade" ? {
+  excludedAgents: ["codex", "cursor"] as ("codex" | "cursor")[], setupSeen: false, codexWrites: false, standaloneInstalls: false, presetWrites: false,
+} : { setupSeen: true, codexWrites: true, standaloneInstalls: true, presetWrites: true }), pauseUsage: false, projects: [], autoCheck: true, checkInterval: "daily", closeToTray: true, notifications: true };
 let autostart = false;
 let job = 1;
 /** MCP servers removed in this mock session, as `name|folder`. */

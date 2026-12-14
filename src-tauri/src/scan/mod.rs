@@ -58,9 +58,17 @@ pub async fn scan_all(settings: &Settings) -> ScanResult {
 /// Keeps the last check's verdict on items a rescan found at the same version and update time, until
 /// the next check replaces it. A moved skill keeps `upstream`, so Reinstall still goes to where it lives now.
 pub fn keep_verdicts(prev: &[Verdict], items: &mut [Item]) {
+    let mut known = std::collections::HashMap::new();
+    for p in prev {
+        known.entry(&p.id).and_modify(|entry| *entry = None).or_insert(Some(p));
+    }
+    let mut counts = std::collections::HashMap::new();
+    for item in items.iter() {
+        *counts.entry(item.id.clone()).or_insert(0usize) += 1;
+    }
     for item in items.iter_mut().filter(|i| i.status == Status::Unchecked) {
-        if let Some(p) = prev.iter().find(|p| {
-            p.id == item.id
+        if let Some(p) = known.get(&item.id).copied().flatten().filter(|p| {
+            counts[&item.id] == 1
                 && p.version == item.version
                 && p.updated_at == item.updated_at
                 && p.status != Status::Unchecked

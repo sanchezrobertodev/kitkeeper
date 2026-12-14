@@ -19,6 +19,10 @@ pub struct Settings {
     pub notifications: bool,
     pub pause_usage: bool,
     pub excluded_agents: Vec<crate::agents::Agent>,
+    pub setup_seen: bool,
+    pub codex_writes: bool,
+    pub standalone_installs: bool,
+    pub preset_writes: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -47,12 +51,26 @@ impl Default for Settings {
             close_to_tray: true,
             notifications: true,
             pause_usage: false,
-            excluded_agents: Vec::new(),
+            excluded_agents: vec![crate::agents::Agent::Codex, crate::agents::Agent::Cursor],
+            setup_seen: false,
+            codex_writes: false,
+            standalone_installs: false,
+            preset_writes: false,
         }
     }
 }
 
 impl Settings {
+    pub fn allow_change(&self, id: &str, preset: bool) -> bool {
+        use crate::agents::Agent;
+        if id.starts_with("codex:") || id.starts_with("undo:") {
+            return self.codex_writes && !self.excluded_agents.contains(&Agent::Codex);
+        }
+        !self.excluded_agents.contains(&Agent::Claude)
+            && (!id.starts_with("standalone:") || self.standalone_installs)
+            && (!preset || self.preset_writes)
+    }
+
     pub fn load(file: &PathBuf) -> Self {
         std::fs::read_to_string(file)
             .ok()
@@ -92,6 +110,37 @@ mod tests {
         assert_eq!((s.projects.len(), s.auto_check), (1, false));
         assert_eq!(s.check_interval, CheckInterval::Daily);
         assert!(s.close_to_tray && s.notifications);
+    }
+
+    #[test]
+    fn beta_capabilities_default_off_and_revoking_access_keeps_files() {
+        use crate::agents::Agent;
+        let dir = tempfile::tempdir().unwrap();
+        let settings = dir.path().join("settings.json");
+        let skill = dir.path().join("SKILL.md");
+        std::fs::write(&skill, "unchanged").unwrap();
+        let mut s = Settings::load(&settings);
+        assert_eq!(s.excluded_agents, [Agent::Codex, Agent::Cursor]);
+        assert!(s.allow_change("plugin:a:user", false));
+        assert!(!s.allow_change("plugin:a:user", true));
+        assert!(!s.allow_change("codex:a", false));
+        assert!(!s.allow_change("standalone:a", false));
+        s.codex_writes = true;
+        assert!(!s.allow_change("codex:a", false));
+        s.excluded_agents.clear();
+        s.save(&settings).unwrap();
+        assert!(Settings::load(&settings).allow_change("codex:a", false));
+        s.codex_writes = false;
+        s.preset_writes = true;
+        s.standalone_installs = true;
+        assert!(s.allow_change("plugin:a:user", true));
+        assert!(s.allow_change("standalone:a", false));
+        s.excluded_agents.push(Agent::Claude);
+        s.save(&settings).unwrap();
+        let s = Settings::load(&settings);
+        assert!(!s.allow_change("standalone:a", false));
+        assert!(!s.allow_change("undo:a", false));
+        assert_eq!(std::fs::read_to_string(skill).unwrap(), "unchanged");
     }
 
     #[test]

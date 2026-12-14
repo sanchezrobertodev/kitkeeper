@@ -14,6 +14,7 @@ export function SessionPlanner({ project }: { project: string }) {
   const raw = useStore((s) => s.raw);
   const items = sessionItems(raw, project);
   const jobs = useStore((s) => s.jobs);
+  const canApply = useStore((s) => s.settings.presetWrites);
   const busy = useStore((s) => s.busy !== "idle" || s.previewing);
   const queued = useBusyIds();
   const [open, setOpen] = useState(false);
@@ -135,9 +136,10 @@ export function SessionPlanner({ project }: { project: string }) {
       </details>}
       {(error || conflict) && <p role="alert" className="text-xs text-warn">{error || t("profile.conflict")}</p>}
       <div className="flex flex-wrap justify-end gap-2">
-        {!!undo.length && <Button size="sm" disabled={locked} onClick={() => void review(true)}><Undo2 className="size-4" />{t("profile.undo")} · {undo.length}</Button>}
+        {!canApply && <span className="mr-auto text-xs text-muted">{t("beta.locked")} · {t("beta.preset")}</span>}
+        {canApply && !!undo.length && <Button size="sm" disabled={locked} onClick={() => void review(true)}><Undo2 className="size-4" />{t("profile.undo")} · {undo.length}</Button>}
         <Button size="sm" onClick={() => select()}>{t("profile.reset")}</Button>
-        <Button variant="primary" size="sm" disabled={locked || !model.requests.length || conflict} onClick={() => void review(false)}>
+        <Button variant="primary" size="sm" disabled={!canApply || locked || !model.requests.length || conflict} onClick={() => void review(false)}>
           {t("profile.change")} · {model.requests.length}
         </Button>
       </div>

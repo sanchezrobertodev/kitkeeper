@@ -1,4 +1,13 @@
 {
+  "beta.start": "Wähle deine Agenten. Scans für Codex und Cursor sind optional. Du kannst erst stöbern und Änderungen separat aktivieren.",
+  "beta.choose": "Agenten einrichten",
+  "beta.permissions": "Optionale Änderungen",
+  "beta.help": "Jede Änderung erfordert eine Prüfung. Beim Abschalten bleiben Dateien erhalten. Cursor bleibt schreibgeschützt.",
+  "beta.codex": "Persönliche Codex-Skills umschalten",
+  "beta.standalone": "Einzelne Claude-Skills installieren",
+  "beta.preset": "Claude-Plugins über Profile und Importe umschalten",
+  "beta.locked": "Unter Einstellungen → Agenten aktivieren",
+
   "profile.title": "Sitzungsvorschau",
   "profile.help": "Geschätzte Tokens der Liste. Behalten schützt einen Eintrag in der Vorschau. Änderungen sind nur im gewählten Bereich möglich.",
   "profile.now": "Aktuell",
