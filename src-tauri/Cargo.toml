@@ -1,7 +1,7 @@
 [package]
 name = "skillshelf"
-version = "0.14.0"
-description = "Browse, filter and update your installed Claude Code skills and plugins"
+version = "1.0.0"
+description = "Manage Claude Code skills and plugins and inspect agent configurations"
 authors = ["Roberto Sanchez"]
 license = "MIT"
 edition = "2024"
