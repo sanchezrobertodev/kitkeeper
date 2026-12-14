@@ -16,7 +16,7 @@ npm run tauri dev      # native window with the real backend
 npm run dev            # browser only, with a mock backend (src/dev/mock.ts)
 ```
 
-The browser mode is the quickest way to work on the UI. It reads `src/dev/snapshot.json` when that file exists; the README's **Develop** section explains how to make one from your own install.
+The browser mode is the quickest way to work on the UI. It reads `src/dev/snapshot.json` when that file exists; the [local test data guide](docs/development.md#local-test-data) explains how to make one from your own install.
 
 ## Before you open a pull request
 

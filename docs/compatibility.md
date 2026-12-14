@@ -36,12 +36,18 @@ The bundle identifier remains `dev.sanchezroberto.skillshelf`. Keep the existing
 
 IDs stay unchanged. Favorites and last runs retain their original keys. No name-based transfer to another client or copy occurs. A renamed or moved folder can lose its association. `last-runs.json` is independent of the update cache. Unversioned `last-check.json` entries and format 1 entries apply only to unique ID matches with the same version and update timestamp. Unknown formats are discarded on load. The usage index rebuilds on a format mismatch (current version 4).
 
-## Outstanding validation
+## Release checks
+
+On Windows 11 (build 26100), both the EXE and MSI passed clean installs and upgrades from 0.14.0 in offline Windows Sandbox sessions. Each test opened the 1.0.0 Library with one registered installation. Upgrades retained the project folder, check schedule, notification settings and tray preference. The sandbox had a stale WebView2 registration, so the tests selected the installed runtime explicitly.
+
+The 1.0.0 updater signatures were verified for all six packages. This check is separate from platform code signing.
+
+### Remaining checks
 
 The browser suite uses synthetic inventory and blocks external requests during the upgrade scenario. Native tests load saved 0.14.0 data in temporary folders, guard installer identity and exercise filesystem and recovery behavior. The following checks remain unverified for 1.0. Cursor remains in Beta. Windows and macOS installers do not have platform code signing.
 
-- [ ] In disposable Windows, macOS and Linux environments, run a fresh install and an in-place upgrade from 0.14.0. Record OS and package type, including MSI and NSIS on Windows. Verify a single installed app, first launch offline, preferences, favorites, project folders, last run and pending updates.
+- [ ] Test fresh installs and upgrades from 0.14.0 on macOS and Linux. Check favorites, last runs and pending updates on all three platforms.
 - [ ] With the installed app, check absent clients, denied folders, linked folders, interrupted batches and restart recovery. Verify each supported Undo against a backup and an externally edited file.
 - [ ] Record a real Cursor version and compare discovered skills with client loading. Repeat the Codex user-folder probe in a standard home before broadening support claims.
 - [ ] Verify a remote update and an explicit MCP connection in a disposable environment with controlled services.
-- [ ] Verify Windows code signing, macOS signing and notarization, and updater signature validation independently before distribution.
+- [ ] Check Windows code signing and macOS signing and notarization when available.
