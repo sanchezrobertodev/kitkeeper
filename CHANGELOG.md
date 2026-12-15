@@ -6,6 +6,10 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+### Fixed
+
+- Claude Desktop and Codex now have interactive Overview cards, a breakdown by installation source, Clean Up findings and a list of locally configured MCP servers. Opening Overview starts no server checks.
+
 ## [1.0.0] - 2026-12-13
 
 Kitkeeper 1.0 brings Claude Code, Claude Desktop and Codex into one Library. Cursor support is **Beta** and has been tested with sample folders only.
