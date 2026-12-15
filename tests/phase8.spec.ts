@@ -47,6 +47,82 @@ test("Desktop shows local Code skills with no extra physical copy or Claude acti
   await expect(grid.getByText("docs", {exact:true})).toHaveCount(2);
 });
 
+test("Desktop Overview shows local skills, plugin and shared MCP counts without testing servers", async ({ page }) => {
+  await nav(page, "Overview");
+  await agent(page, "desktop");
+  const card = (name: RegExp) => page.getByRole("button", { name });
+  await expect(card(/^Skills 17 /i)).toBeVisible();
+  await expect(card(/^Shared 17 /i)).toBeVisible();
+  await expect(card(/^MCP servers 5 /i)).toBeVisible();
+  await expect(card(/^To review 2 /i)).toBeVisible();
+  await expect(page.getByText("desktop-files")).toBeVisible();
+  await expect(page.getByText("Most used", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Context per session", { exact: true })).toHaveCount(0);
+  await page.setViewportSize({ width: 1360, height: 930 });
+  await capture(page, "desktop-overview");
+  await card(/^Plugins 1 /i).click();
+  const grid = page.getByRole("grid");
+  await expect(grid.getByRole("rowgroup").getByRole("row")).toHaveCount(1);
+  await expect(grid.getByText("desktop-tools", { exact: true })).toBeVisible();
+  await nav(page, "Overview");
+  await page.getByRole("combobox", { name: "Project folders" }).selectOption("/work/web");
+  await expect(card(/^MCP servers 2 /i)).toBeVisible();
+  await card(/^MCP servers 2 /i).click();
+  await expect(page.getByText("Configured servers · 2")).toBeVisible();
+  await expect(page.getByText("desktop-files")).toBeVisible();
+  await expect(page.getByText("rea", { exact: true })).toBeVisible();
+  expect(await calls(page)).toEqual([]);
+});
+
+test("Codex Overview links to scoped Library, Clean Up and MCP across agent changes", async ({ page }) => {
+  await agent(page, "codex");
+  await nav(page, "Overview");
+  const card = (name: RegExp) => page.getByRole("button", { name });
+  await expect(card(/^Skills 4 /i)).toBeVisible();
+  await expect(card(/^MCP servers 1 /i)).toBeVisible();
+  await expect(page.getByText("desktop-files")).toHaveCount(0);
+  await expect(card(/^Plugins /i)).toHaveCount(0);
+  await expect(page.getByText("Most used", { exact: true })).toHaveCount(0);
+  await card(/^To review 3 /i).click();
+  await expect(card(/^api-only/)).toBeVisible();
+  await nav(page, "Overview");
+  await card(/^Disabled 1 /i).click();
+  const rows = page.getByRole("grid").getByRole("rowgroup").getByRole("row");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("web-only");
+  await nav(page, "Overview");
+  await page.getByRole("combobox", { name: "Project folders" }).selectOption("/work/web");
+  await expect(card(/^Skills 3 /i)).toBeVisible();
+  await card(/^Project 2$/i).click();
+  await expect(rows).toHaveCount(2);
+  await nav(page, "Overview");
+  await card(/^Shared 1 /i).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("docs");
+  await nav(page, "Overview");
+  await agent(page, "claude");
+  await expect(page.getByText("Most used", { exact: true })).toBeVisible();
+  await agent(page, "codex");
+  await page.setViewportSize({ width: 960, height: 600 });
+  await expect(card(/^MCP servers 1 /i)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(960);
+  await capture(page, "codex-overview-narrow");
+  await card(/^monorepo/).click();
+  await expect(page.getByRole("complementary")).toContainText("monorepo");
+  expect(await calls(page)).toEqual([]);
+});
+
+test("An empty Codex skill filter keeps configured servers visible", async ({ page }) => {
+  await page.goto("/?case=codex-only");
+  await expect(page.getByRole("grid").getByText("docs", { exact: true })).toBeVisible();
+  await nav(page, "Overview");
+  await page.getByRole("combobox", { name: "Storage" }).selectOption("shared");
+  await expect(page.getByText("No installations match these filters.").first()).toBeVisible();
+  await expect(page.getByText("No issues found in this selection.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^MCP servers 1 /i })).toBeVisible();
+  expect(await calls(page)).toEqual([]);
+});
+
 test("Clean Up shows scoped icons and preserves names at minimum window width", async ({ page }) => {
   await agent(page, "all");
   await nav(page, "Clean Up");

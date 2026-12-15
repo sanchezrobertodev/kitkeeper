@@ -26,16 +26,16 @@ import { api, errorText } from "../api";
 import { t, type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
 import { canToggle, relativeTime } from "../lib/format";
-import { clients, inScope } from "../lib/inventory";
+import { clients, inScope, type Scope } from "../lib/inventory";
 import { useStore } from "../store";
-import type { Item, McpScope, McpServer, McpState } from "../types";
+import type { Item, McpScope, McpServer, McpState, Settings } from "../types";
 import { Menu } from "./ContextMenu";
 import { Group, toggle } from "./FilterSidebar";
 import { Button, card, IconButton, Modal } from "./ui";
 
 /** The name `claude mcp list` shows, which `claude mcp get` and `login` take. */
 const fullName = (s: McpServer) => (s.plugin ? `plugin:${s.plugin}:${s.name}` : s.claudeAi ? `claude.ai ${s.name}` : s.name);
-const clientOf = (s: McpServer) => s.source === "claude_desktop_config.json" || s.source === "desktop-plugin"
+export const clientOf = (s: McpServer) => s.source === "claude_desktop_config.json" || s.source === "desktop-plugin"
   ? "desktop" : s.agent ?? "claude";
 
 /** Servers you added can share a name across scopes and folders. */
@@ -67,6 +67,28 @@ const homeInstalls = (items: Item[], s: McpServer) =>
   s.plugin ? items.filter((i) => i.kind === "plugin" && (i.source === "desktop") === (clientOf(s) === "desktop") && i.name === s.plugin && !i.meta.Project) : [];
 /** The enabled plugin item a server comes from; none when only a project's install has that name, so no action hits the wrong one. */
 export const pluginItem = (items: Item[], s: McpServer) => homeInstalls(items, s).find((i) => i.enabled !== false);
+
+function serverInScope(server: McpServer, scope: Scope, settings: Settings) {
+  const agent = clientOf(server);
+  const sharedConfig = scope.agent === "desktop" && agent === "claude" && !!server.scope;
+  return !settings.excludedAgents?.includes(server.agent ?? "claude") &&
+    (scope.agent === "all" || scope.agent === agent || sharedConfig) &&
+    inScope(server.project ?? server.folder, scope.project);
+}
+
+/** Passive inventory shared by Overview and MCP. Skill storage filters never apply to servers. */
+export function configuredServers(configured: McpServer[], items: Item[], scope: Scope, settings: Settings) {
+  const plugins = items
+    .filter((i) => i.kind === "plugin" && i.enabled && (i.scope === "user" || i.source === "desktop") && !i.meta.Project)
+    .flatMap((i) => i.children
+      .filter((c) => c.kind === "mcp")
+      .map((c): McpServer => ({
+        source: i.source === "desktop" ? "desktop-plugin" : "plugin",
+        plugin: i.name, claudeAi: false, name: c.name, target: null, transport: null,
+        state: "checking", reason: null, scope: null, folder: null,
+      })));
+  return [...configured, ...plugins].filter((s) => serverInScope(s, scope, settings));
+}
 
 /** Copies `text`, and says so for a moment. */
 export function CopyButton({ text, label, name }: { text: string; label: string; name: string }) {
@@ -303,31 +325,15 @@ export function McpServers() {
     return () => { current = false; };
   }, [settings, scanned]);
 
-  const pending = configured
-    ? [
-        ...(configured ?? []),
-        ...items
-          .filter((i) => i.kind === "plugin" && i.enabled && (i.scope === "user" || i.source === "desktop") && !i.meta.Project)
-          .flatMap((i) =>
-            i.children
-              .filter((c) => c.kind === "mcp")
-              .map((c): McpServer => ({ source: i.source === "desktop" ? "desktop-plugin" : "plugin", plugin: i.name, claudeAi: false, name: c.name, target: null, transport: null, state: "checking", reason: null, scope: null, folder: null })),
-          ),
-      ]
-    : [];
-  const visible = (s: McpServer) => {
-    const agent = clientOf(s);
-    const sharedConfig = scope.agent === "desktop" && agent === "claude" && !!s.scope;
-    return !settings.excludedAgents?.includes(s.agent ?? "claude") && (scope.agent === "all" || scope.agent === agent || sharedConfig) &&
-      inScope(s.project ?? s.folder, scope.project);
-  };
+  const pending = configured ? configuredServers(configured, items, scope, settings) : [];
+  const visible = (s: McpServer) => serverInScope(s, scope, settings);
   const base = (mcp?.servers ?? []).filter((s) => visible(s) && (!s.scope || configured?.some((x) => sameServer(x, s))));
   // A plugin turned off since the last check no longer starts its servers.
   const off = (s: McpServer) => homeInstalls(items, s).length > 0 && !pluginItem(items, s);
   const servers =
     configured || busy
       ? [...base, ...pending.filter((p) => !base.some((b) => sameServer(b, p)))]
-          .filter((s) => visible(s) && !off(s))
+          .filter((s) => !off(s))
           .map((s) => individual[rowKey(s)] ? { ...s, ...individual[rowKey(s)] } : s)
           .sort((a, b) => mcpMeta[a.state].order - mcpMeta[b.state].order || a.name.localeCompare(b.name) || (a.folder ?? "").localeCompare(b.folder ?? ""))
       : null;
