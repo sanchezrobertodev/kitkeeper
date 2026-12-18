@@ -5,6 +5,8 @@ All notable changes to Kitkeeper (called Skillshelf before 0.6.0) are documented
 Each version's section is also its GitHub release notes and the "What's new" text the app shows before updating.
 
 ## [Unreleased]
+### Added
+- The MCP page is now **Integrations**. Filter local, remote and plugin MCP servers, or load Claude.ai connectors and accessible Codex apps on request.
 
 ## [1.0.0] - 2026-12-13
 

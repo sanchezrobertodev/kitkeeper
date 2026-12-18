@@ -153,9 +153,16 @@ pub async fn run_streaming(
     }
 }
 
-/// Ask the installed Codex runtime to check its own servers. Never forward the
-/// protocol stream (which can contain private tool schemas and error messages).
 pub(crate) async fn codex_mcp_status() -> Option<Vec<serde_json::Value>> {
+    codex_list("mcpServerStatus/list", serde_json::json!({})).await
+}
+
+pub(crate) async fn codex_apps() -> Option<Vec<serde_json::Value>> {
+    codex_list("app/list", serde_json::json!({"forceRefetch": true})).await
+}
+
+/// Never forward the protocol stream (private tool schemas, account metadata and errors).
+async fn codex_list(method: &str, options: serde_json::Value) -> Option<Vec<serde_json::Value>> {
     use serde_json::{Value, json};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let dir = tempfile::tempdir().ok()?;
@@ -184,7 +191,7 @@ pub(crate) async fn codex_mcp_status() -> Option<Vec<serde_json::Value>> {
                     break msg.get_mut("result")?.take();
                 }
             };
-            let mut params = json!({});
+            let mut params = options.clone();
             if id == 1 {
                 input.write_all(b"{\"method\":\"initialized\"}\n").await.ok()?;
             } else {
@@ -194,7 +201,7 @@ pub(crate) async fn codex_mcp_status() -> Option<Vec<serde_json::Value>> {
                 };
                 params["cursor"] = json!(cursor);
             }
-            request = json!({"id":id+1,"method":"mcpServerStatus/list","params":params});
+            request = json!({"id":id+1,"method":method,"params":params});
         }
         None
     };

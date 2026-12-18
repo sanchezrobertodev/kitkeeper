@@ -1,16 +1,27 @@
-# MCP and portable setup
+# Integrations and portable setup
 
 ## Browsing server configuration
 
-Opening MCP reads configuration. It does not run a client command, contact an endpoint or start a server. Only explicit Claude tests can launch configured programs. Choose a single server in Claude Code or use **Test all Claude servers** with all projects selected. Checks use the existing Claude CLI. Connectors that only the CLI can discover appear after a full check. Results stay in memory for this session.
+Opening **Integrations** reads local configuration. Use **Type** to filter by local MCP programs, remote MCP endpoints, connectors or plugin servers. Only an explicit check or connector lookup runs a client command. These commands can launch local programs or contact services.
 
 | Client | Sources | Operations |
 | --- | --- | --- |
 | Claude Code | User and local entries in `.claude.json`, `.mcp.json` for known folders, enabled plugin inventory | Test or remove a supported Claude entry in Claude Code. |
-| Codex | User config under `CODEX_HOME` or `~/.codex`, selected projects' `.codex/config.toml` | Read `mcp_servers` only. [Codex documentation](https://developers.openai.com/codex/mcp/) describes project trust requirements. |
+| Claude Desktop | Desktop settings, enabled Desktop plugins and shared Code configuration | Inspect entries and load the Claude Code account report. |
+| Codex | User config under `CODEX_HOME` or `~/.codex`, selected projects' `.codex/config.toml` | Test enabled personal servers after confirmation. [Codex documentation](https://developers.openai.com/codex/mcp/) describes project trust requirements. |
 | Cursor | User and selected projects' `.cursor/mcp.json` | Read `mcpServers` only. The [Cursor guide](https://cursor.com/docs/context/mcp) redirected to a different product. Coverage is based on file fixtures. |
 
 A file entry is evidence of configuration. It does not establish trust, client support or connectivity. Missing, invalid and unreadable Codex or Cursor files yield no rows. The UI shows a hostname or recognized program, never raw server arguments, environment values, headers or CLI diagnostics.
+
+## Account connectors
+
+Select Claude Code, Claude Desktop or Codex in **Integrations** and choose **Load connectors**. Review the prompt and confirm. Use **Refresh connectors** to repeat the lookup. **All agents** combines the reports loaded in this session. Project folders filter server configuration while account connectors stay visible.
+
+- **Claude Code and Claude Desktop** share the [Claude Code CLI report](https://code.claude.com/docs/en/mcp). Kitkeeper runs `claude mcp list` in your home folder. This can check other configured servers. Only entries marked `claude.ai` appear as connectors. **Test all Claude servers** also updates this report. Desktop may use a different account. Manage connections in Claude.
+- **Codex** uses the [app server’s `app/list` method](https://developers.openai.com/codex/app-server/). Kitkeeper shows apps marked accessible, with disabled apps labeled separately. **Available** describes account access. It does not confirm that a request to the service will succeed.
+- **Cursor (Beta)** supports local configuration only.
+
+Kitkeeper keeps connector results in memory and excludes them from setup exports. If no connectors appear, check that the CLI is installed, signed in to the expected account and supports the listing command.
 
 ## Moving a setup
 

@@ -10,14 +10,14 @@ const titles: Record<Screen, TKey> = {
   library: "rail.library",
   discover: "rail.discover",
   cleanup: "rail.cleanup",
-  mcp: "toolbar.mcpServers",
+  mcp: "rail.mcp",
   settings: "rail.settings",
 };
 
 export function Toolbar() {
   const t = useT();
   const screen = useStore((s) => s.screen);
-  // Discover searches the plugins you can install, MCP its servers; everywhere else searches the Library.
+  // Discover and Integrations have their own search fields.
   const previewing = useStore((s) => s.previewing);
   const agent = useStore((s) => s.scope.agent);
   const readOnly = useStore((s) => s.scope.agent !== "claude");
