@@ -56,8 +56,8 @@ test("Library search drops hidden actions and selections, even from Settings", a
   await expect(page.getByRole("complementary")).toHaveCount(0);
   await nav(page, "Discover");
   await page.getByPlaceholder("Search plugins to install…").fill("api-docs");
-  await nav(page, "MCP");
-  await page.getByPlaceholder("Search MCP servers…").fill("figma");
+  await nav(page, "Integrations");
+  await page.getByPlaceholder("Search integrations…").fill("figma");
   await nav(page, "Library");
   await expect(search).toHaveValue("");
   expect(await requests(page)).toEqual([]);

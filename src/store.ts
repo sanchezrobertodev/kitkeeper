@@ -22,7 +22,7 @@ import {
   type SortKey,
   type Theme,
 } from "./lib/prefs";
-import type { ActionRequest, CatalogContents, CatalogEntry, Item, Job, JobEvent, McpCheck, McpReport, McpServer, Settings, TraySummary, Usage, UsageProgress, UsageReport } from "./types";
+import type { ActionRequest, CatalogContents, CatalogEntry, ConnectorAgent, Item, Job, JobEvent, McpCheck, McpReport, McpServer, Settings, TraySummary, Usage, UsageProgress, UsageReport } from "./types";
 
 export type Busy = "idle" | "scanning" | "checking";
 import { clients, initialScope, projectInventory, scanView, setDeferral, type Scope } from "./lib/inventory";
@@ -75,6 +75,11 @@ interface State extends Prefs {
   mcp: McpReport | null;
   /** Passive configuration inventory for all included agents. */
   mcpConfigured: McpServer[] | null;
+  // Account reports live in memory only. Missing and successfully loaded with zero rows are distinct.
+  connectors: Partial<Record<ConnectorAgent, McpServer[]>>;
+  connectorBusy: ConnectorAgent | null;
+  connectorErrors: Partial<Record<ConnectorAgent, boolean>>;
+  loadConnectors: (agent: ConnectorAgent) => Promise<void>;
   mcpIndividual: Record<string, McpCheck>;
   mcpBusy: boolean;
   mcpError: string | null;
@@ -288,6 +293,9 @@ export const useStore = create<State>((set, get) => {
     usageInfo: null,
     mcp: null,
     mcpConfigured: null,
+    connectors: {},
+    connectorBusy: null,
+    connectorErrors: {},
     mcpIndividual: {},
     mcpBusy: false,
     mcpError: null,
@@ -386,11 +394,35 @@ export const useStore = create<State>((set, get) => {
       else runPending();
     },
 
+    loadConnectors: async (agent) => {
+      const s = get();
+      if (s.connectorBusy || s.mcpBusy || s.settings.excludedAgents?.includes(agent)) return;
+      set({ connectorBusy: agent, connectorErrors: { ...s.connectorErrors, [agent]: false } });
+      try {
+        const rows = await api.listConnectors(agent);
+        if (!get().settings.excludedAgents?.includes(agent)) {
+          set((st) => ({ connectors: { ...st.connectors, [agent]: rows } }));
+        }
+      } catch {
+        set((st) => ({
+          connectors: { ...st.connectors, [agent]: undefined },
+          connectorErrors: { ...st.connectorErrors, [agent]: true },
+        }));
+      } finally {
+        set({ connectorBusy: null });
+      }
+    },
     loadMcp: async () => {
-      if (get().mcpBusy || get().scope.agent !== 'claude' || get().scope.project !== '*') return;
+      if (get().mcpBusy || get().connectorBusy || get().scope.agent !== 'claude' || get().scope.project !== '*') return;
       set({ mcpBusy: true, mcpError: null });
       try {
-        set({ mcp: await api.mcpStatus(), mcpIndividual: {} });
+        const mcp = await api.mcpStatus();
+        if (get().settings.excludedAgents?.includes("claude")) return;
+        set((s) => ({
+          mcp, mcpIndividual: {},
+          connectors: { ...s.connectors, claude: mcp.servers.filter((row) => row.claudeAi) },
+          connectorErrors: { ...s.connectorErrors, claude: false },
+        }));
       } catch (e) {
         set({ mcpError: errorText(e) });
       } finally {
@@ -677,6 +709,7 @@ export const useStore = create<State>((set, get) => {
       await api.saveSettings(settings);
       const resumed = get().settings.pauseUsage && !settings.pauseUsage;
       set(settings.pauseUsage ? { settings, usage: null, mcpUsage: null } : { settings });
+      if (agentsChanged) set({ connectors: {}, connectorErrors: {}, mcp: null });
       if (projectsChanged || agentsChanged) await get().refresh({ check: false });
       else if (resumed) await get().loadUsage();
     },

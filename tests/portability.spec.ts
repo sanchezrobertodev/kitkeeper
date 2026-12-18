@@ -21,7 +21,7 @@ const send = async (page: Page, data: Setup) => page.locator('input[type="file"]
 
 test("MCP browsing is passive and a Claude test leaves namesakes unchecked", async ({ page }) => {
   await start(page);
-  await page.getByText("MCP", { exact: true }).first().click();
+  await page.getByText("Integrations", { exact: true }).first().click();
   const picker = page.getByRole("combobox", { name: "Agents" });
   await expect(page.getByRole("button", { name: "Test connection to rea" })).toBeVisible();
   await picker.selectOption("all");
@@ -112,14 +112,14 @@ test("Restoring scan preferences requires explicit review and does not run insta
 });
 test("An individual plugin check works before any full Claude report", async ({ page }) => {
   await start(page);
-  await page.getByText("MCP", { exact: true }).first().click();
+  await page.getByText("Integrations", { exact: true }).first().click();
   const row = page.getByRole("listitem").filter({ has: page.getByText("plugin-notes", { exact: true }) });
   await row.getByRole("button", { name: "Test connection to plugin-notes" }).click();
   await expect(row.getByText("Connected", {exact:true})).toBeVisible();
   await page.getByRole("combobox", { name: "Agents" }).selectOption("all");
   await expect(row.getByText("Connected", {exact:true})).toBeVisible();
   await page.getByText("Library", { exact: true }).first().click();
-  await page.getByText("MCP", { exact: true }).first().click();
+  await page.getByText("Integrations", { exact: true }).first().click();
   await expect(row.getByText("Connected", {exact:true})).toBeVisible();
   expect(await calls(page)).toEqual(["plugin:atlas-engineering-workflows:plugin-notes"]);
 });
@@ -128,7 +128,7 @@ test("Library storage filters do not hide plugin MCP servers", async ({ page }) 
   const storage = page.getByRole("combobox", { name: "Storage" });
   for (const value of ["shared", "copies"]) {
     await storage.selectOption(value);
-    await page.getByText("MCP", { exact: true }).first().click();
+    await page.getByText("Integrations", { exact: true }).first().click();
     await expect(page.getByRole("button", {name:"Test connection to plugin-notes"})).toBeVisible();
     await page.getByText("Library", { exact: true }).first().click();
     await expect(storage).toHaveValue(value);

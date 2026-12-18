@@ -6,6 +6,10 @@ Each version's section is also its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+### Added
+
+- The MCP page is now **Integrations**. Filter local, remote and plugin MCP servers, or load Claude.ai connectors and accessible Codex apps on request.
+
 ## [1.0.0] - 2026-12-13
 
 Kitkeeper 1.0 brings Claude Code, Claude Desktop and Codex into one Library. Cursor support is **Beta** and has been tested with sample folders only.

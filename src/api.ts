@@ -18,6 +18,7 @@ import type {
   LogArea,
   LogEntry,
   LogLevel,
+  ConnectorAgent,
   McpCheck,
   McpReport,
   McpScope,
@@ -53,6 +54,7 @@ const tauriApi = {
   mcpStatus: () => invoke<McpReport>("mcp_status"),
   /** The servers in `.claude.json`, unchecked; milliseconds. */
   codexMcpStatus: () => invoke<McpServer[] | null>("codex_mcp_status"),
+  listConnectors: (agent: ConnectorAgent) => invoke<McpServer[]>("list_connectors", { agent }),
   mcpConfigured: () => invoke<McpServer[]>("mcp_configured"),
   mcpCheck: (name: string, scope: McpScope | null, folder: string | null) => invoke<McpCheck>("mcp_check", { name, scope, folder }),
   /** `claude mcp remove` for a server you added, in its folder. */

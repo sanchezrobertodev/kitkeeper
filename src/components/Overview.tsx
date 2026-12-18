@@ -312,7 +312,7 @@ export function Overview() {
         )}
 
         <Stat
-          title={t("overview.mcp")}
+          title={t("rail.mcp")}
           icon={Server}
           value={mcp ? problems.length || mcp.servers.length : mcpBusy ? spinner : "–"}
           tone={problems.length ? "text-danger" : undefined}

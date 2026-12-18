@@ -519,6 +519,21 @@ export const mockApi = {
       ].filter((x) => !mockRemoved.has(`${x.name}|${x.folder ?? ""}`)),
     };
   },
+  listConnectors: async (agent: "claude" | "codex"): Promise<McpServer[]> => {
+    mcpCalls.push("connectors:" + agent);
+    await wait(250);
+    const fixture = new URLSearchParams(location.search).get("connectors");
+    if (fixture === "error") throw new Error("Private diagnostic");
+    if (fixture === "empty") return [];
+    const row = { agent, target: null, transport: null, plugin: null, scope: null, folder: null, reason: null };
+    return agent === "codex" ? [
+      { ...row, source: "codex-app", appId: "docs", name: "Google Drive", claudeAi: false, state: "available" },
+      { ...row, source: "codex-app", appId: "issues", name: "Linear", claudeAi: false, state: "available", disabled: true },
+    ] : [
+      { ...row, source: "claude.ai", name: "Google Drive", claudeAi: true, state: "connected" },
+      { ...row, source: "claude.ai", name: "Atlassian", claudeAi: true, state: "needsAuth" },
+    ];
+  },
   codexMcpStatus: async (): Promise<McpServer[]> => {
     mcpCalls.push("codex");
     return [{ agent: "codex", source: ".codex/config.toml", scope: "user", folder: null,
@@ -536,7 +551,7 @@ export const mockApi = {
       ] as const
     )
       .filter(([name, , , folder]) => !mockRemoved.has(`${name}|${folder ?? ""}`))
-      .map(([name, target, scope, folder]): McpServer => ({ plugin: null, claudeAi: false, name, target, transport: null, state: "checking", reason: null, scope, folder, source: scope === "project" ? ".mcp.json" : ".claude.json" })),
+      .map(([name, target, scope, folder]): McpServer => ({ plugin: null, claudeAi: false, name, target, transport: name === "tracker" ? "SSE" : null, state: "checking", reason: null, scope, folder, source: scope === "project" ? ".mcp.json" : ".claude.json" })),
     ...(["codex", "cursor"] as const).map((agent): McpServer => ({ agent, source: agent === "codex" ? ".codex/config.toml" : ".cursor/mcp.json",
       project: agent === "codex" ? null : "/work/web", folder: agent === "codex" ? null : "/work/web", scope: agent === "codex" ? "user" : "project",
       target: "demo.example.com", transport: "HTTP", name: "rea", plugin: null, claudeAi: false, state: "checking", reason: null })),
