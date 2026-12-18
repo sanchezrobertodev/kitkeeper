@@ -225,6 +225,7 @@ export function Overview() {
   const notice = useUsageNotice();
   const mcp = useStore((s) => s.mcp);
   const mcpBusy = useStore((s) => s.mcpBusy);
+  const connectors = useStore((s) => s.connectors.claude);
   const busy = useStore((s) => s.busy);
   const checkedAt = useStore((s) => s.checkedAt);
   const browse = useStore((s) => s.browse);
@@ -325,8 +326,11 @@ export function Overview() {
                 ? t("overview.mcpAttention", { count: problems.length, total: mcp.servers.length })
                 : t("overview.mcpConnected", { count: mcp.servers.length })
           }
-          detail={problems.length > 0 && [...new Set(problems.map((s) => t(mcpMeta[s.state].label)))].join(" · ")}
-          onOpen={() => setScreen("mcp")}
+          detail={[
+            ...new Set(problems.map((s) => t(mcpMeta[s.state].label))),
+            connectors && `${t("integrations.connectors")} · ${connectors.length}`,
+          ].filter(Boolean).join(" · ")}
+          onOpen={() => { useStore.getState().setMcpQuery(""); setScreen("mcp"); }}
         />
 
         {withIssues.length ? (

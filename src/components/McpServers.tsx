@@ -116,13 +116,13 @@ function ServerRow({ server: s, onMenu }: { server: McpServer; onMenu: ((x: numb
       const r = await api.mcpCheck(fullName(s), s.scope ?? null, s.folder ?? null);
       const { mcp, setMcp, scannedAt } = useStore.getState();
       if (scannedAt !== scanned || (s.claudeAi && useStore.getState().connectors.claude !== connectors.claude)) return;
-      if (mcp) setMcp({ ...mcp, servers: mcp.servers.map((x) => (sameServer(x, s) ? { ...x, ...r } : x)) });
       if (s.claudeAi) {
         useStore.setState((st) => ({ connectors: {
           ...st.connectors, claude: st.connectors.claude?.map((x) => sameServer(x, s) ? { ...x, ...r } : x),
         } }));
         return;
       }
+      if (mcp) setMcp({ ...mcp, servers: mcp.servers.map((x) => (sameServer(x, s) ? { ...x, ...r } : x)) });
       // A plugin can be present only in the inventory, before any full report exists.
       useStore.setState((st) => ({ mcpIndividual: { ...st.mcpIndividual, [rowKey(s)]: r } }));
     } catch (e) {
@@ -400,8 +400,7 @@ export function McpServers() {
     (skip === "source" || !sourcesOn.length || sourcesOn.includes(sourceOf(s))) &&
     (skip === "scope" || !scopesOn.length || (!!s.scope && scopesOn.includes(s.scope))) &&
     matches(s);
-  // Claude's full health check also returns connectors. Use only the latest account snapshot.
-  const all = [...accountRows, ...(servers ?? []).filter((s) => !isConnector(s))]
+  const all = [...accountRows, ...(servers ?? [])]
     .sort((a, b) => mcpMeta[statusOf(a)].order - mcpMeta[statusOf(b)].order || a.name.localeCompare(b.name) || (a.folder ?? "").localeCompare(b.folder ?? ""));
   const count = (skip: Skip, test: (s: McpServer) => boolean) => all.filter((s) => keep(s, skip) && test(s)).length;
   const stateOpts = [...new Set([...states, ...all.map(statusOf)])]

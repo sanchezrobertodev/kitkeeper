@@ -52,7 +52,7 @@ const tauriApi = {
   openProjectPage: (page: ProjectPage) => invoke<void>("open_project_page", { page }),
   /** Connects to every MCP server through `claude mcp list`; as slow as the slowest server. */
   mcpStatus: () => invoke<McpReport>("mcp_status"),
-  /** The servers in `.claude.json`, unchecked; milliseconds. */
+  /** Explicitly test personal servers using the Codex CLI. */
   codexMcpStatus: () => invoke<McpServer[] | null>("codex_mcp_status"),
   listConnectors: (agent: ConnectorAgent) => invoke<McpServer[]>("list_connectors", { agent }),
   mcpConfigured: () => invoke<McpServer[]>("mcp_configured"),

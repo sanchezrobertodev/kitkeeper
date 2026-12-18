@@ -66,7 +66,9 @@ test("Claude Desktop shares the Code account report without duplicate rows or se
   await expect(section.getByText("Google Drive")).toHaveCount(0);
   await page.getByRole("searchbox").fill("claude.ai");
   await expect(rows).toHaveCount(2);
-  await page.getByRole("searchbox").clear();
+  await button(page, "Overview").click();
+  await page.getByRole("button", { name: /^Integrations .*Connectors · 2/i }).click();
+  await expect(page.getByRole("searchbox")).toHaveValue("");
   await agent(page, "desktop");
   await expect(section.getByText("Claude Docs")).toHaveCount(1);
   await agent(page, "codex");

@@ -419,7 +419,9 @@ export const useStore = create<State>((set, get) => {
         const mcp = await api.mcpStatus();
         if (get().settings.excludedAgents?.includes("claude")) return;
         set((s) => ({
-          mcp, mcpIndividual: {},
+          // A later connector refresh replaces the account snapshot independently of server health.
+          mcp: { ...mcp, servers: mcp.servers.filter((row) => !row.claudeAi) },
+          mcpIndividual: {},
           connectors: { ...s.connectors, claude: mcp.servers.filter((row) => row.claudeAi) },
           connectorErrors: { ...s.connectorErrors, claude: false },
         }));
