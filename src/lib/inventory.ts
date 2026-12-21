@@ -108,10 +108,16 @@ export function projectInventory(raw: Item[], inventory: Inventory | undefined, 
   }
   if (scope.agent !== "claude" && scope.agent !== "desktop") {
     for (const install of installs) {
-      const [binding] = activeBindings(install, scope);
+      const bindings = activeBindings(install, scope);
+      const [binding] = bindings;
       if (binding) {
         const original = binding.itemId && byRaw.get(binding.itemId);
-        rows.push({ ...readOnlyItem(install, binding), desktopCode: desktop, issues: original ? original.issues : [],
+        const issues = original ? [...original.issues] : [];
+        if (bindings.some((b) => b.agent === "codex" && b.incomplete)) {
+          issues.push({ code: "codex-metadata", message: "Codex requires name and description in SKILL.md." });
+        }
+        rows.push({ ...readOnlyItem(install, binding), desktopCode: desktop, issues,
+          cursorIncomplete: bindings.some((b) => b.agent === "cursor" && b.incomplete),
           updatedAt: original ? original.updatedAt : null, installedAt: original ? original.installedAt : null });
       }
     }

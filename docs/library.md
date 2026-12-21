@@ -29,13 +29,15 @@ In **Settings → Appearance**, choose a language, theme, and filter placement. 
 
 ![Library in light mode with a saved favorite](screenshot-light.png)
 
-## Context cost and usage
+## Skill checks and listing estimates
 
-- **Context cost** estimates the tokens an item adds to every session: the names and descriptions of its skills, commands and agents, which Claude Code always sends. It counts about 4 characters per token, so treat it as a rough guide. MCP tool definitions and hook output can't be known without running them, so they aren't counted. The total is in the window title.
+- **Claude Code** uses the folder name when the skill omits `name` and can use the first nonempty Markdown line when it omits `description`. Kitkeeper checks the combined length of `description` and `when_to_use` against the personal `skillListingMaxDescChars` setting or the default of 1,536 characters. A long entry may be shortened. [Claude Code skill behavior](https://code.claude.com/docs/en/skills)
+- **Codex** needs a nonempty `name` and `description` in the YAML front matter. A shared folder can pass Claude’s checks and still need attention in Codex. Restart Codex after changing a personal skill switch or undoing a change. [Codex skills](https://developers.openai.com/codex/skills/)
+- **Estimated listing size** approximates tokens from local skill, command and agent names and descriptions at roughly four characters per token. Claude can shorten entries or omit descriptions to fit a session’s budget. This estimate excludes MCP tools and hooks. Actual context use and savings vary.
 - **Usage** counts skill, command, agent and plugin MCP calls in your session transcripts (`~/.claude/projects/**/*.jsonl`). The first count reads them all in the background; after that, only what was added since. The counts are cached in the app data folder. The code that reads them makes no network requests: your transcripts never leave your PC.
-- **History coverage** is shown in Settings. Unused suggestions require a transcript dated at least 29 days ago, some activity within the 30-day window and no read errors. You can pause indexing, clear the local index or rebuild it. Clearing leaves transcripts intact. Indexing resumes on the next scan unless paused.
+- **History coverage** appears in Settings. Activity-based suggestions require a transcript at least 29 days old, some activity in the last 30 days and no read errors. Pausing or clearing indexing leaves transcripts intact. Indexing resumes on the next scan unless paused.
 - **Possible duplicates** finds possible matches by name and description. In the skill details, choose **Compare files** to check the full contents of both folders, including scripts and references. The shortcut to uninstall a matching copy appears only after a successful comparison and still asks for confirmation.
-- **Unused** means a plugin that is on and had no uses in 30 days, or (in Clean Up and the Library's Unused filter) a skill you installed yourself that loads in every session and had none. Anything installed less than 30 days ago isn't judged yet; for a skill you made yourself, that's its folder's creation date. Plugins with hooks (mods included), org-managed plugins and built-in plugins never count as unused: hooks don't show up in transcripts, and the other two can't be uninstalled.
+- **No observed use** means no recorded calls in the available Claude Code history for the last 30 days. Other sessions and other clients may use these items. Kitkeeper excludes known shared skill folders, synced downloads, recent installs and plugins with hooks from these suggestions. Check which agents use a folder before removing it.
 
 ## Uninstalling
 

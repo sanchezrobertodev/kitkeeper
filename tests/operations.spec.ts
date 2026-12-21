@@ -12,6 +12,7 @@ test("Preview, cancel, apply and undo a Codex preference", async ({ page }) => {
   const dialog = page.getByRole("dialog");
   await page.getByText("Disable in Codex").click();
   await expect(dialog.getByText("~/.agents/skills/docs/SKILL.md")).toBeVisible();
+  await expect(dialog.getByText(/Restart Codex/)).toBeVisible();
   await capture(page, "toggle-preview");
   await page.keyboard.press("Enter");
   await dialog.getByText("Cancel").click();
