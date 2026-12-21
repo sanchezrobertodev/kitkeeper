@@ -302,8 +302,9 @@ export interface CatalogContents {
 
 // Mirrors src-tauri/src/mcp.rs.
 
-/** `checking`: read from the config, not checked yet. */
-export type McpState = "connected" | "needsAuth" | "failed" | "notConfigured" | "pending" | "unknown" | "checking";
+export type ConnectorAgent = "claude" | "codex";
+/** `checking` is an untested server. `available` means the account has access to a Codex app. */
+export type McpState = "available" | "connected" | "needsAuth" | "failed" | "notConfigured" | "pending" | "disabled" | "rejected" | "unknown" | "checking";
 
 export interface McpServer {
   agent?: Agent;
@@ -312,6 +313,8 @@ export interface McpServer {
   disabled?: boolean;
   /** The plugin that ships it. */
   plugin: string | null;
+  /** Stable identity for a Codex app, even when display names collide. */
+  appId?: string;
   /** A claude.ai connector. */
   claudeAi: boolean;
   name: string;

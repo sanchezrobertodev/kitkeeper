@@ -1,4 +1,4 @@
-import { BrushCleaning, Compass, LayoutDashboard, LibraryBig, Monitor, Moon, Server, Settings, Sun } from "lucide-react";
+import { BrushCleaning, Compass, LayoutDashboard, LibraryBig, Monitor, Moon, PlugZap, Settings, Sun } from "lucide-react";
 import { type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
 import type { Theme } from "../lib/prefs";
@@ -10,14 +10,14 @@ const screens: { id: Screen; label: TKey; icon: typeof LibraryBig }[] = [
   { id: "library", label: "rail.library", icon: LibraryBig },
   { id: "discover", label: "rail.discover", icon: Compass },
   { id: "cleanup", label: "rail.cleanup", icon: BrushCleaning },
-  { id: "mcp", label: "rail.mcp", icon: Server },
+  { id: "mcp", label: "rail.mcp", icon: PlugZap },
 ];
 
 const nextTheme: Record<Theme, Theme> = { system: "light", light: "dark", dark: "system" };
 const themeIcon = { system: Monitor, light: Sun, dark: Moon };
 
 const itemCls =
-  "flex w-16 flex-col items-center gap-1 rounded-[10px] px-1 py-2 text-[11px] font-medium transition-colors duration-150";
+  "flex w-[72px] flex-col items-center gap-1 rounded-[10px] px-1 py-2 text-[11px] font-medium transition-colors duration-150";
 const idleCls = "text-muted hover:bg-surface-hover hover:text-fg";
 
 export function Rail() {
@@ -58,7 +58,7 @@ export function Rail() {
           className={nav(id)}
         >
           <Icon aria-hidden className="size-5" />
-          {t(label)}
+          <span className={cx("text-center", t(label).length > 12 && "text-[10px]")}>{t(label)}</span>
         </button>
       ))}
       <div className="mt-auto flex flex-col items-center gap-1.5">

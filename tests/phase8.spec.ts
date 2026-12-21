@@ -67,7 +67,7 @@ test("Clean Up shows scoped icons and preserves names at minimum window width", 
 });
 
 test("Desktop servers include shared Code config and Codex tests require confirmation", async ({ page }) => {
-  await nav(page, "MCP");
+  await nav(page, "Integrations");
   await agent(page, "desktop");
   await expect(page.getByText("desktop-files")).toBeVisible();
   await expect(page.getByText("rea", {exact:true})).toHaveCount(1);
