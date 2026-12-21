@@ -102,7 +102,7 @@ test("Filters follow inventory status and columns explain missing data", async (
   await expect(rows(page).first()).toContainText("web-only");
   await filters.getByRole("button", { name: "Clear 1" }).click();
   await filters.getByRole("button", { name: "More filters" }).click();
-  await expect(page.getByRole("menuitemcheckbox", {name:/Unused/})).toHaveCount(0);
+  await expect(page.getByRole("menuitemcheckbox", {name:/No observed use/})).toHaveCount(0);
   await page.getByRole("menuitemcheckbox", {name:/Has issues/}).click();
   await page.keyboard.press("Escape");
   await expect(rows(page)).toHaveCount(1);

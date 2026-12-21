@@ -234,7 +234,7 @@ export function AgentDashboard() {
       flag(item, "agents.disabled");
     }
     if (install && (names.get(install.name)?.size ?? 0) > 1) flag(item, "agents.copies");
-    if (install?.incomplete) flag(item, "agents.incomplete");
+    if (item.cursorIncomplete) flag(item, "agents.incomplete");
     for (const issue of item.issues) flag(item, `healthShort.${issue.code}`);
   }
   const diagnostics = inventory?.diagnostics.filter((d) => {

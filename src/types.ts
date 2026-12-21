@@ -22,6 +22,7 @@ export interface Child {
 
 export type Agent = "claude" | "codex" | "cursor";
 export interface Binding {
+  incomplete?: boolean;
   agent: Agent;
   client: "code" | "codex" | "cursor";
   path: string;
@@ -31,7 +32,6 @@ export interface Binding {
   observation: { at: number; result: "found" | "disabled" | "unknown"; coverage: "disk" };
 }
 export interface Installation {
-  incomplete?: boolean;
   id: string;
   name: string;
   description: string | null;
@@ -48,6 +48,7 @@ export interface Inventory {
 export type DiskState = Binding["observation"]["result"] | "mixed";
 
 export interface Item {
+  cursorIncomplete?: boolean;
   diskState?: DiskState;
   desktopCode?: boolean;
   installation?: Installation;
@@ -92,6 +93,7 @@ export interface Cost {
 
 export interface Issue {
   code:
+    | "codex-metadata"
     | "no-frontmatter"
     | "bad-frontmatter"
     | "no-description"

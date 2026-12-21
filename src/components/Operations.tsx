@@ -28,6 +28,8 @@ export function PreviewDialog({ plan, onApply, onClose }: { plan: Preview; onApp
         {r.path && <code className="block break-all text-xs">{r.path}</code>}
         {(r.version || r.next) && <p className="break-all font-mono text-xs">{r.version ?? "—"} → {r.next ?? "—"}</p>}
         <p className="text-xs text-muted">{r.effect === "scan" ? t("portable.scans") : t(`plan.${r.effect}`)}</p>
+        {(r.effect === "toggle" || r.effect === "undo") && r.clients.includes("codex") &&
+          <p className="text-xs text-warn">{t("plan.codexRestart")}</p>}
         {r.archive && <p className="break-all text-xs text-muted">{t("plan.archive")} · {r.archive}</p>}
         {r.deleteData && <p className="text-xs text-danger">{t("plan.data")}</p>}
       </li>)}
