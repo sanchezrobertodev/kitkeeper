@@ -49,8 +49,9 @@ export const loginCommand = (s: McpServer) => {
 };
 const recheckable: McpState[] = ["checking", "connected", "failed", "needsAuth", "notConfigured", "unknown"];
 const isConnector = (s: McpServer) => s.claudeAi || !!s.appId;
-const isProblem = (s: McpServer) => !s.disabled && !["connected", "available", "checking"].includes(s.state);
-type Status = McpState | "disabled";
+export const isInactive = (s: McpServer) => !!s.disabled || s.state === "disabled" || s.state === "rejected";
+export const isProblem = (s: McpServer) => !isInactive(s) && !["connected", "available", "checking"].includes(s.state);
+type Status = McpState;
 const statusOf = (s: McpServer): Status => s.disabled ? "disabled" : s.state;
 
 const sources = {
@@ -102,7 +103,7 @@ function ServerRow({ server: s, onMenu }: { server: McpServer; onMenu: ((x: numb
   const items = useStore((st) => st.raw);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canTest = useStore((st) => st.scope.agent === "claude" && !st.mcpBusy && !st.connectorBusy) && clientOf(s) === "claude";
+  const canTest = useStore((st) => st.scope.agent === "claude" && !st.mcpBusy && !st.connectorBusy) && clientOf(s) === "claude" && !isInactive(s);
   const key = usageKey(s);
   const u = key && usage ? usage[key] : undefined;
   const used = !key || !usage ? null : u?.lastUsed ? `${t("detail.uses", { count: u.uses, uses: u.uses })} · ${t("cleanup.lastUsed", { time: relativeTime(u.lastUsed) })}` : t("detail.noUses");
@@ -229,6 +230,7 @@ export const mcpMeta: Record<Status, { label: TKey; icon: typeof CircleCheck; cl
   connected: { label: "mcp.state.connected", icon: CircleCheck, cls: "text-accent bg-accent/10 border-accent/30", order: 5 },
   available: { label: "integrations.available", icon: CircleCheck, cls: "text-accent bg-accent/10 border-accent/30", order: 5 },
   disabled: { label: "mcp.off", icon: PowerOff, cls: "text-muted bg-surface-2 border-border", order: 7 },
+  rejected: { label: "mcp.state.rejected", icon: PowerOff, cls: "text-muted bg-surface-2 border-border", order: 8 },
   checking: { label: "mcp.notChecked", icon: CircleDashed, cls: "text-muted bg-surface-2 border-border", order: 6 },
 };
 
@@ -257,6 +259,26 @@ function Empty({ icon: Icon, title, hint, children }: { icon: typeof Server; tit
 type View = "all" | "problems";
 type MenuEntry = { label: string; icon: typeof Puzzle; danger?: boolean; act: () => void };
 type Skip = "view" | "state" | "source" | "scope";
+
+export function TestClaudeServers() {
+  const t = useT();
+  const [ask, setAsk] = useState(false);
+  const busy = useStore((s) => s.mcpBusy);
+  const blocked = useStore((s) => !!s.connectorBusy || s.scope.project !== "*" || s.scope.agent !== "claude");
+  const load = useStore((s) => s.loadMcp);
+  return <>
+    <Button size="sm" disabled={busy || blocked} onClick={() => setAsk(true)}>
+      {busy ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : <RefreshCw aria-hidden className="size-3.5" />}
+      {busy ? t("mcp.checking") : t("mcp.allClaude")}
+    </Button>
+    {ask && <Modal title={t("mcp.allClaude")} onClose={() => setAsk(false)} footer={<>
+      <Button data-autofocus onClick={() => setAsk(false)}>{t("common.cancel")}</Button>
+      <Button disabled={busy || blocked} onClick={() => { setAsk(false); void load(); }}>{t("mcp.allClaude")}</Button>
+    </>}>
+      <p className="text-sm text-muted">{t("mcp.runsList")}</p>
+    </Modal>}
+  </>;
+}
 
 function ConnectorBar({ agent }: { agent: "claude" | "codex" }) {
   const t = useT();
@@ -306,7 +328,6 @@ export function McpServers() {
   const setQuery = useStore((s) => s.setMcpQuery);
   const busy = useStore((s) => s.mcpBusy);
   const error = useStore((s) => s.mcpError);
-  const load = useStore((s) => s.loadMcp);
   // Skill storage filters in Library do not describe MCP servers.
   const items = useStore((s) => s.raw);
   const confirm = useStore((s) => s.confirm);
@@ -506,10 +527,7 @@ export function McpServers() {
             {scope.agent === "codex" && personal.length > 0 && <Button size="sm" disabled={busy || discovering} onClick={() => setAskCodex(true)}>
               <RefreshCw aria-hidden className="size-3.5" />{t(busy ? "mcp.checking" : "mcp.codex")}
             </Button>}
-            {allowBatch && <Button size="sm" title={t("mcp.runsList")} disabled={busy || discovering} onClick={() => void load()}>
-              {busy ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : <RefreshCw aria-hidden className="size-3.5" />}
-              {busy ? t("mcp.checking") : t("mcp.allClaude")}
-            </Button>}
+            {allowBatch && <TestClaudeServers />}
           </div>
           {(provider === "claude" || provider === "codex") && <ConnectorBar key={provider} agent={provider} />}
           {provider === "all" && <p className="border-b border-border px-4 py-2 text-xs text-muted">{t("integrations.choose")}</p>}

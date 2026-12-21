@@ -56,12 +56,13 @@ test("Claude Desktop shares the Code account report without duplicate rows or se
   const rows = section.getByRole("listitem");
   await expect(rows.filter({ hasText: "Atlassian" })).toContainText("Needs sign-in");
   await expect(rows.filter({ hasText: "Atlassian" }).getByRole("button")).toHaveCount(0);
+  await expect(section.getByText(/Reported by Claude Code.*Desktop may/)).toBeVisible();
   await capture(page, "desktop-integrations");
   await agent(page, "claude");
   await expect(section.getByText("Google Drive")).toHaveCount(1);
   await expect(button(page, "Test connection to Atlassian")).toBeVisible();
   await expect(section.getByText('claude mcp login "claude.ai Atlassian"')).toBeVisible();
-  await button(page, "Test all Claude servers").click();
+  await discover(page, "Test all Claude servers");
   await expect(section.getByText("Claude Docs")).toHaveCount(1);
   await expect(section.getByText("Google Drive")).toHaveCount(0);
   await page.getByRole("searchbox").fill("claude.ai");
@@ -82,6 +83,32 @@ test("Claude Desktop shares the Code account report without duplicate rows or se
   await capture(page, "account-connectors");
   await expect(rows.getByRole("button")).toHaveCount(0);
   expect(await calls(page)).toEqual(["connectors:claude", "all", "connectors:codex"]);
+});
+
+test("Claude batch checks require consent from both entry points and preserve policy decisions", async ({ page }) => {
+  await open(page);
+  const testAll = "Test all Claude servers";
+  await button(page, "Clean Up").click();
+  await button(page, testAll).click();
+  await expect(page.getByRole("dialog")).toContainText("refresh account connectors");
+  await button(page, "Cancel").click();
+  expect(await calls(page)).toEqual([]);
+  await button(page, "Integrations").click();
+  await discover(page, testAll);
+  const rows = page.getByRole("region", { name: "Integrations" }).getByRole("listitem");
+  const blocked = rows.filter({ hasText: /Rejected|Disabled/ });
+  await expect(blocked).toHaveCount(2);
+  await expect(blocked.getByRole("button", { name: /Test connection/ })).toHaveCount(0);
+  await blocked.filter({ hasText: "Rejected" }).click({ button: "right" });
+  await page.getByText("Remove server", { exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("claude mcp logout");
+  await capture(page, "remote-removal");
+  await button(page, "Cancel").click();
+  await page.getByRole("radio", { name: /Problems/ }).click();
+  await expect(blocked).toHaveCount(0);
+  await button(page, "Overview").click();
+  await expect(page.getByText(/Disabled or rejected · 2/)).toBeVisible();
+  expect(await calls(page)).toEqual(["all"]);
 });
 
 for (const result of ["empty", "error"]) {

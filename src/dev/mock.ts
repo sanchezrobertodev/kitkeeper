@@ -513,6 +513,8 @@ export const mockApi = {
         s("data", "definite", "api.definite.app", "HTTP", "failed", "MCP endpoint not found at api.definite.app. Check the URL in your MCP config."),
         s("pdf-viewer", "pdf", "npx", null, "connected"),
         { ...s(null, "rea", "node", null, "connected"), scope: "user" as const },
+        { ...s(null, "archive", "node", null, "disabled"), scope: "local" as const, folder: "~/Dev/my-app" },
+        { ...s(null, "calendar", "calendar.example.com", "HTTP", "rejected"), scope: "project" as const, folder: "D:/work/shop" },
         { ...s(null, "blender", "uvx", null, "pending"), scope: "local" as const, folder: "~" },
         { ...s(null, "notes-db", "node", null, "connected"), scope: "local" as const, folder: "~/Dev/my-app" },
         { ...s(null, "tracker", "tracker.example.com", "SSE", "needsAuth"), scope: "project" as const, folder: "D:/work/shop" },
@@ -547,6 +549,8 @@ export const mockApi = {
         ["rea", "node", "user", null],
         ["blender", "uvx", "local", "~"],
         ["notes-db", "node", "local", "~/Dev/my-app"],
+        ["archive", "node", "local", "~/Dev/my-app"],
+        ["calendar", "calendar.example.com", "project", "D:/work/shop"],
         ["tracker", "tracker.example.com", "project", "D:/work/shop"],
       ] as const
     )

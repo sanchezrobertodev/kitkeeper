@@ -304,7 +304,7 @@ export interface CatalogContents {
 
 export type ConnectorAgent = "claude" | "codex";
 /** `checking` is an untested server. `available` means the account has access to a Codex app. */
-export type McpState = "available" | "connected" | "needsAuth" | "failed" | "notConfigured" | "pending" | "unknown" | "checking";
+export type McpState = "available" | "connected" | "needsAuth" | "failed" | "notConfigured" | "pending" | "disabled" | "rejected" | "unknown" | "checking";
 
 export interface McpServer {
   agent?: Agent;

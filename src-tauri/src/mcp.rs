@@ -26,6 +26,8 @@ pub enum McpState {
     Failed,
     NotConfigured,
     Pending,
+    Rejected,
+    Disabled,
     Unknown,
     /// Read from the config, not checked yet.
     Checking,
@@ -331,11 +333,21 @@ fn codex_state(name: &str, results: &[Value]) -> McpState {
     if matches.next().is_some() {
         return McpState::Unknown;
     }
+    // An explicit runtime result wins over cached catalogs. Without a thread,
+    // runtimeStatus may be null even after a successful initialization.
+    match row["runtimeStatus"].as_str() {
+        Some("connected") => return McpState::Connected,
+        Some("authenticationRequired") => return McpState::NeedsAuth,
+        Some("disabled") => return McpState::Disabled,
+        Some("failed") => return McpState::Failed,
+        Some(_) => return McpState::Unknown,
+        None => {}
+    }
     if row["authStatus"] == "notLoggedIn" {
         McpState::NeedsAuth
     } else if !row["toolsError"].is_null() {
         McpState::Failed
-    } else if row["serverInfo"].is_object() || row["tools"].as_object().is_some_and(|m| !m.is_empty()) {
+    } else if row["serverInfo"].is_object() {
         McpState::Connected
     } else {
         McpState::Unknown
@@ -358,6 +370,24 @@ pub(crate) async fn check_codex() -> Option<Vec<McpServer>> {
         row.state = codex_state(&row.name, &results);
     }
     Some(rows)
+}
+
+#[test]
+fn runtime_status_takes_priority_over_cached_tools() {
+    for (status, expected) in [
+        ("disabled", McpState::Disabled),
+        ("authenticationRequired", McpState::NeedsAuth),
+        ("failed", McpState::Failed),
+        ("connected", McpState::Connected),
+        ("starting", McpState::Unknown),
+        ("cancelled", McpState::Unknown),
+        ("notStarted", McpState::Unknown),
+    ] {
+        let row = serde_json::json!({"name":"demo","runtimeStatus":status,"serverInfo":{},"tools":{"old":{}}});
+        assert_eq!(codex_state("demo", &[row]), expected);
+    }
+    let cached = serde_json::json!({"name":"demo","runtimeStatus":null,"tools":{"old":{}}});
+    assert_eq!(codex_state("demo", &[cached]), McpState::Unknown);
 }
 
 #[test]
@@ -718,7 +748,8 @@ fn server_name(name: &str) -> bool {
 pub fn parse_get(out: &str) -> Option<McpCheck> {
     let field = |name: &str| out.lines().find_map(|l| l.trim().strip_prefix(name)).map(str::trim);
     let rest = field("Status:")?;
-    let mut check = status_of(rest.split_once(' ').map_or(rest, |(_, s)| s));
+    // Some CLI versions omit the status icon.
+    let mut check = status_of(rest.trim_start_matches(|c: char| !c.is_alphanumeric()));
     if check.reason.is_none() {
         check.reason = field("Issue:").filter(|s| !s.is_empty()).map(hosts_only);
     }
@@ -734,9 +765,13 @@ fn status_of(text: &str) -> McpCheck {
     let lower = status.to_lowercase();
     let state = if lower.starts_with("connected") {
         McpState::Connected
+    } else if lower.starts_with("disabled") {
+        McpState::Disabled
+    } else if lower.starts_with("rejected") {
+        McpState::Rejected
     } else if lower.contains("auth") {
         McpState::NeedsAuth
-    } else if lower.starts_with("failed") {
+    } else if lower.starts_with("failed") || lower.starts_with("connection error") {
         McpState::Failed
     } else if lower.contains("not configured") {
         McpState::NotConfigured
@@ -843,6 +878,24 @@ blender: uvx blender-mcp - ⏸ Pending approval
         assert_eq!((s[7].plugin.as_deref(), s[7].name.as_str()), (None, "rea"));
         assert_eq!(s[7].target.as_deref(), Some("node"));
         assert_eq!(s[8].state, McpState::Pending);
+    }
+
+    #[test]
+    fn claude_policy_decisions_are_distinct_from_connection_errors() {
+        for (status, expected) in [
+            ("Disabled for this project (re-enable via /mcp)", McpState::Disabled),
+            ("Rejected (see disabledMcpjsonServers in settings)", McpState::Rejected),
+            ("Pending approval", McpState::Pending),
+            ("Connection error", McpState::Failed),
+            ("Unrecognized status", McpState::Unknown),
+        ] {
+            let rows = parse(&format!("example: node - ✘ {status}"));
+            assert_eq!(rows[0].state, expected);
+            for prefix in ["", "✘ "] {
+                let check = parse_get(&format!("  Status: {prefix}{status}")).unwrap();
+                assert_eq!(check.state, expected);
+            }
+        }
     }
 
     #[test]

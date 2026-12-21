@@ -18,7 +18,7 @@ import type { SortKey } from "../lib/prefs";
 import { updateSummary, useStore } from "../store";
 import type { Item, Kind } from "../types";
 import { Button, card } from "./ui";
-import { mcpMeta } from "./McpServers";
+import { isInactive, isProblem, mcpMeta } from "./McpServers";
 
 import { AgentCounts } from "./Agents";
 import { useUsageNotice } from "./UsageNotice";
@@ -276,7 +276,9 @@ export function Overview() {
   const withIssues = items.filter((i) => i.issues.length);
   const moved = items.filter((i) => i.status === "moved").length;
   const removed = items.filter((i) => i.status === "removed").length;
-  const problems = (mcp?.servers.filter((s) => s.state !== "connected") ?? []).sort((a, b) => mcpMeta[a.state].order - mcpMeta[b.state].order);
+  const active = mcp?.servers.filter((s) => !isInactive(s)) ?? [];
+  const problems = active.filter(isProblem).sort((a, b) => mcpMeta[a.state].order - mcpMeta[b.state].order);
+  const inactive = (mcp?.servers.length ?? 0) - active.length;
   // Updates and upstream changes are only known once a check has run since the last scan.
   const notChecked = { value: busy === "checking" ? spinner : "–", label: busy === "checking" ? t("toolbar.checking") : t("overview.notChecked") };
 
@@ -315,7 +317,7 @@ export function Overview() {
         <Stat
           title={t("rail.mcp")}
           icon={Server}
-          value={mcp ? problems.length || mcp.servers.length : mcpBusy ? spinner : "–"}
+          value={mcp ? problems.length || active.length : mcpBusy ? spinner : "–"}
           tone={problems.length ? "text-danger" : undefined}
           label={
             !mcp
@@ -323,11 +325,12 @@ export function Overview() {
                 ? t("mcp.checking")
                 : t("overview.notChecked")
               : problems.length
-                ? t("overview.mcpAttention", { count: problems.length, total: mcp.servers.length })
-                : t("overview.mcpConnected", { count: mcp.servers.length })
+                ? t("overview.mcpAttention", { count: problems.length, total: active.length })
+                : active.length ? t("overview.mcpConnected", { count: active.length }) : t("overview.noActiveServers")
           }
           detail={[
             ...new Set(problems.map((s) => t(mcpMeta[s.state].label))),
+            inactive > 0 && t("overview.inactiveServers", { total: inactive }),
             connectors && `${t("integrations.connectors")} · ${connectors.length}`,
           ].filter(Boolean).join(" · ")}
           onOpen={() => { useStore.getState().setMcpQuery(""); setScreen("mcp"); }}

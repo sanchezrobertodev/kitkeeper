@@ -154,7 +154,7 @@ pub async fn run_streaming(
 }
 
 pub(crate) async fn codex_mcp_status() -> Option<Vec<serde_json::Value>> {
-    codex_list("mcpServerStatus/list", serde_json::json!({})).await
+    codex_list("mcpServerStatus/list", serde_json::json!({"detail":"toolsAndAuthOnly"})).await
 }
 
 pub(crate) async fn codex_apps() -> Option<Vec<serde_json::Value>> {

@@ -23,6 +23,10 @@ Select Claude Code, Claude Desktop or Codex in **Integrations** and choose **Loa
 
 Kitkeeper keeps connector results in memory and excludes them from setup exports. If no connectors appear, check that the CLI is installed, signed in to the expected account and supports the listing command.
 
+Both Integrations and Clean Up ask before testing all Claude servers. This also refreshes the Claude Code connector report. Desktop delivers its own connectors separately, so the results may differ even with the same sign-in. Disabled and rejected servers stay out of problem counts when the CLI reports their state. A server missing from the CLI output has no verified status.
+
+Removing a remote server with Claude Code clears its local OAuth credentials and client registration. To request revocation at the provider where supported, use `claude mcp logout <name>` before removal. See [Claude MCP management](https://code.claude.com/docs/en/mcp).
+
 ## Moving a setup
 
 1. In **Settings → Agents**, choose **Export JSON** and a new file. Keep a separate private backup of files you need to recover.
