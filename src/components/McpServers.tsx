@@ -27,8 +27,9 @@ import { t, type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
 import { canToggle, relativeTime } from "../lib/format";
 import { clients, inScope } from "../lib/inventory";
+import { projectServers } from "../lib/projectServers";
 import { useStore } from "../store";
-import type { Item, McpScope, McpServer, McpState } from "../types";
+import type { Item, McpInventory, McpScope, McpServer, McpState } from "../types";
 import { Menu } from "./ContextMenu";
 import { Group, toggle } from "./FilterSidebar";
 import { Button, card, IconButton, Modal } from "./ui";
@@ -49,10 +50,10 @@ export const loginCommand = (s: McpServer) => {
 };
 const recheckable: McpState[] = ["checking", "connected", "failed", "needsAuth", "notConfigured", "unknown"];
 const isConnector = (s: McpServer) => s.claudeAi || !!s.appId;
-export const isInactive = (s: McpServer) => !!s.disabled || s.state === "disabled" || s.state === "rejected";
+export const isInactive = (s: McpServer) => !!s.disabled || !!s.projectState || s.state === "disabled" || s.state === "rejected";
 export const isProblem = (s: McpServer) => !isInactive(s) && !["connected", "available", "checking"].includes(s.state);
-type Status = McpState;
-const statusOf = (s: McpServer): Status => s.disabled ? "disabled" : s.state;
+type Status = McpState | NonNullable<McpServer["projectState"]>;
+const statusOf = (s: McpServer): Status => s.projectState ?? (s.disabled ? "disabled" : s.state);
 
 const sources = {
   local: { label: "integrations.local", icon: Server },
@@ -103,7 +104,7 @@ function ServerRow({ server: s, onMenu }: { server: McpServer; onMenu: ((x: numb
   const items = useStore((st) => st.raw);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canTest = useStore((st) => st.scope.agent === "claude" && !st.mcpBusy && !st.connectorBusy) && clientOf(s) === "claude" && !isInactive(s);
+  const canTest = useStore((st) => st.scope.agent === "claude" && !st.mcpBusy && !st.connectorBusy) && clientOf(s) === "claude" && !s.readOnly && !isInactive(s);
   const key = usageKey(s);
   const u = key && usage ? usage[key] : undefined;
   const used = !key || !usage ? null : u?.lastUsed ? `${t("detail.uses", { count: u.uses, uses: u.uses })} · ${t("cleanup.lastUsed", { time: relativeTime(u.lastUsed) })}` : t("detail.noUses");
@@ -171,6 +172,7 @@ function ServerRow({ server: s, onMenu }: { server: McpServer; onMenu: ((x: numb
         <p className="truncate text-[11px] text-muted">
           <AgentIcon agent={clientOf(s)} className="mr-1 size-3.5" />
           {clients[clientOf(s)]} · {!isConnector(s) && s.source && s.source !== "desktop-plugin" && <>{s.source} · </>}{from}
+          {s.readOnly && clientOf(s) === "claude" && <> · {t("mcp.fileOnly")}</>}
           {where && (
             <>
               {" · "}
@@ -231,6 +233,9 @@ export const mcpMeta: Record<Status, { label: TKey; icon: typeof CircleCheck; cl
   available: { label: "integrations.available", icon: CircleCheck, cls: "text-accent bg-accent/10 border-accent/30", order: 5 },
   disabled: { label: "mcp.off", icon: PowerOff, cls: "text-muted bg-surface-2 border-border", order: 7 },
   rejected: { label: "mcp.state.rejected", icon: PowerOff, cls: "text-muted bg-surface-2 border-border", order: 8 },
+  untrusted: { label: "mcp.untrusted", icon: PowerOff, cls: "text-muted bg-surface-2 border-border", order: 8 },
+  trustUnknown: { label: "mcp.trustUnknown", icon: CircleHelp, cls: "text-muted bg-surface-2 border-border", order: 8 },
+  overridden: { label: "mcp.overridden", icon: CircleDashed, cls: "text-muted bg-surface-2 border-border", order: 8 },
   checking: { label: "mcp.notChecked", icon: CircleDashed, cls: "text-muted bg-surface-2 border-border", order: 6 },
 };
 
@@ -320,6 +325,7 @@ export function McpServers() {
   const t = useT();
   const mcp = useStore((s) => s.mcp);
   const configured = useStore((s) => s.mcpConfigured);
+  const [metadata, setMetadata] = useState<Omit<McpInventory, "servers">>({ projects: [], warnings: [] });
   const connectors = useStore((s) => s.connectors);
   const discovering = useStore((s) => !!s.connectorBusy);
   const individual = useStore((s) => s.mcpIndividual);
@@ -373,8 +379,11 @@ export function McpServers() {
       for (const server of st.mcpConfigured ?? []) if (server.agent === "codex") delete checks[rowKey(server)];
       return { mcpConfigured: null, mcpError: null, mcpIndividual: checks };
     });
-    api.mcpConfigured().then((rows) => {
-      if (current) useStore.setState({ mcpConfigured: rows });
+    setMetadata({ projects: [], warnings: [] });
+    api.mcpInventory().then(({ servers, ...meta }) => {
+      if (!current) return;
+      setMetadata(meta);
+      useStore.setState({ mcpConfigured: servers });
     }, (e) => { if (current) useStore.setState({ mcpError: errorText(e), mcpConfigured: [] }); });
     return () => { current = false; };
   }, [settings, scanned]);
@@ -400,12 +409,16 @@ export function McpServers() {
   const base = (mcp?.servers ?? []).filter((s) => visible(s) && (!s.scope || configured?.some((x) => sameServer(x, s))));
   // A plugin turned off since the last check no longer starts its servers.
   const off = (s: McpServer) => homeInstalls(items, s).length > 0 && !pluginItem(items, s);
-  const servers =
-    configured || busy
-      ? [...base, ...pending.filter((p) => !base.some((b) => sameServer(b, p)))]
-          .filter((s) => visible(s) && !off(s))
-          .map((s) => individual[rowKey(s)] ? { ...s, ...individual[rowKey(s)] } : s)
-      : null;
+  const warnings = metadata.warnings.filter((w) => scope.agent === "all" || scope.agent === w.agent ||
+    (scope.agent === "desktop" && w.agent === "claude"));
+  const combined = [...base, ...pending.filter((p) => !base.some((b) => sameServer(b, p)))]
+    .filter((s) => visible(s) && !off(s))
+    .map((s) => {
+      const origin = s.scope && configured?.find((r) => sameServer(r, s));
+      if (origin?.readOnly && clientOf(s) === "claude") return origin;
+      return individual[rowKey(s)] ? { ...s, ...individual[rowKey(s)] } : s;
+    });
+  const servers = configured || busy ? projectServers(combined, scope.project, metadata.projects) : null;
 
   // One account report per provider. Desktop can see what the Claude Code CLI reported.
   const provider = scope.agent === "desktop" ? "claude" : scope.agent;
@@ -448,7 +461,7 @@ export function McpServers() {
     filtered || accountRows.length ? `${t("rail.mcp")} · ${rows.length}` : t("mcp.inventory", { count: rows.length });
 
   const menuItems = (s: McpServer): MenuEntry[] => {
-    if (isConnector(s) || scope.agent !== "claude" || clientOf(s) !== "claude") return [];
+    if (s.readOnly || isConnector(s) || scope.agent !== "claude" || clientOf(s) !== "claude") return [];
     const plugin = pluginItem(items, s);
     return [
       plugin && { label: t("mcp.showPlugin"), icon: Puzzle, act: () => reveal(plugin.id) },
@@ -507,6 +520,10 @@ export function McpServers() {
       </aside>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+        {warnings.length > 0 && <div role="alert" className="max-h-24 shrink-0 overflow-auto rounded-lg border border-border bg-surface px-3 py-2 text-xs">
+          <p className="font-medium">{t("mcp.partial")}</p>
+          {warnings.map(({ file, agent }, idx) => <p className="break-all text-muted" key={idx}>{clients[agent]} · {file}</p>)}
+        </div>}
         {error && (
           <div role="alert" className="flex shrink-0 items-start gap-2 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-[13px]">
             <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />
@@ -532,7 +549,7 @@ export function McpServers() {
           {(provider === "claude" || provider === "codex") && <ConnectorBar key={provider} agent={provider} />}
           {provider === "all" && <p className="border-b border-border px-4 py-2 text-xs text-muted">{t("integrations.choose")}</p>}
           {servers && all.length === 0 && !busy ? (
-            <Empty icon={Server} title={t("mcp.noConfig")} />
+            <Empty icon={Server} title={t(warnings.length ? "mcp.partial" : "mcp.noConfig")} />
           ) : servers && rows.length === 0 && filtered ? (
             <Empty icon={query ? Search : ListFilter} title={t("integrations.noMatch")}>
               <Button

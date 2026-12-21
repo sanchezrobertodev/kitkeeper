@@ -111,6 +111,24 @@ test("Claude batch checks require consent from both entry points and preserve po
   expect(await calls(page)).toEqual(["all"]);
 });
 
+for (const mode of ["trusted", "untrusted", "unknown"]) {
+  test("Inherited project rows use " + mode + " trust without launching programs", async ({ page }) => {
+    await open(page, "&layers=" + mode);
+    await page.getByRole("combobox", { name: "Project folders" }).selectOption("/work/api");
+    const rows = page.getByRole("region", { name: "Integrations" }).getByRole("listitem");
+    const file = rows.filter({ hasText: "from-parent" });
+    await expect(file).toContainText("Read-only");
+    await expect(file.getByRole("button")).toHaveCount(0);
+    await agent(page, "codex");
+    await expect(page.getByRole("alert")).toContainText("/work/api/.codex/config.toml");
+    await expect(rows.filter({ hasText: "rea" })).toHaveCount(2);
+    await expect(rows.filter({ hasText: mode === "trusted" ? "Overridden" : mode === "untrusted" ? "Untrusted project" : "Trust unknown" })).toHaveCount(1);
+    if (mode !== "trusted") await expect(rows.filter({ hasText: "Overridden" })).toHaveCount(0);
+    expect(await calls(page)).toEqual([]);
+    await capture(page, "project-" + mode);
+  });
+}
+
 for (const result of ["empty", "error"]) {
   test("Connector discovery keeps the local inventory on " + result, async ({ page }) => {
     await page.setViewportSize({ width: 960, height: 600 });
