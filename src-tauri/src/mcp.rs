@@ -40,6 +40,8 @@ pub struct McpServer {
     pub source: &'static str,
     pub project: Option<String>,
     pub disabled: bool,
+    /// Passive discovery never expands the set of CLI command targets.
+    pub read_only: bool,
     /// The plugin that ships it (`plugin:<plugin>:<server>`).
     pub plugin: Option<String>,
     /// A connector from claude.ai (`claude.ai <name>`).
@@ -187,6 +189,7 @@ pub fn parse(out: &str) -> Vec<McpServer> {
                 },
                 project: None,
                 disabled: false,
+                read_only: false,
                 plugin,
                 claude_ai,
                 app_id: None,
@@ -205,34 +208,8 @@ pub fn parse(out: &str) -> Vec<McpServer> {
         .collect()
 }
 
-/// The servers added with `claude mcp add` or a `.mcp.json`, unchecked. Read from the config in
-/// milliseconds, so the screen can list them before the check. Plugins' servers come from the scan;
-/// connectors show once checked.
-pub fn configured(settings: &crate::settings::Settings) -> Vec<McpServer> {
-    let roots = paths::AgentRoots::local();
-    let mut rows = vec![];
-    if !settings.excluded_agents.contains(&Agent::Claude) {
-        rows.extend(own().into_iter().map(|o| o.server));
-        if let Some(file) = crate::scan::plugins::desktop_config() {
-            rows.extend(read_agent(Agent::Claude, &file, None));
-        }
-    }
-    for agent in [Agent::Codex, Agent::Cursor] {
-        if settings.excluded_agents.contains(&agent) {
-            continue;
-        }
-        let (file, relative) = if agent == Agent::Codex {
-            (roots.codex.join("config.toml"), ".codex/config.toml")
-        } else {
-            (roots.home.join(".cursor/mcp.json"), ".cursor/mcp.json")
-        };
-        rows.extend(read_agent(agent, &file, None));
-        for dir in &settings.projects {
-            rows.extend(read_agent(agent, &Path::new(dir).join(relative), Some(dir)));
-        }
-    }
-    rows
-}
+mod inventory;
+pub use inventory::{Inventory, configured};
 
 /// Account discovery is opt-in and separate from the passive configuration scan.
 /// Claude's list checks home servers. Do not also launch checks in other projects.
@@ -279,6 +256,7 @@ fn codex_connectors(apps: Vec<Value>) -> Vec<McpServer> {
                 app_id: Some(id.to_owned()),
                 name: name.to_owned(),
                 disabled: app["isEnabled"] == false,
+                read_only: true,
                 state: McpState::Available,
                 project: None,
                 plugin: None,
@@ -407,6 +385,7 @@ fn codex_status_is_scoped_and_discards_details() {
     assert_eq!(codex_state("missing", rows), McpState::Unknown);
 }
 
+#[cfg(test)]
 fn read_agent(agent: Agent, file: &Path, project: Option<&str>) -> Vec<McpServer> {
     let Ok(text) = std::fs::read_to_string(file) else {
         return vec![];
@@ -415,23 +394,21 @@ fn read_agent(agent: Agent, file: &Path, project: Option<&str>) -> Vec<McpServer
 }
 
 fn parse_agent(agent: Agent, text: &str, project: Option<&str>) -> Vec<McpServer> {
-    let (settings, key, source) = if agent == Agent::Codex {
-        let Ok(settings) = toml::from_str::<toml::Table>(text) else {
-            return vec![];
-        };
-        (serde_json::to_value(settings).ok(), "mcp_servers", ".codex/config.toml")
-    } else {
-        (
-            serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')).ok(),
-            "mcpServers",
-            if agent == Agent::Claude {
-                "claude_desktop_config.json"
-            } else {
-                ".cursor/mcp.json"
-            },
-        )
+    inventory::parse(agent, text).map_or_else(Vec::new, |doc| agent_rows(agent, &doc, project))
+}
+
+fn agent_rows(agent: Agent, doc: &Value, project: Option<&str>) -> Vec<McpServer> {
+    let source = match agent {
+        Agent::Claude => "claude_desktop_config.json",
+        Agent::Codex => ".codex/config.toml",
+        Agent::Cursor => ".cursor/mcp.json",
     };
-    let Some(servers) = settings.as_ref().and_then(|s| s.get(key)).and_then(Value::as_object) else {
+    let key = if agent == Agent::Codex {
+        "mcp_servers"
+    } else {
+        "mcpServers"
+    };
+    let Some(servers) = doc.get(key).and_then(Value::as_object) else {
         return vec![];
     };
     servers
@@ -442,6 +419,7 @@ fn parse_agent(agent: Agent, text: &str, project: Option<&str>) -> Vec<McpServer
             McpServer {
                 agent,
                 source,
+                read_only: true,
                 project: project.map(str::to_owned),
                 plugin: None,
                 claude_ai: false,
@@ -560,7 +538,7 @@ fn own() -> Vec<Own> {
 
 /// User scope, and each folder's local servers and `.mcp.json`. Claude Code keys a folder by the
 /// path it was started in, letter case included, so `claude` has to run in that exact spelling.
-fn from_config(config: &Value, home: &Path, mcp_json: impl Fn(&Path) -> Option<Value>) -> Vec<Own> {
+fn from_config(config: &Value, home: &Path, mut mcp_json: impl FnMut(&Path) -> Option<Value>) -> Vec<Own> {
     let slashes = |p: &str| p.replace('\\', "/").trim_end_matches('/').to_string();
     let home_key = slashes(&home.to_string_lossy());
     // Case-sensitive like the keys, so `c:/Users/me` and `C:/Users/me` stay two rows with two names.
@@ -612,6 +590,7 @@ fn from_config(config: &Value, home: &Path, mcp_json: impl Fn(&Path) -> Option<V
                     ".claude.json"
                 },
                 project: (scope != McpScope::User).then(|| key.into()),
+                read_only: false,
                 disabled: false,
                 plugin: None,
                 claude_ai: false,
@@ -661,10 +640,18 @@ fn from_config(config: &Value, home: &Path, mcp_json: impl Fn(&Path) -> Option<V
 }
 
 fn find_own(name: &str, scope: McpScope, folder: Option<&str>) -> Result<Own, String> {
-    own()
-        .into_iter()
+    let entries = own();
+    let target = entries
+        .iter()
         .find(|o| o.server.name == name && o.server.scope == Some(scope) && o.server.folder.as_deref() == folder)
-        .ok_or_else(|| format!("{name} is no longer in your Claude Code config."))
+        .ok_or_else(|| format!("{name} is no longer in your Claude Code config."))?;
+    if entries
+        .iter()
+        .any(|o| o.dir == target.dir && o.server.name == name && o.server.scope != Some(scope))
+    {
+        return Err("More than one server has this name in the same folder".into());
+    }
+    Ok(target.clone())
 }
 
 /// Removes a server you added with `claude mcp remove`, in the folder it belongs to. It's looked up

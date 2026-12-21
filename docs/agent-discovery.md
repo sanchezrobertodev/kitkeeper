@@ -1,5 +1,16 @@
 # Local skill discovery
 
+## Project folders and integrations
+
+For a selected directory, Kitkeeper also scans ancestor folders through the nearest Git worktree root. Outside Git it checks the selected folder only. Overlapping selections share a scan. This covers Claude project skills and MCP configuration, and Codex project skills and MCP configuration. Nested folders activated later by a session and custom root markers can differ.
+
+- **Claude** includes [synced skills](https://code.claude.com/docs/en/skills) from the local sync cache as read-only downloads. Edit them in Claude. The scan checks up to five levels inside the cache and skips linked directories.
+- **Integrations** includes project `.mcp.json` files even before Claude Code records a folder in its history. Newly found folders are read-only. Only previously recorded folders are eligible for Claude CLI checks and removal. Conflicting scopes in a folder prevent individual actions.
+- **Codex** shows [project configuration](https://developers.openai.com/codex/config-basic/) separately from personal configuration. Project trust comes from explicit folder or repository settings in the personal config. Untrusted and unknown layers remain visible with labels. Selecting a project shows name overrides in known layers. These are file-based observations. A session’s policies, profile or approval choices can differ.
+- If a file cannot be parsed, Integrations lists its path and continues with the other files. File contents and parser errors stay out of the warning.
+
+The Windows user directory was also checked with the real Codex CLI. It returned user-scoped entries under the actual profile’s `.agents/skills` folder. The earlier synthetic-home result below is specific to that setup.
+
 The read-only inventory augments the existing Claude scan. Only the original Claude IDs reach the updater and usage index. Personal Codex overrides have separate queue IDs. Canonical folder paths identify installations on this machine. Renaming a directory can change that identity. A second path or a second agent never implies a second copy.
 
 ## What was checked
