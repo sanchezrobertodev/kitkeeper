@@ -526,7 +526,7 @@ export function CleanUp() {
   const skills = unused(unusedSkill);
   const mcpRows = useMcpWaiting(items);
   const hooks = items.filter((i) => i.kind === "plugin" && hasHooks(i) && !managedElsewhere(i)).sort(byCost);
-  const managed = items.filter((i) => i.source === "synced").sort(byCost);
+  const managed = items.filter((i) => i.kind === "plugin" && i.source === "synced").sort(byCost);
   const moved = items.filter((i) => i.status === "moved");
   const removed = items.filter((i) => i.status === "removed");
 

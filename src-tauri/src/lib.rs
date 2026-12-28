@@ -847,7 +847,7 @@ async fn list_connectors(state: State<'_, AppState>, agent: agents::Agent) -> Re
 
 /// Read configuration without starting servers or client processes.
 #[tauri::command]
-async fn mcp_configured(state: State<'_, AppState>) -> Result<Vec<mcp::McpServer>, String> {
+async fn mcp_configured(state: State<'_, AppState>) -> Result<mcp::Inventory, String> {
     let settings = state.settings.lock().unwrap().clone();
     tauri::async_runtime::spawn_blocking(move || mcp::configured(&settings))
         .await

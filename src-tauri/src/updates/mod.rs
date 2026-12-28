@@ -83,11 +83,7 @@ pub async fn check_all(mut items: Vec<Item>, held: impl Send) -> CheckResult {
 
     for (item, outcome) in items.iter_mut().zip(outcomes) {
         let outcome = outcome.unwrap_or_else(|| match item.source {
-            Source::Synced => Outcome::new(
-                Status::Managed,
-                None,
-                Some("Updated by your claude.ai organization".into()),
-            ),
+            Source::Synced => Outcome::new(Status::Managed, None, Some("Synced from claude.ai".into())),
             Source::Desktop => Outcome::new(Status::Managed, None, Some(crate::scan::plugins::DESKTOP_DETAIL.into())),
             Source::Local | Source::Project => Outcome::new(
                 Status::Untracked,

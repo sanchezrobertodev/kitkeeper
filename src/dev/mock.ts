@@ -20,6 +20,7 @@ import type {
   McpReport,
   McpScope,
   McpServer,
+  McpInventory,
   Readme,
   Risk,
   ScanResult,
@@ -540,6 +541,17 @@ export const mockApi = {
     mcpCalls.push("codex");
     return [{ agent: "codex", source: ".codex/config.toml", scope: "user", folder: null,
       target: "demo.example.com", transport: "HTTP", name: "rea", plugin: null, claudeAi: false, state: "connected", reason: null }];
+  },
+  mcpInventory: async (): Promise<McpInventory> => {
+    const servers = await mockApi.mcpConfigured();
+    const mode = new URLSearchParams(location.search).get("layers");
+    if (!mode) return { servers, warnings: [], projects: [] };
+    const base = { name: "rea", source: ".codex/config.toml", plugin: null, claudeAi: false, target: "node",
+      transport: null, scope: "project", state: "checking", reason: null, readOnly: true } as const;
+    servers.push({ ...base, agent: "codex", folder: "/work", project: "/work" },
+      { ...base, agent: "claude", source: ".mcp.json", name: "from-parent", folder: "/work", project: "/work" });
+    return { servers, warnings: [{ agent: "codex", file: "/work/api/.codex/config.toml" }],
+      projects: [{ folder: "/work/api", root: "/work", trusted: mode === "unknown" ? null : mode === "trusted" }] };
   },
   mcpConfigured: async (): Promise<McpServer[]> => [
     ...(scenario === "desktop" ? [{ source: "claude_desktop_config.json", scope: "user" as const, folder: null,

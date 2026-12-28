@@ -36,17 +36,53 @@ pub fn read_lock(path: &Path) -> HashMap<String, LockEntry> {
 pub fn scan(settings: &Settings, warnings: &mut Vec<String>) -> Vec<Item> {
     let lock = read_lock(&paths::skill_lock_file());
     let mut items = user_skills(&paths::user_skills_dir(), &lock);
+    items.extend(synced_skills(&paths::user_skills_dir().join("synced")));
 
-    for project in &settings.projects {
+    items.extend(project_skills(&settings.projects, warnings));
+    items
+}
+
+fn project_skills(projects: &[String], warnings: &mut Vec<String>) -> Vec<Item> {
+    let mut items = vec![];
+    for project in projects {
         let root = PathBuf::from(project);
         if !root.is_dir() {
             warnings.push(format!("Project folder not found: {project}"));
-            continue;
         }
+    }
+    for root in crate::agents::project_folders(projects) {
         for dir in skill_dirs(&root.join(".claude").join("skills")) {
             items.push(project_skill(&dir, &root));
         }
     }
+    items
+}
+
+// Claude owns this cache. Never attach a skills-CLI lock entry or a release
+// installer to a download. Do not follow directory links out of the cache.
+fn synced_skills(root: &Path) -> Vec<Item> {
+    let mut items = Vec::new();
+    let mut stack = vec![(root.to_path_buf(), 0)];
+    while let Some((dir, depth)) = stack.pop() {
+        if crate::actions::is_link(&dir) || !dir.is_dir() {
+            continue;
+        }
+        if depth > 0 && dir.join("SKILL.md").is_file() {
+            let mut item = base_item(&dir, format!("synced-skill:{}", dir.display()), Source::Synced);
+            item.scope = Some("global".into());
+            item.origin = Some("claude.ai".into());
+            item.check = CheckInfo::None;
+            item.status = crate::model::Status::Managed;
+            items.push(item);
+        } else if depth < 5 {
+            for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+                if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                    stack.push((entry.path(), depth + 1));
+                }
+            }
+        }
+    }
+    items.sort_by(|a, b| a.id.cmp(&b.id));
     items
 }
 
@@ -199,6 +235,44 @@ mod tests {
         "sourceUrl":"https://github.com/heygen-com/hyperframes.git","skillPath":"skills/hyperframes/SKILL.md",
         "skillFolderHash":"3b627ccfa4a6278ffc096b0dae50988ecb7fcea1","pluginName":"core-skills",
         "installedAt":"2026-08-11T04:49:38.038Z","updatedAt":"2026-10-12T01:03:39.096Z"}},"dismissed":{}}"#;
+
+    #[test]
+    fn project_skills_include_ancestors_once_and_stop_at_worktree() {
+        let temp = tempfile::tempdir().unwrap();
+        let repo = temp.path().join("repo");
+        let child = repo.join("pkg");
+        for dir in [temp.path(), &repo, &child] {
+            let skill = dir.join(".claude/skills/test");
+            std::fs::create_dir_all(&skill).unwrap();
+            std::fs::write(skill.join("SKILL.md"), "Test").unwrap();
+        }
+        std::fs::write(repo.join(".git"), "").unwrap();
+        let mut warnings = vec![];
+        let items = project_skills(
+            &[child.display().to_string(), repo.display().to_string()],
+            &mut warnings,
+        );
+        assert_eq!(items.len(), 2);
+        assert!(warnings.is_empty());
+        assert!(items.iter().all(|i| Path::new(&i.meta["Project"]).starts_with(&repo)));
+    }
+
+    #[test]
+    fn synced_downloads_stay_managed_even_with_release_metadata() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("publisher/report");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("SKILL.md"), "Instructions").unwrap();
+        std::fs::write(
+            dir.join("skill-release.json"),
+            r#"{"updateManifestUrl":"https://example.org"}"#,
+        )
+        .unwrap();
+        let items = synced_skills(tmp.path());
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].source, Source::Synced);
+        assert!(matches!(items[0].check, CheckInfo::None));
+    }
 
     #[test]
     fn classifies_tracked_and_local_skills() {

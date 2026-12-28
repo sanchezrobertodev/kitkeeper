@@ -20,6 +20,7 @@ import type {
   LogLevel,
   ConnectorAgent,
   McpCheck,
+  McpInventory,
   McpReport,
   McpScope,
   McpServer,
@@ -55,7 +56,8 @@ const tauriApi = {
   /** Explicitly test personal servers using the Codex CLI. */
   codexMcpStatus: () => invoke<McpServer[] | null>("codex_mcp_status"),
   listConnectors: (agent: ConnectorAgent) => invoke<McpServer[]>("list_connectors", { agent }),
-  mcpConfigured: () => invoke<McpServer[]>("mcp_configured"),
+  mcpInventory: () => invoke<McpInventory>("mcp_configured"),
+  mcpConfigured: async () => (await invoke<McpInventory>("mcp_configured")).servers,
   mcpCheck: (name: string, scope: McpScope | null, folder: string | null) => invoke<McpCheck>("mcp_check", { name, scope, folder }),
   /** `claude mcp remove` for a server you added, in its folder. */
   mcpRemove: (name: string, scope: McpScope, folder: string | null) => invoke<void>("mcp_remove", { name, scope, folder }),
