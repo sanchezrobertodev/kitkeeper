@@ -474,6 +474,10 @@ export const mockApi = {
         throw new Error("Lookup failed");
       }
       log.risks = itemId === "changelog" ? [{ kind: "hooks", files: ["hooks/hooks.json"], why: "" }] : [];
+      if (scenario === "bulk-review") {
+        if (itemId === "changelog" || itemId === "docs") log.risks = null;
+        if (itemId === "notes") log.risks = [{ kind: "hooks", files: ["hooks/hooks.json"], why: "" }];
+      }
       log.retryable = false;
     }
     return log;

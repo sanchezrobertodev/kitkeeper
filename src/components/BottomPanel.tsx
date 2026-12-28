@@ -99,6 +99,7 @@ export function BottomPanel() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") {
         e.preventDefault();
+        if (document.querySelector('[role="dialog"]')) return;
         const s = useStore.getState();
         s.setPanel({ open: !s.panel.open });
       }
