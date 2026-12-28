@@ -9,14 +9,13 @@ import { useStore } from "../store";
 import type { McpServer } from "../types";
 import { AgentIcon } from "./AgentIcon";
 import { AgentCounts, RowAgents, useAgentFindings } from "./Agents";
-import { clientOf, configuredServers, rowKey, scopeText } from "./McpServers";
+import { clientOf, configuredServers, rowKey, scopeText, useServerScope } from "./McpServers";
 import { Big, Stat, Tile, spinner } from "./OverviewTiles";
 import { Button, KindIcon } from "./ui";
 
 // Read local files only. Overview must not start checks or overwrite results from the MCP page.
 function useServerInventory() {
-  const scope = useStore((s) => s.scope);
-  const settings = useStore((s) => s.settings);
+  const { settings, visible } = useServerScope();
   const scanned = useStore((s) => s.scannedAt);
   const raw = useStore((s) => s.raw);
   const [rows, setRows] = useState<McpServer[] | "error" | null>(null);
@@ -29,7 +28,7 @@ function useServerInventory() {
     );
     return () => { current = false; };
   }, [settings, scanned]);
-  return Array.isArray(rows) ? configuredServers(rows, raw, scope, settings) : rows;
+  return Array.isArray(rows) ? configuredServers(rows, raw).filter(visible) : rows;
 }
 
 export function AgentOverview() {

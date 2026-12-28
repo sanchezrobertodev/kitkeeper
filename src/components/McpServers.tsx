@@ -26,9 +26,9 @@ import { api, errorText } from "../api";
 import { t, type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
 import { canToggle, relativeTime } from "../lib/format";
-import { clients, inScope, type Scope } from "../lib/inventory";
+import { clients, inScope } from "../lib/inventory";
 import { useStore } from "../store";
-import type { Item, McpScope, McpServer, McpState, Settings } from "../types";
+import type { Item, McpScope, McpServer, McpState } from "../types";
 import { Menu } from "./ContextMenu";
 import { Group, toggle } from "./FilterSidebar";
 import { Button, card, IconButton, Modal } from "./ui";
@@ -68,16 +68,21 @@ const homeInstalls = (items: Item[], s: McpServer) =>
 /** The enabled plugin item a server comes from; none when only a project's install has that name, so no action hits the wrong one. */
 export const pluginItem = (items: Item[], s: McpServer) => homeInstalls(items, s).find((i) => i.enabled !== false);
 
-function serverInScope(server: McpServer, scope: Scope, settings: Settings) {
-  const agent = clientOf(server);
-  const sharedConfig = scope.agent === "desktop" && agent === "claude" && !!server.scope;
-  return !settings.excludedAgents?.includes(server.agent ?? "claude") &&
-    (scope.agent === "all" || scope.agent === agent || sharedConfig) &&
-    inScope(server.project ?? server.folder, scope.project);
+export function useServerScope() {
+  const scope = useStore((s) => s.scope);
+  const settings = useStore((s) => s.settings);
+  const visible = (server: McpServer) => {
+    const agent = clientOf(server);
+    const sharedConfig = scope.agent === "desktop" && agent === "claude" && !!server.scope;
+    return !settings.excludedAgents?.includes(server.agent ?? "claude") &&
+      (scope.agent === "all" || scope.agent === agent || sharedConfig) &&
+      inScope(server.project ?? server.folder, scope.project);
+  };
+  return { scope, settings, visible };
 }
 
 /** Passive inventory shared by Overview and MCP. Skill storage filters never apply to servers. */
-export function configuredServers(configured: McpServer[], items: Item[], scope: Scope, settings: Settings) {
+export function configuredServers(configured: McpServer[], items: Item[]) {
   const plugins = items
     .filter((i) => i.kind === "plugin" && i.enabled && (i.scope === "user" || i.source === "desktop") && !i.meta.Project)
     .flatMap((i) => i.children
@@ -87,7 +92,7 @@ export function configuredServers(configured: McpServer[], items: Item[], scope:
         plugin: i.name, claudeAi: false, name: c.name, target: null, transport: null,
         state: "checking", reason: null, scope: null, folder: null,
       })));
-  return [...configured, ...plugins].filter((s) => serverInScope(s, scope, settings));
+  return [...configured, ...plugins];
 }
 
 /** Copies `text`, and says so for a moment. */
@@ -283,8 +288,7 @@ export function McpServers() {
   const [scopesOn, setScopesOn] = useState<McpScope[]>([]);
   const [menu, setMenu] = useState<{ x: number; y: number; server: McpServer } | null>(null);
 
-  const scope = useStore((s) => s.scope);
-  const settings = useStore((s) => s.settings);
+  const { scope, settings, visible } = useServerScope();
   const scanned = useStore((s) => s.scannedAt);
   useEffect(() => { setMenu(null); setStates([]); setScopesOn([]); setSourcesOn([]); setView("all"); }, [scope]);
   const [askCodex, setAskCodex] = useState(false);
@@ -325,15 +329,14 @@ export function McpServers() {
     return () => { current = false; };
   }, [settings, scanned]);
 
-  const pending = configured ? configuredServers(configured, items, scope, settings) : [];
-  const visible = (s: McpServer) => serverInScope(s, scope, settings);
+  const pending = configured ? configuredServers(configured, items) : [];
   const base = (mcp?.servers ?? []).filter((s) => visible(s) && (!s.scope || configured?.some((x) => sameServer(x, s))));
   // A plugin turned off since the last check no longer starts its servers.
   const off = (s: McpServer) => homeInstalls(items, s).length > 0 && !pluginItem(items, s);
   const servers =
     configured || busy
       ? [...base, ...pending.filter((p) => !base.some((b) => sameServer(b, p)))]
-          .filter((s) => !off(s))
+          .filter((s) => visible(s) && !off(s))
           .map((s) => individual[rowKey(s)] ? { ...s, ...individual[rowKey(s)] } : s)
           .sort((a, b) => mcpMeta[a.state].order - mcpMeta[b.state].order || a.name.localeCompare(b.name) || (a.folder ?? "").localeCompare(b.folder ?? ""))
       : null;

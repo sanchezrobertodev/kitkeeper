@@ -53,13 +53,23 @@ test("Desktop Overview shows local skills, plugin and shared MCP counts without 
   const card = (name: RegExp) => page.getByRole("button", { name });
   await expect(card(/^Skills 17 /i)).toBeVisible();
   await expect(card(/^Shared 17 /i)).toBeVisible();
-  await expect(card(/^MCP servers 5 /i)).toBeVisible();
+  const servers = card(/^MCP servers \d+ /i);
+  await expect(servers).toBeVisible();
   await expect(card(/^To review 2 /i)).toBeVisible();
   await expect(page.getByText("desktop-files")).toBeVisible();
   await expect(page.getByText("Most used", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("Context per session", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/^(Context per session|Estimated listing size)$/)).toHaveCount(0);
   await page.setViewportSize({ width: 1360, height: 930 });
   await capture(page, "desktop-overview");
+  // Compare the total with the scoped inventory, including entries beyond the five-row preview.
+  const count = Number((await servers.innerText()).match(/\d+/)?.[0]);
+  expect(count).toBeGreaterThanOrEqual(5);
+  await servers.click();
+  const inventory = page.getByRole("region", { name: /^(MCP|Integrations)$/ });
+  await expect(inventory.getByRole("listitem")).toHaveCount(count);
+  await expect(inventory.getByText("desktop-files")).toBeVisible();
+  await expect(inventory.getByText("rea", { exact: true })).toHaveCount(1);
+  await nav(page, "Overview");
   await card(/^Plugins 1 /i).click();
   const grid = page.getByRole("grid");
   await expect(grid.getByRole("rowgroup").getByRole("row")).toHaveCount(1);
