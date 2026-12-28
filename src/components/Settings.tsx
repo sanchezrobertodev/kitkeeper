@@ -335,7 +335,8 @@ export function Settings() {
         <Row label={t("usage.pause")} help={t("detail.usageHelp")}>
           <Switch label={t("usage.pause")} checked={settings.pauseUsage} disabled={editingUsage || counting} onChange={() => void editUsage("toggle")} />
         </Row>
-        <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <div id="usage-index" role="group" aria-label={t("usage.settings")} tabIndex={-1}
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg p-4 focus-visible:outline-2 focus-visible:outline-ring">
           <UsageInfo />
           <div className="flex gap-2">
             <Button size="sm" disabled={counting || editingUsage} onClick={() => void editUsage("clear")}>{t("usage.clear")}</Button>

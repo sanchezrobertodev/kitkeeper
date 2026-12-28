@@ -98,6 +98,44 @@ function reveal(id: string) {
   store.reveal(id);
 }
 
+const personalCodex = (s: McpServer) => s.agent === "codex" && !s.disabled && s.scope === "user" && !s.folder;
+
+/** Only display fields from the sanitized inventory. Opening this never runs a CLI. */
+function ServerDetails({ server: s }: { server: McpServer }) {
+  const t = useT();
+  const scope = useStore((st) => st.scope.agent);
+  const agent = clientOf(s);
+  const testable = !isInactive(s) && (personalCodex(s) ||
+    (agent === "claude" && !s.readOnly && recheckable.includes(s.state)));
+  if (isConnector(s) || (scope === "claude" && testable)) return null;
+
+  const origin = [clients[agent], s.plugin ? t("mcp.plugin", { name: s.plugin }) : s.source,
+    s.scope && t(`mcp.scope.${s.scope}`), s.project ?? s.folder].filter(Boolean).join(" · ");
+  const endpoint = [s.target, s.transport?.toUpperCase()].filter(Boolean).join(" · ");
+  const view = () => {
+    const store = useStore.getState();
+    store.setScope({ agent, filter: "any" });
+    store.setMcpQuery(s.name);
+    requestAnimationFrame(() => document.getElementById("toolbar-search")?.focus());
+  };
+  return (
+    <details className="col-span-3 min-w-0 text-xs text-muted">
+      <summary className="w-fit cursor-pointer rounded py-1 text-accent hover:underline"
+        aria-label={[t("integrations.details"), !testable && t("integrations.configOnly"), s.name].filter(Boolean).join(" · ")}>
+        {t("integrations.details")}{!testable && <span className="text-muted"> · {t("integrations.configOnly")}</span>}
+      </summary>
+      <div className="mt-1 space-y-1.5 rounded-lg bg-surface-2 p-3">
+        <p className="break-all text-fg">{origin}</p>
+        {endpoint && <p className="break-all font-mono">{endpoint}</p>}
+        {testable && <div className="flex flex-wrap items-center gap-2">
+          <span>{t("integrations.testVia", { action: t(agent === "codex" ? "mcp.codex" : "mcp.test"), agent: clients[agent] })}</span>
+          {scope !== agent && <Button size="sm" onClick={view}>{t("integrations.view", { agent: clients[agent] })}</Button>}
+        </div>}
+      </div>
+    </details>
+  );
+}
+
 function ServerRow({ server: s, onMenu }: { server: McpServer; onMenu: ((x: number, y: number) => void) | null }) {
   const t = useT();
   const usage = useStore((st) => st.mcpUsage);
@@ -199,6 +237,7 @@ function ServerRow({ server: s, onMenu }: { server: McpServer; onMenu: ((x: numb
       ) : (
         <span />
       )}
+      <ServerDetails server={s} />
       {next && (
         <div className="col-span-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
           {s.state === "needsAuth" && /^[\p{L}\p{N} .:_-]+$/u.test(fullName(s)) && (
@@ -348,7 +387,7 @@ export function McpServers() {
   const scanned = useStore((s) => s.scannedAt);
   useEffect(() => { setMenu(null); setStates([]); setScopesOn([]); setSourcesOn([]); setView("all"); }, [scope]);
   const [askCodex, setAskCodex] = useState(false);
-  const personal = configured?.filter((s) => s.agent === "codex" && !s.disabled && s.scope === "user" && !s.folder) ?? [];
+  const personal = configured?.filter(personalCodex) ?? [];
   const checkCodex = async () => {
     setAskCodex(false);
     if (busy || discovering || !personal.length || scope.agent !== "codex") return;

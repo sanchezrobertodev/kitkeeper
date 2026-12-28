@@ -4,6 +4,7 @@ import { type TKey, useT } from "../i18n";
 import { modKey, relativeTime } from "../lib/format";
 import { type Screen, showManualUpdates, updateSummary, useStore } from "../store";
 import { Button, IconButton, Kbd } from "./ui";
+import { useMarketplace } from "./Discover";
 
 const titles: Record<Screen, TKey> = {
   overview: "rail.overview",
@@ -22,6 +23,7 @@ export function Toolbar() {
   const agent = useStore((s) => s.scope.agent);
   const readOnly = useStore((s) => s.scope.agent !== "claude");
   const discover = screen === "discover";
+  const marketplace = useMarketplace();
   const mcp = screen === "mcp";
   const query = useStore((s) => (discover ? s.discoverQuery : mcp ? s.mcpQuery : s.query));
   const setQuery = useStore((s) => (discover ? s.setDiscoverQuery : mcp ? s.setMcpQuery : s.setQuery));
@@ -90,13 +92,14 @@ export function Toolbar() {
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
           <input
             ref={search}
+            id="toolbar-search"
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape") setQuery("");
             }}
-            placeholder={t(discover ? agent === "codex" || agent === "cursor" ? "toolbar.searchPlaceholder" : "toolbar.searchDiscover" : mcp ? "toolbar.searchMcp" : screen === "library" ? "toolbar.searchPlaceholder" : "toolbar.searchLibrary")}
+            placeholder={t(discover ? marketplace ? "toolbar.searchDiscover" : "discover.searchSkills" : mcp ? "toolbar.searchMcp" : screen === "library" ? "toolbar.searchPlaceholder" : "toolbar.searchLibrary")}
             aria-label={t("toolbar.search")}
             className="h-9 w-full rounded-lg border border-border bg-surface pr-16 pl-9 text-sm shadow-card placeholder:text-muted focus-visible:outline-2 [&::-webkit-search-cancel-button]:appearance-none"
           />

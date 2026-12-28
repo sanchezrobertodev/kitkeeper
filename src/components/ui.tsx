@@ -163,12 +163,14 @@ export function Switch({
   checked,
   onChange,
   label,
+  describedBy,
   disabled,
   tabIndex,
 }: {
   checked: boolean;
   onChange: () => void;
   label: string;
+  describedBy?: string;
   disabled?: boolean;
   tabIndex?: number;
 }) {
@@ -178,6 +180,7 @@ export function Switch({
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      aria-describedby={describedBy}
       title={label}
       disabled={disabled}
       tabIndex={tabIndex}

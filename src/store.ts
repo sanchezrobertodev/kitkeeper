@@ -70,6 +70,7 @@ interface State extends Prefs {
   mcpUsage: Record<string, Usage> | null;
   usageProgress: UsageProgress | null;
   usageInfo: Omit<UsageReport, "byItem" | "byMcp"> | null;
+  usageWarning: string | null;
   resetUsage: (rebuild: boolean) => Promise<void>;
   /** The latest explicit Claude check in this session. */
   mcp: McpReport | null;
@@ -291,6 +292,7 @@ export const useStore = create<State>((set, get) => {
     mcpUsage: null,
     usageProgress: null,
     usageInfo: null,
+    usageWarning: null,
     mcp: null,
     mcpConfigured: null,
     connectors: {},
@@ -473,7 +475,10 @@ export const useStore = create<State>((set, get) => {
       set({ usageProgress: { read: 0, total: 0 } });
       try {
         await api.clearUsage();
-        set({ usageInfo: null, usage: null, mcpUsage: null });
+        set((s) => ({
+          usageInfo: null, usage: null, mcpUsage: null, usageWarning: null,
+          warnings: s.warnings.filter((warning) => warning !== s.usageWarning),
+        }));
       } finally {
         set({ usageProgress: null });
       }
@@ -482,13 +487,18 @@ export const useStore = create<State>((set, get) => {
 
     loadUsage: async () => {
       if (get().scope.agent !== "claude" || get().settings.pauseUsage || get().usageProgress) return;
-      set({ usageProgress: { read: 0, total: 0 } });
+      // Retrying the index must not duplicate errors or dismiss unrelated scan warnings.
+      set((s) => ({
+        usageProgress: { read: 0, total: 0 }, usageWarning: null,
+        warnings: s.warnings.filter((warning) => warning !== s.usageWarning),
+      }));
       try {
         const { byItem, byMcp, ...usageInfo } = await api.usage();
         const usable = usageInfo.coverage === "usable" && !get().settings.pauseUsage;
         set({ usageInfo, usage: usable ? byItem : null, mcpUsage: usable ? byMcp : null });
       } catch (e) {
-        set((s) => ({ usageInfo: null, usage: null, mcpUsage: null, warnings: [...s.warnings, t("app.usageFailed", { error: errorText(e) })] }));
+        const usageWarning = t("app.usageFailed", { error: errorText(e) });
+        set((s) => ({ usageInfo: null, usage: null, mcpUsage: null, usageWarning, warnings: [...s.warnings, usageWarning] }));
       } finally {
         set({ usageProgress: null });
       }

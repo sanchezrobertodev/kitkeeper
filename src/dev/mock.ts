@@ -36,6 +36,7 @@ import { fixtureItems, fixtureInventory } from "./fixture";
 
 const scenario = import.meta.env.MODE === "test" ? new URLSearchParams(location.search).get("case") ?? "normal" : null;
 let failedLookup = false;
+let usageAttempts = 0;
 let checkedOnce = false;
 const fixtureRequests: ActionRequest[] = [];
 let previewId = 0;
@@ -600,7 +601,7 @@ export const mockApi = {
   compareSkill: async () => scenario === "identical",
   clearUsage: async () => {},
   usage: async (): Promise<UsageReport> => {
-    if (scenario === "usage-error") throw new Error("Unable to open index");
+    if (scenario === "usage-error" || (scenario === "usage-retry" && usageAttempts++ === 0)) throw new Error("Unable to open index");
     for (let read = 0; read <= 100; read += 20) {
       usageListeners.forEach((l) => l({ read, total: 100 }));
       await wait(150);

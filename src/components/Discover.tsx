@@ -209,6 +209,12 @@ const Row = memo(function Row({ entry, contents, installing, fresh, hidden }: { 
   );
 });
 
+/** The search field and results must describe the same catalog, including in All agents. */
+export function useMarketplace() {
+  return useStore((s) => s.screen === "discover" && s.scope.agent !== "codex" && s.scope.agent !== "cursor" &&
+    choices(s.raw, s.inventory, s.settings).includes("claude"));
+}
+
 /** Plugins your marketplaces list that you haven't installed, each with a review before it installs. */
 export function Discover() {
   const t = useT();
@@ -219,7 +225,8 @@ export function Discover() {
   const available = choices(raw, inventory, settings);
   const setScope = useStore((s) => s.setScope);
   const query = useStore((s) => s.discoverQuery).trim().toLowerCase();
-  if (agent !== "codex" && agent !== "cursor" && available.includes("claude")) {
+  const marketplace = useMarketplace();
+  if (marketplace) {
     return <>
       {agent !== "claude" && <p className="mx-5 mb-3 flex items-center gap-2 text-xs text-muted">
         <AgentIcon agent="claude" />{t("discover.target")}
@@ -242,7 +249,13 @@ export function Discover() {
     </div>
     <div className={card + " overflow-hidden"}>
       <h3 className="px-4 py-3 text-sm font-medium">{t("discover.local")} · {other.length}</h3>
-      {!other.length && <p className="px-4 pb-4 text-xs text-muted">{t(query ? "mcp.noMatch" : "discover.noneLocal")}</p>}
+      {!other.length && <div className="flex flex-wrap items-center gap-3 px-4 pb-4 text-[13px] text-muted">
+        <p>{t(query ? "discover.noSkills" : "discover.noneLocal")}</p>
+        {query && <Button size="sm" onClick={() => {
+          useStore.getState().setDiscoverQuery("");
+          document.getElementById("toolbar-search")?.focus();
+        }}>{t("toolbar.clearSearch")}</Button>}
+      </div>}
       {other.map((i) => <button type="button" key={i.id} className="flex w-full items-center gap-3 border-t border-border px-4 py-3 text-left hover:bg-surface-hover"
         onClick={() => {
           setScope({ agent: "all", project: "*", filter: "any" });
