@@ -15,7 +15,7 @@ import {
   ScrollText,
   X,
 } from "lucide-react";
-import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useRef, type ButtonHTMLAttributes, type KeyboardEventHandler, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../i18n";
 import { cx } from "../lib/cx";
@@ -213,6 +213,8 @@ export function Kbd({ children }: { children: ReactNode }) {
 export function Modal({
   title,
   onClose,
+  onKeyDown,
+  toolbar,
   children,
   footer,
   wide,
@@ -220,6 +222,8 @@ export function Modal({
 }: {
   title: string;
   onClose: () => void;
+  onKeyDown?: KeyboardEventHandler<HTMLDivElement>;
+  toolbar?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
@@ -267,6 +271,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
+        onKeyDown={onKeyDown}
         onMouseDown={(e) => e.stopPropagation()}
         className={cx(
           "flex max-h-[85vh] w-full flex-col rounded-2xl border border-card-border bg-surface shadow-2xl",
@@ -281,6 +286,7 @@ export function Modal({
             <X className="size-4" />
           </IconButton>
         </div>
+        {toolbar}
         <div className="overflow-y-auto px-5 py-4">{children}</div>
         {footer && <div className="flex justify-end gap-2 border-t border-border px-5 py-3">{footer}</div>}
       </div>

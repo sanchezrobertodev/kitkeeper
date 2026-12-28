@@ -1,18 +1,19 @@
 import { AgentIcon } from "./AgentIcon";
 import { agentsOf, clients, itemClients } from "../lib/inventory";
 import { ChevronRight, Download, FileCode, LoaderCircle, Plug, ShieldCheck, Webhook, Wrench } from "lucide-react";
-import { useCallback, useLayoutEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState } from "react";
 import { api, errorText } from "../api";
 import { type TKey, tx, useT } from "../i18n";
 import { changelogCounts, isEmpty, newestChange, useChangelog } from "../lib/changelog";
 import { cx } from "../lib/cx";
-import { relativeTime, riskText } from "../lib/format";
+import { modKey, relativeTime, riskText } from "../lib/format";
 import { useStore } from "../store";
 import type { Item, Risk } from "../types";
 import { Button, KindIcon, Modal } from "./ui";
 
-/** Changelogs are looked up for this many items at once, to go easy on the GitHub rate limit; the rest have a button. */
+/** Only the first ten are automatic. Subsequent lookups are opt-in and run in small groups. */
 const LOOKUPS = 10;
+const BATCH_SIZE = 4;
 const FILES_SHOWN = 8;
 
 const riskMeta: Record<Risk["kind"], { label: TKey; icon: typeof Webhook }> = {
@@ -83,25 +84,45 @@ export function RiskChip({ risk, tone = "warn", iconOnly, text }: { risk: Risk; 
   );
 }
 
-type Result = "pending" | "clear" | "flagged" | "unknown";
+const labels = {
+  clear: "review.checked", flagged: "review.flagged", pending: "review.pending",
+  unchecked: "review.unchecked", failed: "review.failed", unknown: "review.unverified",
+} as const;
+type Result = keyof typeof labels;
 
-function Changes({ item, lookup, onError, report }: { report: (id: string, result: Result) => void; item: Item; lookup: boolean; onError: (e: string) => void }) {
+function Changes({ item, wanted, batch, onError, report }: {
+  item: Item;
+  wanted: boolean;
+  batch: boolean;
+  onError: (e: string) => void;
+  report: (id: string, result: Result) => void;
+}) {
   const t = useT();
-  const [wanted, setWanted] = useState(lookup);
   const [open, setOpen] = useState(false);
   const { state, retry } = useChangelog(item, wanted);
 
-  const result: Result = !wanted || state.status === "error" ? "unknown"
+  const result: Result = !wanted ? "unchecked" : state.status === "error" ? "failed"
     : state.status !== "ready" ? "pending"
     : state.log.risks?.length ? "flagged"
-    : state.log.risks === null || state.log.retryable ? "unknown" : "clear";
+    : state.log.retryable ? "failed" : state.log.risks === null ? "unknown" : "clear";
   useLayoutEffect(() => report(item.id, result), [item.id, report, result]);
 
+  // The lookup button disappears while loading. Keep keyboard focus in its row.
+  const check = (button: HTMLButtonElement) => {
+    button.closest("li")?.focus({ preventScroll: true });
+    if (wanted) retry();
+    else report(item.id, "pending");
+  };
+
+  if (!wanted && batch) return <p className="text-xs text-muted">{t("queue.state.queued")}</p>;
   if (!wanted)
     return (
-      <Button size="sm" variant="ghost" className="-ml-2.5" onClick={() => setWanted(true)}>
-        {t("review.lookUp")}
-      </Button>
+      <div className="flex items-center gap-2 text-xs text-muted">
+        {t("review.unchecked")}
+        <Button size="sm" variant="ghost" onClick={(e) => check(e.currentTarget)}>
+          {t("review.lookUp")}
+        </Button>
+      </div>
     );
   if (state.status === "idle" || state.status === "loading")
     return (
@@ -114,7 +135,7 @@ function Changes({ item, lookup, onError, report }: { report: (id: string, resul
     return (
       <p className="flex items-center gap-2 text-xs text-muted">
         {t("review.lookupFailed")}
-        <button type="button" onClick={retry} className="rounded font-medium text-accent hover:underline">
+        <button type="button" onClick={(e) => check(e.currentTarget)} className="rounded font-medium text-accent hover:underline">
           {t("review.tryAgain")}
         </button>
       </p>
@@ -138,9 +159,9 @@ function Changes({ item, lookup, onError, report }: { report: (id: string, resul
           {t("review.latest", { change: newest })}
         </p>
       )}
-      {result === "unknown" ? (
+      {result === "unknown" || result === "failed" ? (
         <p className="text-xs text-muted">{t("review.risksFailed")}{" "}
-          {log.retryable && <button className="text-accent hover:underline" onClick={retry}>{t("review.tryAgain")}</button>}
+          {log.retryable && <button className="text-accent hover:underline" onClick={(e) => check(e.currentTarget)}>{t("review.tryAgain")}</button>}
         </p>
       ) : log.risks?.length ? (
         <ul aria-label={t("review.risksLabel")} className="flex flex-wrap gap-1.5">
@@ -206,12 +227,40 @@ export function ReviewSheet({ items }: { items: Item[] }) {
   const confirm = useStore((s) => s.confirm);
   const run = useStore((s) => s.run);
   const refreshing = useStore((s) => s.busy !== "idle");
-  const [results, setResults] = useState(() => new Map(items.map((item, idx) =>
-    [item.id, (item.status === "updateAvailable" && idx < LOOKUPS ? "pending" : "unknown") as Result])));
+  const [results, setResults] = useState(() => new Map<string, Result>(items.map((item, idx) =>
+    [item.id, item.status !== "updateAvailable" ? "unknown" : idx < LOOKUPS ? "pending" : "unchecked"])));
   const report = useCallback((id: string, result: Result) => {
     setResults((old) => old.get(id) === result ? old : new Map(old).set(id, result));
   }, []);
-  // Keep deselections, and ask again if an unknown change later reveals a flag.
+  const [batch, setBatch] = useState(false);
+  const batchButton = useRef<HTMLButtonElement>(null);
+  const master = useRef<HTMLInputElement>(null);
+  const totals = { clear: 0, flagged: 0, pending: 0, unchecked: 0, failed: 0, unknown: 0 };
+  for (const result of results.values()) totals[result]++;
+  // Refill only free slots. Stopping or closing leaves requests already in flight to finish.
+  useEffect(() => {
+    if (!batch) return;
+    if (!totals.unchecked && !totals.pending) {
+      if (document.activeElement === batchButton.current) master.current?.focus();
+      setBatch(false);
+      return;
+    }
+    if (totals.pending >= BATCH_SIZE || !totals.unchecked) return;
+    setResults((old) => {
+      let slots = BATCH_SIZE - [...old.values()].filter((s) => s === "pending").length;
+      if (slots <= 0) return old;
+      const next = new Map(old);
+      for (const [id, result] of next) {
+        if (result !== "unchecked") continue;
+        next.set(id, "pending");
+        if (--slots === 0) break;
+      }
+      return next;
+    });
+  }, [batch, totals.pending, totals.unchecked]);
+
+  // A choice is valid for the result the user saw, or a later clean check.
+  // In particular, selecting an unchecked row never accepts a newly discovered flag.
   const [choices, setChoices] = useState(new Map<string, Result | false>());
   const [error, setError] = useState<string | null>(null);
   const close = () => confirm(null);
@@ -219,12 +268,18 @@ export function ReviewSheet({ items }: { items: Item[] }) {
   const checked = (id: string) => {
     const result = results.get(id);
     const choice = choices.get(id);
-    return result !== "pending" && (choice === undefined ? result === "clear" : choice === result);
+    return result !== "pending" && choice !== false && (result === "clear" || choice === result);
   };
   const chosen = items.filter((i) => checked(i.id));
   const affected = [...new Set(chosen.flatMap((i) => agentsOf(i.installation)).filter((a) => a !== "claude"))];
-  const count = (status: Result) => items.filter((i) => results.get(i.id) === status).length;
   const toggle = (id: string) => setChoices(new Map(choices).set(id, checked(id) ? false : results.get(id)!));
+  const all = chosen.length > 0 && chosen.length === items.length - totals.pending;
+  useLayoutEffect(() => {
+    if (master.current) master.current.indeterminate = chosen.length > 0 && !all;
+  }, [all, chosen.length]);
+  const selectAll = () => setChoices(new Map(results));
+  const clear = () => setChoices(new Map(items.map((item) => [item.id, false as const])));
+  const extra = chosen.filter((i) => results.get(i.id) !== "clear").length;
 
   return (
     <Modal
@@ -232,22 +287,59 @@ export function ReviewSheet({ items }: { items: Item[] }) {
       wide
       title={many ? t("review.title", { count: items.length }) : t("review.titleOne", { name: items[0].name })}
       onClose={close}
+      onKeyDown={(e) => {
+        if (many && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "a") {
+          e.preventDefault();
+          selectAll();
+        }
+      }}
+      toolbar={many && (
+        <div className="shrink-0 border-b border-border px-5 py-2">
+          <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
+            <label className="flex h-8 cursor-pointer items-center gap-2 pl-[13px] pr-2 text-[13px] font-medium" title={modKey() + "+A"}>
+              <input type="checkbox" checked={all} aria-keyshortcuts="Control+A Meta+A" ref={master}
+                disabled={totals.pending === items.length}
+                onChange={all ? clear : selectAll} className="size-4 cursor-pointer accent-[var(--accent)]" />
+              {t("cleanup.selectAll")}
+            </label>
+            <Button size="sm" variant="ghost" onClick={() => setChoices(new Map())}>
+              {t("review.onlyClear")}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={clear}>{t("list.clearSelection")}</Button>
+            {(totals.unchecked > 0 || batch) && (
+              <Button size="sm" className="ml-auto" onClick={(event) => {
+                batchButton.current = event.currentTarget;
+                setBatch(!batch);
+              }}>
+                {batch && <LoaderCircle aria-hidden className="size-4 animate-spin" />}
+                {batch ? t("queue.stop") : t("review.remaining", { count: totals.unchecked })}
+              </Button>
+            )}
+          </div>
+          <p className="mt-1 pl-[13px] text-xs text-muted">
+            {t("review.selection")} {items.length > LOOKUPS && t("review.limit", { count: LOOKUPS })}
+          </p>
+        </div>
+      )}
       footer={
         <>
           <div role="status" className="mr-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium">
+            {many && <span className="sr-only">{t("list.selected", { count: chosen.length })}</span>}
             {affected.length > 0 && <p role="alert" className="w-full text-xs text-warn">
               {affected.map((a) => <AgentIcon key={a} agent={a} className="mr-1.5 size-4" />)}
               {t("agents.affected", { names: affected.map((a) => clients[a]).join(", ") })}
             </p>}
-            <span className="text-muted">{t("review.checked")} {count("clear")}</span>
-            <span className={count("flagged") ? "text-warn" : "text-muted"}>{t("review.flagged")} {count("flagged")}</span>
-            <span className="text-muted">{t("review.pending")} {count("pending")}</span>
-            <span className="text-muted">{t("status.unknown")} {count("unknown")}</span>
+            {extra > 0 && <p className="w-full text-warn">{t("review.extra", { count: extra })}</p>}
+            {(Object.keys(labels) as Result[]).map((key) => totals[key] > 0 && (
+              <span key={key} className={key === "flagged" || key === "failed" ? "text-warn" : "text-muted"}>
+                {t(labels[key])} {totals[key]}
+              </span>
+            ))}
           </div>
           <Button onClick={close}>{t("common.cancel")}</Button>
           <Button
             variant="update"
-            disabled={refreshing || !chosen.length}
+            disabled={refreshing || batch || !chosen.length}
             onClick={() => {
               close();
               void run(chosen.map((i) => ({ itemId: i.id, action: "update" as const })));
@@ -263,10 +355,10 @@ export function ReviewSheet({ items }: { items: Item[] }) {
         </>
       }
     >
-      <p className="mb-3 text-[13px] text-muted">{t("review.selection")}</p>
+      {!many && <p className="mb-3 text-[13px] text-muted">{t("review.selection")}</p>}
       <ul className="divide-y divide-border rounded-md border border-border">
-        {items.map((i, idx) => (
-          <li key={i.id} className={cx("flex gap-3 px-3 py-2.5", results.get(i.id) === "flagged" && "bg-warn/5")}>
+        {items.map((i) => (
+          <li key={i.id} tabIndex={-1} className={cx("flex gap-3 px-3 py-2.5", results.get(i.id) === "flagged" && "bg-warn/5")}>
             <input
               type="checkbox"
               aria-label={t("review.updateItem", { name: i.name })}
@@ -289,7 +381,7 @@ export function ReviewSheet({ items }: { items: Item[] }) {
                 </span>
               </div>
               {i.status === "updateAvailable" ? (
-                <Changes report={report} item={i} lookup={idx < LOOKUPS} onError={setError} />
+                <Changes report={report} item={i} wanted={results.get(i.id) !== "unchecked"} batch={batch} onError={setError} />
               ) : (
                 <p className="text-xs text-muted">{t("review.noUpdate")}</p>
               )}
