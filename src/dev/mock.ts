@@ -20,6 +20,7 @@ import type {
   McpReport,
   McpScope,
   McpServer,
+  McpInventory,
   Readme,
   Risk,
   ScanResult,
@@ -513,16 +514,44 @@ export const mockApi = {
         s("data", "definite", "api.definite.app", "HTTP", "failed", "MCP endpoint not found at api.definite.app. Check the URL in your MCP config."),
         s("pdf-viewer", "pdf", "npx", null, "connected"),
         { ...s(null, "rea", "node", null, "connected"), scope: "user" as const },
+        { ...s(null, "archive", "node", null, "disabled"), scope: "local" as const, folder: "~/Dev/my-app" },
+        { ...s(null, "calendar", "calendar.example.com", "HTTP", "rejected"), scope: "project" as const, folder: "D:/work/shop" },
         { ...s(null, "blender", "uvx", null, "pending"), scope: "local" as const, folder: "~" },
         { ...s(null, "notes-db", "node", null, "connected"), scope: "local" as const, folder: "~/Dev/my-app" },
         { ...s(null, "tracker", "tracker.example.com", "SSE", "needsAuth"), scope: "project" as const, folder: "D:/work/shop" },
       ].filter((x) => !mockRemoved.has(`${x.name}|${x.folder ?? ""}`)),
     };
   },
+  listConnectors: async (agent: "claude" | "codex"): Promise<McpServer[]> => {
+    mcpCalls.push("connectors:" + agent);
+    await wait(250);
+    const fixture = new URLSearchParams(location.search).get("connectors");
+    if (fixture === "error") throw new Error("Private diagnostic");
+    if (fixture === "empty") return [];
+    const row = { agent, target: null, transport: null, plugin: null, scope: null, folder: null, reason: null };
+    return agent === "codex" ? [
+      { ...row, source: "codex-app", appId: "docs", name: "Google Drive", claudeAi: false, state: "available" },
+      { ...row, source: "codex-app", appId: "issues", name: "Linear", claudeAi: false, state: "available", disabled: true },
+    ] : [
+      { ...row, source: "claude.ai", name: "Google Drive", claudeAi: true, state: "connected" },
+      { ...row, source: "claude.ai", name: "Atlassian", claudeAi: true, state: "needsAuth" },
+    ];
+  },
   codexMcpStatus: async (): Promise<McpServer[]> => {
     mcpCalls.push("codex");
     return [{ agent: "codex", source: ".codex/config.toml", scope: "user", folder: null,
       target: "demo.example.com", transport: "HTTP", name: "rea", plugin: null, claudeAi: false, state: "connected", reason: null }];
+  },
+  mcpInventory: async (): Promise<McpInventory> => {
+    const servers = await mockApi.mcpConfigured();
+    const mode = new URLSearchParams(location.search).get("layers");
+    if (!mode) return { servers, warnings: [], projects: [] };
+    const base = { name: "rea", source: ".codex/config.toml", plugin: null, claudeAi: false, target: "node",
+      transport: null, scope: "project", state: "checking", reason: null, readOnly: true } as const;
+    servers.push({ ...base, agent: "codex", folder: "/work", project: "/work" },
+      { ...base, agent: "claude", source: ".mcp.json", name: "from-parent", folder: "/work", project: "/work" });
+    return { servers, warnings: [{ agent: "codex", file: "/work/api/.codex/config.toml" }],
+      projects: [{ folder: "/work/api", root: "/work", trusted: mode === "unknown" ? null : mode === "trusted" }] };
   },
   mcpConfigured: async (): Promise<McpServer[]> => [
     ...(scenario === "desktop" ? [{ source: "claude_desktop_config.json", scope: "user" as const, folder: null,
@@ -532,11 +561,13 @@ export const mockApi = {
         ["rea", "node", "user", null],
         ["blender", "uvx", "local", "~"],
         ["notes-db", "node", "local", "~/Dev/my-app"],
+        ["archive", "node", "local", "~/Dev/my-app"],
+        ["calendar", "calendar.example.com", "project", "D:/work/shop"],
         ["tracker", "tracker.example.com", "project", "D:/work/shop"],
       ] as const
     )
       .filter(([name, , , folder]) => !mockRemoved.has(`${name}|${folder ?? ""}`))
-      .map(([name, target, scope, folder]): McpServer => ({ plugin: null, claudeAi: false, name, target, transport: null, state: "checking", reason: null, scope, folder, source: scope === "project" ? ".mcp.json" : ".claude.json" })),
+      .map(([name, target, scope, folder]): McpServer => ({ plugin: null, claudeAi: false, name, target, transport: name === "tracker" ? "SSE" : null, state: "checking", reason: null, scope, folder, source: scope === "project" ? ".mcp.json" : ".claude.json" })),
     ...(["codex", "cursor"] as const).map((agent): McpServer => ({ agent, source: agent === "codex" ? ".codex/config.toml" : ".cursor/mcp.json",
       project: agent === "codex" ? null : "/work/web", folder: agent === "codex" ? null : "/work/web", scope: agent === "codex" ? "user" : "project",
       target: "demo.example.com", transport: "HTTP", name: "rea", plugin: null, claudeAi: false, state: "checking", reason: null })),

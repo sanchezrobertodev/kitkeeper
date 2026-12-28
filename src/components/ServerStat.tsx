@@ -3,26 +3,28 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useT } from "../i18n";
 import { useStore } from "../store";
-import type { McpServer } from "../types";
+import type { McpInventory, McpServer } from "../types";
+import { projectServers } from "../lib/projectServers";
 import { configuredServers, rowKey, useServerScope } from "./McpServers";
 import { Stat, spinner } from "./OverviewTiles";
 
 // Read local files only. Overview must not start checks or overwrite results from the MCP page.
 export function useServerInventory() {
-  const { settings, visible } = useServerScope();
+  const { settings, visible, scope } = useServerScope();
   const scanned = useStore((s) => s.scannedAt);
   const raw = useStore((s) => s.raw);
-  const [rows, setRows] = useState<McpServer[] | "error" | null>(null);
+  const [rows, setRows] = useState<McpInventory | "error" | null>(null);
   useEffect(() => {
     let current = true;
     setRows(null);
-    api.mcpConfigured().then(
+    api.mcpInventory().then(
       (servers) => { if (current) setRows(servers); },
       () => { if (current) setRows("error"); },
     );
     return () => { current = false; };
   }, [settings, scanned]);
-  return Array.isArray(rows) ? configuredServers(rows, raw).filter(visible) : rows;
+  if (rows === null || rows === "error") return rows;
+  return projectServers(configuredServers(rows.servers, raw).filter(visible), scope.project, rows.projects);
 }
 
 export function openMcp() {
@@ -46,16 +48,19 @@ export function ServerStat({ servers }: { servers: ReturnType<typeof useServerIn
   const checking = useStore((s) => s.mcpBusy);
   const reported = new Map(report?.servers.filter((s) => !s.claudeAi).map((s) => [rowKey(s), s]));
   const prior = new Map(previous?.map((s) => [rowKey(s), s]));
-  const connectors = agent === "claude" || agent === "all" ? report?.servers.filter((s) => s.claudeAi).length : undefined;
-  let connected = 0, problems = 0, unchecked = 0, disabled = 0;
+  const accounts = useStore((s) => s.connectors);
+  const connectors = agent === "all" ? (accounts.claude?.length ?? 0) + (accounts.codex?.length ?? 0) :
+    agent === "cursor" ? undefined : accounts[agent === "desktop" ? "claude" : agent]?.length;
+  let connected = 0, problems = 0, unchecked = 0, disabled = 0, configOnly = 0;
   if (Array.isArray(servers)) for (const server of servers) {
+    if (server.projectState) { configOnly++; continue; }
     const id = rowKey(server);
     const matches = (s?: McpServer): s is McpServer => !!s && (!!server.plugin ||
       (s.target === server.target && s.transport === server.transport));
     const batch = reported.get(id);
     const individual = matches(prior.get(id)) ? checks[id] : undefined;
     const state = individual?.state ?? (matches(batch) ? batch.state : server.state);
-    if (server.disabled) disabled++;
+    if (server.disabled || (batch?.target === server.target && (batch.state === "disabled" || batch.state === "rejected"))) disabled++;
     else if (state === "connected") connected++;
     else if (state === "checking") unchecked++;
     else problems++;
@@ -67,7 +72,8 @@ export function ServerStat({ servers }: { servers: ReturnType<typeof useServerIn
     connected > 0 && `${t("mcp.state.connected")} · ${connected}`,
     unchecked > 0 && (!checking || !testable) &&
       t(testable ? "mcp.notChecked" : "overview.configOnly") + (connected + problems + disabled ? " · " + unchecked : ""),
-    disabled > 0 && `${t("mcp.off")} · ${disabled}`,
+    disabled > 0 && t("overview.inactiveServers", { total: disabled }),
+    configOnly > 0 && `${t("overview.configOnly")} · ${configOnly}`,
     connectors != null && connectors > 0 && `${t("overview.accountConnectors")} · ${connectors}`,
   ].filter(Boolean);
   return <Stat title={t("overview.mcp")} icon={Server}

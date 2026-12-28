@@ -326,6 +326,7 @@ function McpRemoveDialog({ server: s }: { server: McpServer }) {
           claude mcp remove {/\s/.test(s.name) ? `"${s.name}"` : s.name} -s {s.scope}
         </code>
       </p>
+      {s.transport && <p className="mt-2 text-[13px]">{t("mcp.removeOAuth")}</p>}
       <p className="mt-2 text-xs text-muted">{t("mcp.removeRestart")}</p>
       {error && (
         <p role="alert" className="mt-2 text-xs text-danger">

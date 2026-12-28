@@ -18,7 +18,9 @@ import type {
   LogArea,
   LogEntry,
   LogLevel,
+  ConnectorAgent,
   McpCheck,
+  McpInventory,
   McpReport,
   McpScope,
   McpServer,
@@ -51,9 +53,11 @@ const tauriApi = {
   openProjectPage: (page: ProjectPage) => invoke<void>("open_project_page", { page }),
   /** Connects to every MCP server through `claude mcp list`; as slow as the slowest server. */
   mcpStatus: () => invoke<McpReport>("mcp_status"),
-  /** The servers in `.claude.json`, unchecked; milliseconds. */
+  /** Explicitly test personal servers using the Codex CLI. */
   codexMcpStatus: () => invoke<McpServer[] | null>("codex_mcp_status"),
-  mcpConfigured: () => invoke<McpServer[]>("mcp_configured"),
+  listConnectors: (agent: ConnectorAgent) => invoke<McpServer[]>("list_connectors", { agent }),
+  mcpInventory: () => invoke<McpInventory>("mcp_configured"),
+  mcpConfigured: async () => (await invoke<McpInventory>("mcp_configured")).servers,
   mcpCheck: (name: string, scope: McpScope | null, folder: string | null) => invoke<McpCheck>("mcp_check", { name, scope, folder }),
   /** `claude mcp remove` for a server you added, in its folder. */
   mcpRemove: (name: string, scope: McpScope, folder: string | null) => invoke<void>("mcp_remove", { name, scope, folder }),

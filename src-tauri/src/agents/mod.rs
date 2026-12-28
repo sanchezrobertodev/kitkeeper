@@ -121,11 +121,24 @@ fn display(p: &Path) -> String {
 }
 
 // Take the selected folder alone outside a repository. Never walk above the nearest worktree.
-fn ancestors(project: &Path) -> Vec<&Path> {
+pub(crate) fn ancestors(project: &Path) -> Vec<&Path> {
     let Some(root) = project.ancestors().find(|p| p.join(".git").exists()) else {
         return vec![project];
     };
     project.ancestors().take_while(|p| p.starts_with(root)).collect()
+}
+
+/// Shared by skill and integration scans. A worktree's .git can be a file.
+pub(crate) fn project_folders(projects: &[String]) -> Vec<PathBuf> {
+    let mut seen = HashSet::new();
+    projects
+        .iter()
+        .map(Path::new)
+        .filter(|p| p.is_dir())
+        .flat_map(ancestors)
+        .filter(|p| seen.insert(p.canonicalize().unwrap_or_else(|_| p.to_path_buf())))
+        .map(Path::to_path_buf)
+        .collect()
 }
 
 struct Scanner {

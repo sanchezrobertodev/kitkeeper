@@ -103,7 +103,8 @@ export function projectInventory(raw: Item[], inventory: Inventory | undefined, 
     if (scope.agent === "all" && installation) continue;
     const d = saved[i.id];
     const deferred = !!(d && d.version === i.latest && (!d.until || d.until > Date.now()));
-    rows.push({ ...i, desktopCode, cost: scope.agent === "claude" ? i.cost : null, deferred, installation, readOnly: scope.agent !== "claude" });
+    rows.push({ ...i, desktopCode, cost: scope.agent === "claude" ? i.cost : null, deferred, installation,
+      readOnly: scope.agent !== "claude" || (i.kind === "skill" && i.source === "synced") });
   }
   if (scope.agent !== "claude" && scope.agent !== "desktop") {
     for (const install of installs) {

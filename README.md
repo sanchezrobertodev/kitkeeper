@@ -37,7 +37,7 @@ Windows and macOS may show a warning because the installers lack platform code s
 
 - **Review updates.** Read release notes and inspect changes to hooks, scripts, and MCP servers. Flagged or unverified updates wait for your approval.
 - **Clean up skills.** Compare duplicate folders file by file. Use Claude Code’s local usage history and estimated context costs to decide what to keep.
-- **Inspect MCP servers.** Browse local configuration without starting servers. Run a connection test when you choose.
+- **Inspect integrations.** Browse MCP servers locally, then [load Claude or Codex connectors](docs/portable-setup.md#account-connectors) when you choose.
 - **Save a project setup.** Preview the effect of switching plugins, save a [profile](docs/profiles.md), or [move settings between machines](docs/portable-setup.md).
 
 ## Agent support
