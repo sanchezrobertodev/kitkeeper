@@ -28,7 +28,7 @@ pub struct TrayState {
     pub manual: usize,
     pub incomplete: usize,
     pub checking: bool,
-    /// Estimated tokens per session from everything that's on.
+    /// Estimated size of enabled global listings before Claude applies its budget.
     pub tokens: Option<u32>,
     pub unused: Option<u32>,
     /// A newer Kitkeeper version, or how many commits a clone is behind.
@@ -304,7 +304,7 @@ mod tests {
         assert_eq!(short_count(53_271), "53k");
         assert_eq!(short_count(950), "950");
         let en = HashMap::new();
-        assert_eq!(title(&Text(&en), Some(48_400)), "Kitkeeper — ≈48k tokens per session");
+        assert_eq!(title(&Text(&en), Some(48_400)), "Kitkeeper — ≈48k listing tokens");
         assert_eq!(title(&Text(&en), None), "Kitkeeper");
         let es = HashMap::from([(
             "tray.header_other".to_string(),
