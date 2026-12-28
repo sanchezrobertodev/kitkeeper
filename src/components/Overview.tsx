@@ -5,7 +5,6 @@ import {
   FolderSymlink,
   Gauge,
   LoaderCircle,
-  Server,
   TrendingUp,
 } from "lucide-react";
 import { useId, useState, type KeyboardEvent } from "react";
@@ -17,7 +16,7 @@ import type { SortKey } from "../lib/prefs";
 import { updateSummary, useStore } from "../store";
 import type { Item, Kind } from "../types";
 import { Button, card } from "./ui";
-import { isInactive, isProblem, mcpMeta } from "./McpServers";
+import { InventoryStat } from "./ServerStat";
 
 import { Big, Stat, Tile, spinner } from "./OverviewTiles";
 import { AgentCounts } from "./Agents";
@@ -145,9 +144,6 @@ export function Overview() {
   const usage = useStore((s) => s.usage);
   const progress = useStore((s) => s.usageProgress);
   const notice = useUsageNotice();
-  const mcp = useStore((s) => s.mcp);
-  const mcpBusy = useStore((s) => s.mcpBusy);
-  const connectors = useStore((s) => s.connectors.claude);
   const busy = useStore((s) => s.busy);
   const checkedAt = useStore((s) => s.checkedAt);
   const browse = useStore((s) => s.browse);
@@ -155,15 +151,18 @@ export function Overview() {
 
   if (!items.length)
     return (
-      <div className={cx(card, "mx-5 mb-4 flex flex-1 items-center justify-center gap-2 text-[13px] text-muted")}>
-        {busy === "scanning" ? (
-          <>
-            <LoaderCircle aria-hidden className="size-4 animate-spin" />
-            {t("overview.scanning")}
-          </>
-        ) : (
-          t("overview.noItems")
-        )}
+      <div className="mx-5 mb-4 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+        <div className={cx(card, "flex items-center justify-center gap-2 p-5 text-[13px] text-muted")}>
+          {busy === "scanning" ? (
+            <>
+              <LoaderCircle aria-hidden className="size-4 animate-spin" />
+              {t("overview.scanning")}
+            </>
+          ) : (
+            t("overview.noItems")
+          )}
+        </div>
+        {busy !== "scanning" && <div className="grid max-w-xs"><InventoryStat /></div>}
       </div>
     );
 
@@ -198,9 +197,6 @@ export function Overview() {
   const withIssues = items.filter((i) => i.issues.length);
   const moved = items.filter((i) => i.status === "moved").length;
   const removed = items.filter((i) => i.status === "removed").length;
-  const active = mcp?.servers.filter((s) => !isInactive(s)) ?? [];
-  const problems = active.filter(isProblem).sort((a, b) => mcpMeta[a.state].order - mcpMeta[b.state].order);
-  const inactive = (mcp?.servers.length ?? 0) - active.length;
   // Updates and upstream changes are only known once a check has run since the last scan.
   const notChecked = { value: busy === "checking" ? spinner : "–", label: busy === "checking" ? t("toolbar.checking") : t("overview.notChecked") };
 
@@ -236,27 +232,7 @@ export function Overview() {
           />
         )}
 
-        <Stat
-          title={t("rail.mcp")}
-          icon={Server}
-          value={mcp ? problems.length || active.length : mcpBusy ? spinner : "–"}
-          tone={problems.length ? "text-danger" : undefined}
-          label={
-            !mcp
-              ? mcpBusy
-                ? t("mcp.checking")
-                : t("overview.notChecked")
-              : problems.length
-                ? t("overview.mcpAttention", { count: problems.length, total: active.length })
-                : active.length ? t("overview.mcpConnected", { count: active.length }) : t("overview.noActiveServers")
-          }
-          detail={[
-            ...new Set(problems.map((s) => t(mcpMeta[s.state].label))),
-            inactive > 0 && t("overview.inactiveServers", { total: inactive }),
-            connectors && `${t("integrations.connectors")} · ${connectors.length}`,
-          ].filter(Boolean).join(" · ")}
-          onOpen={() => { useStore.getState().setMcpQuery(""); setScreen("mcp"); }}
-        />
+        <InventoryStat />
 
         {withIssues.length ? (
           <Stat

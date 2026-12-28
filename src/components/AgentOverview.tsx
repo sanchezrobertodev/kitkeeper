@@ -1,35 +1,15 @@
 import { CircleAlert, Library, Link2, PowerOff, Puzzle, ScrollText, Server } from "lucide-react";
-import { useEffect, useState } from "react";
-import { api } from "../api";
 import { type TKey, useT } from "../i18n";
 import { countBy } from "../lib/filter";
 import { sourceLabel } from "../lib/format";
 import { clients } from "../lib/inventory";
 import { useStore } from "../store";
-import type { McpServer } from "../types";
 import { AgentIcon } from "./AgentIcon";
 import { AgentCounts, RowAgents, useAgentFindings } from "./Agents";
-import { clientOf, configuredServers, rowKey, scopeText, useServerScope } from "./McpServers";
-import { Big, Stat, Tile, spinner } from "./OverviewTiles";
+import { clientOf, rowKey, scopeText } from "./McpServers";
+import { Big, Stat, Tile } from "./OverviewTiles";
+import { openMcp, ServerStat, useServerInventory } from "./ServerStat";
 import { Button, KindIcon } from "./ui";
-
-// Read local files only. Overview must not start checks or overwrite results from the MCP page.
-function useServerInventory() {
-  const { settings, visible } = useServerScope();
-  const scanned = useStore((s) => s.scannedAt);
-  const raw = useStore((s) => s.raw);
-  const [rows, setRows] = useState<McpServer[] | "error" | null>(null);
-  useEffect(() => {
-    let current = true;
-    setRows(null);
-    api.mcpConfigured().then(
-      (servers) => { if (current) setRows(servers); },
-      () => { if (current) setRows("error"); },
-    );
-    return () => { current = false; };
-  }, [settings, scanned]);
-  return Array.isArray(rows) ? configuredServers(rows, raw).filter(visible) : rows;
-}
 
 export function AgentOverview() {
   const t = useT();
@@ -40,10 +20,6 @@ export function AgentOverview() {
   const setScreen = useStore((s) => s.setScreen);
   const scanning = useStore((s) => s.busy === "scanning");
   const servers = useServerInventory();
-  const openMcp = () => {
-    useStore.getState().setMcpQuery("");
-    setScreen("mcp");
-  };
   const skills = items.filter((i) => i.kind === "skill").length;
   const disabled = items.filter((i) => i.diskState === "disabled").length;
   const sources = [...countBy(items, (i) => i.source)].sort((a, b) => b[1] - a[1]);
@@ -54,7 +30,6 @@ export function AgentOverview() {
   const addReason = (key: TKey) => reasons.set(key, (reasons.get(key) ?? 0) + 1);
   for (const flags of issues.values()) flags.forEach(addReason);
   for (const d of diagnostics) addReason(`agents.${d.issue}`);
-  const serverInfo = servers === null ? t("detail.loading") : servers === "error" ? t("overview.configError") : t("overview.configured");
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
@@ -75,8 +50,7 @@ export function AgentOverview() {
             change({ filter: "shared" });
             browse({});
           } : undefined} />
-        <Stat title={t("overview.mcp")} icon={Server} value={servers === null ? spinner : servers === "error" ? "–" : servers.length}
-          label={serverInfo} onOpen={openMcp} />
+        <ServerStat servers={servers} />
         <Stat title={t("agents.review")} icon={CircleAlert} value={review} tone={review ? "text-warn" : undefined}
           label={reviewLabel} onOpen={() => setScreen("cleanup")} />
       </div>
@@ -125,7 +99,7 @@ export function AgentOverview() {
           <Tile title={t("overview.mcp")} icon={Server} className="flex-1" actions={
             <Button size="sm" onClick={openMcp}>{t("overview.openMcp")}{Array.isArray(servers) && servers.length > 5 && ` (${servers.length})`}</Button>
           }>
-            {!Array.isArray(servers) ? <p className="text-sm text-muted">{serverInfo}</p> :
+            {!Array.isArray(servers) ? <p className="text-sm text-muted">{t(servers === null ? "detail.loading" : "overview.configError")}</p> :
               !servers.length ? <p className="text-sm text-muted">{t("mcp.noConfig")}</p> :
               servers.slice(0, 5).map((server) => (
                 <div key={rowKey(server)} className="flex items-center gap-2 py-1.5 text-[13px]">

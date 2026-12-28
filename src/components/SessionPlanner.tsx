@@ -9,6 +9,7 @@ import { useStore, useBusyIds } from "../store";
 import { Button, card, IconButton, Switch } from "./ui";
 
 const field = "h-8 min-w-0 rounded-md border border-border-strong bg-surface px-2 text-xs text-fg";
+const defaultBudget = 2000;
 
 export function SessionPlanner({ project }: { project: string }) {
   const t = useT();
@@ -24,7 +25,7 @@ export function SessionPlanner({ project }: { project: string }) {
   const [name, setName] = useState("");
   const [targets, setTargets] = useState<Target[]>([]);
   const [keep, setKeep] = useState<string[]>([]);
-  const [budget, setBudget] = useState("2000");
+  const [budget, setBudget] = useState(String(defaultBudget));
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
   const model = estimate(items, targets, keep, project);
@@ -33,13 +34,27 @@ export function SessionPlanner({ project }: { project: string }) {
   const locked = busy || queued.size > 0 || checking;
   const conflict = !!model.missing.length;
   const validBudget = !!budget && Number.isSafeInteger(Number(budget)) && Number(budget) >= 0;
+  // Compare the preview with its starting point, not the number of pending writes.
+  // A saved profile can differ from the installed switches without having edits.
+  const baseline = saved.find((p) => p.name === selected);
+  const original = new Map(baseline?.targets.map((x) => [x.id, x]));
+  const originalKeep = new Set(baseline?.keep);
+  const dirty = !!name || budget !== String(baseline?.budget ?? defaultBudget) ||
+    keep.length !== originalKeep.size || keep.some((id) => !originalKeep.has(id)) ||
+    editableRows.some(({ item, draft, on, locked: protectedItem }) => {
+      if (protectedItem) return false;
+      // A stale target falls back to the installed switch in the estimate. Only edits change the draft.
+      const initial = original.get(item.id);
+      if (draft && initial) return draft.revision !== initial.revision || draft.enabled !== initial.enabled;
+      return (draft?.enabled ?? on) !== (initial?.enabled ?? on);
+    });
   const select = (profile?: Profile) => {
     setError("");
     setSelected(profile?.name ?? "");
     setTargets(profile?.targets ?? []);
     setKeep(profile?.keep ?? []);
     setName("");
-    if (profile) setBudget(String(profile.budget));
+    setBudget(String(profile?.budget ?? defaultBudget));
   };
   const save = (list: Profile[], profile?: Profile) => {
     try { storeProfiles(project, list); setSaved(list); select(profile); }
@@ -90,7 +105,7 @@ export function SessionPlanner({ project }: { project: string }) {
         <div>{t("profile.after")}<p className={cx("mt-1 text-xl font-semibold tabular-nums", exceeds ? "text-warn" : "text-accent")}>{count(model.after)}</p></div>
         <label>{t("profile.budget")}
           <input className={cx(field, "mt-1 block w-full max-w-40")} type="number" min="0" value={budget}
-            onChange={(e) => {setBudget(e.target.value); setSelected("");}} />
+            onChange={(e) => setBudget(e.target.value)} />
         </label>
         <div className="col-span-3 -mt-1">
           <div className="mb-2 h-1.5 overflow-hidden rounded-full bg-border"><div className={cx("h-full", exceeds ? "bg-warn" : "bg-accent")}
@@ -105,10 +120,10 @@ export function SessionPlanner({ project }: { project: string }) {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <select className={cx(field,"max-w-56")} aria-label={t("profile.saved")} value={selected} onChange={(e) => select(saved.find((p) => p.name === e.target.value))}>
-          <option value="">{t("profile.reset")}</option>
+          <option value="">{t("profile.current")}</option>
           {saved.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
         </select>
-        {selected && <IconButton label={t("common.remove", {name:selected})} onClick={() => save(saved.filter((p) => p.name !== selected))}><Trash2 className="size-4" /></IconButton>}
+        {selected && <IconButton label={t("common.remove", {name:selected})} disabled={dirty || locked} onClick={() => save(saved.filter((p) => p.name !== selected))}><Trash2 className="size-4" /></IconButton>}
         <input className={cx(field, "flex-1")} value={name} maxLength={60} placeholder={t("profile.name")} aria-label={t("profile.name")} onChange={(e) => setName(e.target.value)} />
         <Button size="sm" disabled={!validBudget || !name.trim() || saved.some((p) => p.name === name.trim()) || conflict || !editableRows.length}
           onClick={saveDraft}>{t("profile.save")}</Button>
@@ -116,7 +131,7 @@ export function SessionPlanner({ project }: { project: string }) {
       <div className="max-h-60 divide-y divide-border overflow-auto">
         {editableRows.map(({item, on, next, locked: protectedItem}) => <div key={item.id} className="flex items-start gap-3 py-2 text-xs">
           <Switch label={t("cleanup.enabled", {name:item.name})} checked={next} disabled={locked || protectedItem} onChange={() => {
-            setSelected(""); setTargets([...targets.filter((x) => x.id !== item.id), {...target(item), enabled: !next}]);
+            setTargets([...targets.filter((x) => x.id !== item.id), {...target(item), enabled: !next}]);
           }} />
           <div className="min-w-0 flex-1">
             <p className="break-all font-semibold">{item.name} <span className="font-normal text-muted">· {item.scope === "user" ? t("agents.global") : item.scope === "local" ? t("mcp.scope.local") : t("source.project")}</span></p>
@@ -125,7 +140,7 @@ export function SessionPlanner({ project }: { project: string }) {
           <span className="tabular-nums text-muted">{item.cost ? count(item.cost.total) : t("profile.unknown")}</span>
           <label className="flex items-center gap-1"><input type="checkbox" checked={protectedItem} disabled={locked}
             onChange={() => {
-              setSelected(""); setTargets(targets.filter((x) => x.id !== item.id));
+              setTargets(targets.filter((x) => x.id !== item.id));
               setKeep(protectedItem ? keep.filter((id) => id !== item.id) : [...keep,item.id]);
             }} />{t("profile.keep")}</label>
         </div>)}
@@ -136,10 +151,14 @@ export function SessionPlanner({ project }: { project: string }) {
           <li key={item.id} className="py-1 break-all">{item.name} · {item.meta.Project || t("agents.global")} · {!on ? t("cleanup.off") : item.cost ? count(item.cost.total) : t("profile.unknown")}</li>)}</ul>
       </details>}
       {(error || conflict) && <p role="alert" className="text-xs text-warn">{error || t("profile.conflict")}</p>}
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <div role="status" className="mr-auto min-w-48 flex-1 text-xs text-muted">
+          {dirty && <strong className="block text-warn">{t("profile.unsaved")}</strong>}
+          {(dirty || selected) && t("profile.resetHint", { budget: defaultBudget })}
+        </div>
         {!canApply && <span className="mr-auto text-xs text-muted">{t("beta.locked")} · {t("beta.preset")}</span>}
         {canApply && !!undo.length && <Button size="sm" disabled={locked} onClick={() => void review(true)}><Undo2 className="size-4" />{t("profile.undo")} · {undo.length}</Button>}
-        <Button size="sm" onClick={() => select()}>{t("profile.reset")}</Button>
+        <Button size="sm" disabled={locked || !(dirty || selected || conflict || error)} onClick={() => select()}>{t("profile.reset")}</Button>
         <Button variant="primary" size="sm" disabled={!canApply || locked || !model.requests.length || conflict} onClick={() => void review(false)}>
           {t("profile.change")} · {model.requests.length}
         </Button>

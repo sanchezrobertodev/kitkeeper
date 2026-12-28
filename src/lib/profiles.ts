@@ -61,7 +61,7 @@ export function estimate(items: Item[], targets: Target[], keep: string[], proje
       if (cost == null) projectedUnknown++;
     }
     if (next !== on) requests.push({ itemId: item.id, action: next ? "enable" : "disable", expectedEnabled: on });
-    return { item, on, next, locked, editableHere };
+    return { item, draft, on, next, locked, editableHere };
   });
   return { before, after, global, local, unknown, projectedUnknown, rows, requests, missing: [...missing] };
 }
