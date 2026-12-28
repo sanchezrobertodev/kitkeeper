@@ -83,13 +83,14 @@ function Edge({ maxH }: { maxH: number }) {
 }
 
 /** VS Code's bottom panel for Kitkeeper: the job queue and the log, behind one tab strip that stays on screen. */
-export function BottomPanel() {
+export function BottomPanel({ libraryLimit }: { libraryLimit?: number }) {
   const t = useT();
   const id = useId();
   const { open, tab, height, logSeen } = useStore((s) => s.panel);
   const setPanel = useStore((s) => s.setPanel);
-  const docked = useStore((s) => s.screen === "settings");
-  const [maxH, setMaxH] = useState(maxHeight);
+  const docked = useStore((s) => s.screen === "library" || s.screen === "settings");
+  const [windowLimit, setMaxH] = useState(maxHeight);
+  const maxH = Math.min(windowLimit, libraryLimit ?? windowLimit);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [problems, setProblems] = useState(false);
   const key = `${modKey()}+J`;
@@ -143,7 +144,7 @@ export function BottomPanel() {
 
   return (
     <>
-      {/* Let Settings scroll its last controls above the queue after a restore. */}
+      {/* Reserve the panel's actual height in Library and Settings. */}
       <div aria-hidden className="mb-4 shrink-0" style={{ height: docked && open ? Math.min(height, maxH) : STRIP + 2 }} />
       <section
         aria-label={t("panel.label")}

@@ -8,7 +8,8 @@ import { changelogCounts, isEmpty, newestChange, useChangelog } from "../lib/cha
 import { cx } from "../lib/cx";
 import { modKey, relativeTime, riskText } from "../lib/format";
 import { useStore } from "../store";
-import type { Item, Risk } from "../types";
+import type { Item, Preview, Risk } from "../types";
+import { PreviewRows } from "./Operations";
 import { Button, KindIcon, Modal } from "./ui";
 
 /** Only the first ten are automatic. Subsequent lookups are opt-in and run in small groups. */
@@ -222,11 +223,13 @@ function Changes({ item, wanted, batch, onError, report }: {
 }
 
 /** Confirms updates: untick to skip, with what changed and what now runs without asking for each. */
-export function ReviewSheet({ items }: { items: Item[] }) {
+export function ReviewSheet({ items, plan, error: planError }: { items: Item[]; plan?: Preview; error?: string }) {
   const t = useT();
   const confirm = useStore((s) => s.confirm);
   const run = useStore((s) => s.run);
   const refreshing = useStore((s) => s.busy !== "idle");
+  const preparing = useStore((s) => s.previewing);
+  const applyPlan = useStore((s) => s.applyPlan);
   const [results, setResults] = useState(() => new Map<string, Result>(items.map((item, idx) =>
     [item.id, item.status !== "updateAvailable" ? "unknown" : idx < LOOKUPS ? "pending" : "unchecked"])));
   const report = useCallback((id: string, result: Result) => {
@@ -276,25 +279,31 @@ export function ReviewSheet({ items }: { items: Item[] }) {
   const all = chosen.length > 0 && chosen.length === items.length - totals.pending;
   useLayoutEffect(() => {
     if (master.current) master.current.indeterminate = chosen.length > 0 && !all;
-  }, [all, chosen.length]);
+  }, [all, chosen.length, plan]);
   const selectAll = () => setChoices(new Map(results));
   const clear = () => setChoices(new Map(items.map((item) => [item.id, false as const])));
   const extra = chosen.filter((i) => results.get(i.id) !== "clear").length;
+  // The action queue can exclude busy items. Only summarize the actual ticket.
+  const warnings = new Map<string, string>();
+  for (const row of plan?.rows ?? []) {
+    const result = results.get(row.id) ?? "unknown";
+    if (result !== "clear") warnings.set(row.id, t(labels[result]));
+  }
 
   return (
     <Modal
       focusTitle
       wide
-      title={many ? t("review.title", { count: items.length }) : t("review.titleOne", { name: items[0].name })}
+      title={plan ? t("plan.title") : many ? t("review.title", { count: items.length }) : t("review.titleOne", { name: items[0].name })}
       onClose={close}
       onKeyDown={(e) => {
-        if (many && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "a") {
+        if (many && !plan && !preparing && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "a") {
           e.preventDefault();
           selectAll();
         }
       }}
-      toolbar={many && (
-        <div className="shrink-0 border-b border-border px-5 py-2">
+      toolbar={!plan && many && (
+        <div inert={preparing} className="shrink-0 border-b border-border px-5 py-2">
           <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
             <label className="flex h-8 cursor-pointer items-center gap-2 pl-[13px] pr-2 text-[13px] font-medium" title={modKey() + "+A"}>
               <input type="checkbox" checked={all} aria-keyshortcuts="Control+A Meta+A" ref={master}
@@ -321,10 +330,23 @@ export function ReviewSheet({ items }: { items: Item[] }) {
           </p>
         </div>
       )}
-      footer={
+      footer={plan ? (
+        <div className="flex w-full flex-wrap items-center justify-end gap-2">
+          <div role="status" className="mr-auto min-w-44 flex-1 text-xs font-medium">
+            <p>{t("list.selected", { count: plan.rows.length })}</p>
+            {warnings.size > 0 && <p className="text-warn">{t("review.extra", { count: warnings.size })}</p>}
+          </div>
+          <Button onClick={() => confirm({ type: "update", items })}>{t("review.back")}</Button>
+          <Button onClick={close}>{t("common.cancel")}</Button>
+          <Button variant="primary" disabled={refreshing || !plan.rows.length} onClick={() => void applyPlan(plan)}>
+            {t("review.apply", { count: plan.rows.length })}
+          </Button>
+        </div>
+      ) : (
         <>
           <div role="status" className="mr-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium">
             {many && <span className="sr-only">{t("list.selected", { count: chosen.length })}</span>}
+            {planError && <p role="alert" className="w-full text-danger">{planError}</p>}
             {affected.length > 0 && <p role="alert" className="w-full text-xs text-warn">
               {affected.map((a) => <AgentIcon key={a} agent={a} className="mr-1.5 size-4" />)}
               {t("agents.affected", { names: affected.map((a) => clients[a]).join(", ") })}
@@ -339,9 +361,8 @@ export function ReviewSheet({ items }: { items: Item[] }) {
           <Button onClick={close}>{t("common.cancel")}</Button>
           <Button
             variant="update"
-            disabled={refreshing || batch || !chosen.length}
+            disabled={refreshing || preparing || batch || !chosen.length}
             onClick={() => {
-              close();
               void run(chosen.map((i) => ({ itemId: i.id, action: "update" as const })));
             }}
           >
@@ -353,10 +374,12 @@ export function ReviewSheet({ items }: { items: Item[] }) {
                 : t("review.updateSome", { done: chosen.length, total: items.length })}
           </Button>
         </>
-      }
+      )}
     >
-      {!many && <p className="mb-3 text-[13px] text-muted">{t("review.selection")}</p>}
-      <ul className="divide-y divide-border rounded-md border border-border">
+      {plan && <PreviewRows plan={plan} warnings={warnings} />}
+      {/* Keep individual lookups, exclusions and expanded changelogs intact on Back. */}
+      {!many && !plan && <p className="mb-3 text-[13px] text-muted">{t("review.selection")}</p>}
+      <ul hidden={!!plan} inert={preparing || !!plan} className="divide-y divide-border rounded-md border border-border">
         {items.map((i) => (
           <li key={i.id} tabIndex={-1} className={cx("flex gap-3 px-3 py-2.5", results.get(i.id) === "flagged" && "bg-warn/5")}>
             <input
@@ -389,10 +412,10 @@ export function ReviewSheet({ items }: { items: Item[] }) {
           </li>
         ))}
       </ul>
-      {items.some((i) => i.kind === "plugin") && (
+      {!plan && items.some((i) => i.kind === "plugin") && (
         <p className="mt-3 text-xs text-muted">{t("review.restart")}</p>
       )}
-      {error && (
+      {!plan && error && (
         <p role="alert" className="mt-3 text-[13px] text-danger">
           {error}
         </p>

@@ -476,6 +476,23 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
   useEffect(() => virtualizer.measure(), [virtualizer, rowHeight]);
 
   const activeIndex = rows.findIndex((r) => r.id === activeId);
+  // Selecting a row adds the bulk toolbar. Opening Activity or Log can also
+  // shrink the viewport without a keyboard move to trigger scrollToIndex.
+  useLayoutEffect(() => {
+    const el = scroller.current!;
+    let previous = el.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const height = el.clientHeight;
+      if (height < previous) {
+        const active = useStore.getState().activeId;
+        const index = rows.findIndex((row) => row.id === active);
+        if (index >= 0) virtualizer.scrollToIndex(index, { align: "auto" });
+      }
+      previous = height;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [rows, virtualizer]);
   const reveal = useStore((s) => s.revealRequest);
   useLayoutEffect(() => {
     if (!reveal || !available) return;

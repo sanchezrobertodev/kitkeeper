@@ -33,7 +33,7 @@ export type SettingsSection = "general" | "appearance" | "updates" | "projects" 
 
 export type Confirmation =
   | { type: "preview"; plan: Preview; submitted?: (jobs: Record<string, number>) => void }
-  | { type: "update"; items: Item[] }
+  | { type: "update"; items: Item[]; plan?: Preview; error?: string }
   | { type: "uninstall"; items: Item[] }
   | { type: "install"; entry: CatalogEntry }
   | { type: "command"; job: Job }
@@ -204,7 +204,8 @@ function keepReview(s: State, items: Item[]) {
   const byId = new Map(items.map((i) => [i.id, i]));
   return review.items.every((i) => {
     const current = byId.get(i.id);
-    return current && current.version === i.version && current.latest === i.latest && current.status === i.status;
+    return current && current.version === i.version && current.latest === i.latest && current.status === i.status &&
+      current.path === i.path && current.source === i.source && current.origin === i.origin;
   }) ? review : null;
 }
 
@@ -522,19 +523,28 @@ export const useStore = create<State>((set, get) => {
 
     run: async (requests, submitted) => {
       const scope = get().scope;
+      const current = get().confirmation;
+      const review = current?.type === "update" && !current.plan && requests.every((r) => r.action === "update") ? current : null;
       const codex = scope.agent === "codex" && requests.every((r) => /^(codex|undo):/.test(r.itemId));
       const standalone = (scope.agent === "codex" || scope.agent === "cursor") && requests.every((r) =>
         r.action === "install" && r.itemId.startsWith("standalone:" + scope.agent + ":"));
       if (get().previewing || (scope.agent !== "claude" && !codex && !standalone) || requests.some((r) => r.itemId.startsWith("installation:"))) return;
       const active = Object.values(get().jobs).filter(isActive);
       requests = requests.filter((r) => !active.some((j) => j.itemId === r.itemId));
-      if (!requests.length) return;
+      if (!requests.length) {
+        if (review) set({ confirmation: { ...review, error: t("review.busy") } });
+        return;
+      }
       set({ previewing: true });
       try {
         const plan = await api.previewActions(requests);
-        if (get().scope === scope && !get().confirmation) set({ confirmation: { type: "preview", plan, submitted } });
+        // A scan, close or scope change can invalidate a review while its ticket is prepared.
+        if (get().scope !== scope || get().confirmation !== review) return;
+        set({ confirmation: review ? { ...review, plan, error: undefined } : { type: "preview", plan, submitted } });
       } catch (e) {
-        set({ error: errorText(e) });
+        if (review) {
+          if (get().confirmation === review) set({ confirmation: { ...review, error: errorText(e) } });
+        } else set({ error: errorText(e) });
       } finally {
         set({ previewing: false });
       }
@@ -542,11 +552,12 @@ export const useStore = create<State>((set, get) => {
 
     applyPlan: async (plan) => {
       const current = get().confirmation;
-      if (current?.type !== "preview" || current.plan !== plan) return;
+      if ((current?.type !== "preview" && current?.type !== "update") || current.plan !== plan) return;
+      if (current.type === "update" && get().busy !== "idle") return;
       set({ confirmation: null });
       try {
         const jobs = await api.runActions(plan.id);
-        current.submitted?.(jobs);
+        if (current.type === "preview") current.submitted?.(jobs);
         get().setPanel({ open: true, tab: "activity" });
       } catch (e) {
         set({ error: errorText(e) });

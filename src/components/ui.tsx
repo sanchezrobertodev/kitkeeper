@@ -231,6 +231,15 @@ export function Modal({
 }) {
   const t = useT();
   const panel = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const previousTitle = useRef(title);
+  useEffect(() => {
+    if (focusTitle && previousTitle.current !== title) {
+      body.current?.scrollTo(0, 0);
+      panel.current?.querySelector("h2")?.focus();
+    }
+    previousTitle.current = title;
+  }, [title, focusTitle]);
   // Callers pass a new onClose each render; a ref keeps re-renders from re-running the focus setup.
   const close = useRef(onClose);
   close.current = onClose;
@@ -287,7 +296,7 @@ export function Modal({
           </IconButton>
         </div>
         {toolbar}
-        <div className="overflow-y-auto px-5 py-4">{children}</div>
+        <div ref={body} className="overflow-y-auto px-5 py-4">{children}</div>
         {footer && <div className="flex justify-end gap-2 border-t border-border px-5 py-3">{footer}</div>}
       </div>
     </div>,

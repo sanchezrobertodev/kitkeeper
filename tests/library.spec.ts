@@ -112,7 +112,7 @@ test("Review requires a deliberate choice, handles retries and keeps exclusions"
   await dialog.getByRole("button", { name: "Update 10 of 12" }).click();
   await expect(dialog.getByRole("heading", { name: "Review changes" })).toBeFocused();
   expect(await requests(page)).toEqual([]);
-  await dialog.getByText("Apply changes").click();
+  await dialog.getByText("Apply 10 updates").click();
   expect(await requests(page)).toEqual(["atlas-engineering-workflows", "branch-audit", "changelog", "editor", "format", "graphs", "icons", "lint", "metrics", "notes"]);
 });
 

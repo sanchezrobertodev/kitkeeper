@@ -43,9 +43,44 @@ test("Bulk selection stays visible, works from the keyboard and still requires a
   await capture(page, "review-all");
   await dialog.getByRole("button", { name: "Update all 34" }).click();
   await expect(dialog.getByRole("heading", { name: "Review changes" })).toBeFocused();
-  await expect(dialog.getByText("skill-34", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("listitem").filter({ hasText: "skill-34" })).toBeVisible();
+  await expect(dialog.getByText(/without verification: 27/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Apply 34 updates" })).toBeEnabled();
+  await capture(page, "review-final");
   await dialog.getByText("Cancel").click();
   expect(await page.evaluate(() => (window as Window & { fixtureRequests: unknown[] }).fixtureRequests)).toEqual([]);
+});
+
+test("Back restores the exact review and a new preview applies only the revised choices", async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 600 });
+  const { dialog, all, row } = await openReview(page);
+  await dialog.getByText("Look up changes").first().click();
+  await expect(dialog.getByText("Flagged 1")).toBeVisible();
+  await all.click();
+  await row("editor").uncheck();
+  await dialog.getByRole("button", { name: "Update 33 of 34" }).click();
+  await expect(dialog.getByRole("heading", { name: "Review changes" })).toBeFocused();
+  const listed = dialog.getByRole("listitem");
+  await expect(listed).toHaveCount(33);
+  for (const [item, label] of [["notes", "Flagged"], ["branch-audit", "Failed"], ["docs", "Unverified"], ["release", "Not checked"]]) {
+    await expect(listed.filter({ hasText: item })).toContainText(label);
+  }
+  await expect(dialog.getByText(/without verification: 27/)).toBeVisible();
+  await listed.filter({ hasText: "notes" }).scrollIntoViewIfNeeded();
+  await capture(page, "review-warning");
+  await dialog.getByRole("button", { name: "Back" }).click();
+  await expect(dialog.getByRole("heading")).toBeFocused();
+  await expect(row("editor")).not.toBeChecked();
+  await expect(row("notes")).toBeChecked();
+  await expect(dialog.getByText("Flagged 1")).toBeVisible();
+  await expect(dialog.getByText("Try again")).toBeVisible();
+  await dialog.getByText("Clear selection").click();
+  await row("editor").check();
+  await dialog.getByRole("button", { name: "Update 1 of 34" }).click();
+  await expect(listed).toHaveCount(1);
+  await expect(dialog.getByRole("status")).not.toContainText("without verification");
+  await dialog.getByRole("button", { name: "Apply 1 update" }).click();
+  expect(await page.evaluate(() => (window as Window & { fixtureRequests: {itemId:string}[] }).fixtureRequests.map(r => r.itemId))).toEqual(["editor"]);
 });
 
 test("Retry and individual lookup keep shortcuts inside the review", async ({ page }) => {
