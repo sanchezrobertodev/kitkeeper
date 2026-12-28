@@ -115,6 +115,28 @@ test("Repeated failure links to the index settings and respects pause", async ({
   await expect(page.getByText("Unused skills", { exact: true })).toHaveCount(0);
 });
 
+test("Focusing a partially scrolled agent button clears the sticky header", async ({ page }) => {
+  await open(page);
+  const grid = page.getByRole("grid");
+  const mark = grid.locator("#row-docs button[aria-pressed]").first();
+  await grid.press("Tab");
+  // Leave just the bottom of the target below the header, as after a manual scroll.
+  await mark.evaluate((el) => {
+    const scroller = el.closest('[role="grid"]')!.firstElementChild!;
+    const header = scroller.querySelector('[role="columnheader"]')!.parentElement!;
+    scroller.scrollTop += el.getBoundingClientRect().top - header.getBoundingClientRect().bottom + 16;
+  });
+  const hit = () => mark.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.left + 4, r.top + 2));
+  });
+  expect(await hit()).toBe(false);
+  await mark.focus();
+  await expect(mark).toBeFocused();
+  await expect.poll(hit).toBe(true);
+  await capture(page, "agent-header");
+});
+
 for (const compactRows of [false, true]) {
   test("Four agent buttons keep their full targets and focus names, compact=" + compactRows, async ({ page }) => {
     await page.addInitScript((compactRows) => localStorage.setItem("skillshelf.prefs.v1", JSON.stringify({ compactRows })), compactRows);
