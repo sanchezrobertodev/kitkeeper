@@ -27,7 +27,6 @@ pub struct Inventory {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Installation {
-    incomplete: bool,
     pub(crate) id: String,
     pub(crate) name: String,
     pub(crate) description: Option<String>,
@@ -44,6 +43,7 @@ impl Installation {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Binding {
+    incomplete: bool,
     pub(crate) agent: Agent,
     pub(crate) client: &'static str,
     pub(crate) path: String,
@@ -141,6 +141,22 @@ pub(crate) fn project_folders(projects: &[String]) -> Vec<PathBuf> {
         .collect()
 }
 
+fn codex_metadata_complete(text: &str) -> bool {
+    if crate::scan::without_front_matter(text) == text.trim_start_matches('\u{feff}') {
+        return false;
+    }
+    crate::scan::front_matter_block(text)
+        .and_then(|block| serde_yaml::from_str::<serde_yaml::Mapping>(&block).ok())
+        .is_some_and(|fields| {
+            ["name", "description"].iter().all(|key| {
+                fields
+                    .get(*key)
+                    .and_then(|v| v.as_str())
+                    .is_some_and(|s| !s.trim().is_empty())
+            })
+        })
+}
+
 struct Scanner {
     installs: BTreeMap<PathBuf, Installation>,
     diagnostics: Vec<Diagnostic>,
@@ -177,19 +193,17 @@ impl Scanner {
             return;
         }
         let file = folder.join("SKILL.md");
-        // Reuse metadata across bindings and bound reads of unfamiliar instruction files.
-        let meta = if let Some(old) = self.installs.get(&real) {
-            crate::scan::FrontMatter {
-                name: Some(old.name.clone()),
-                description: old.description.clone(),
-                version: old.version.clone(),
-            }
-        } else if let Some(i) = item {
+        // A shared folder's Claude display name and first-line fallback do
+        // not establish that Codex has both required fields.
+        let mut incomplete = false;
+        let meta = if let Some(i) = item {
             crate::scan::FrontMatter {
                 name: Some(i.name.clone()),
                 description: i.description.clone(),
                 version: i.version.clone(),
             }
+        } else if self.references_only {
+            crate::scan::FrontMatter::default()
         } else {
             use std::io::Read;
             let mut text = Vec::new();
@@ -200,10 +214,16 @@ impl Scanner {
                 self.warn(agent, &file, "unresolved");
                 return;
             }
-            crate::scan::front_matter(&String::from_utf8_lossy(&text))
+            let text = String::from_utf8_lossy(&text);
+            let meta = crate::scan::front_matter(&text);
+            incomplete = if agent == Agent::Codex {
+                !codex_metadata_complete(&text)
+            } else {
+                meta.name.as_deref().is_none_or(|s| s.trim().is_empty())
+                    || meta.description.as_deref().is_none_or(|s| s.trim().is_empty())
+            };
+            meta
         };
-        let incomplete = meta.name.as_deref().is_none_or(|s| s.trim().is_empty())
-            || meta.description.as_deref().is_none_or(|s| s.trim().is_empty());
         let name = meta
             .name
             .unwrap_or_else(|| folder.file_name().unwrap_or_default().to_string_lossy().into_owned());
@@ -213,7 +233,6 @@ impl Scanner {
             "found"
         };
         let install = self.installs.entry(real.clone()).or_insert_with(|| Installation {
-            incomplete,
             id: display(&real),
             name,
             description: meta.description,
@@ -221,6 +240,7 @@ impl Scanner {
             bindings: vec![],
         });
         install.bindings.push(Binding {
+            incomplete,
             agent,
             client: match agent {
                 Agent::Claude => "code",

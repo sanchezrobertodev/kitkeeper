@@ -19,6 +19,9 @@ assert.equal(isUnused({ ...plugin, status: "builtIn" }, usage, now), false, "plu
 
 const skill = { ...plugin, id: "s", kind: "skill", source: "skillsCli", enabled: null, scope: "global" };
 assert.equal(unusedSkill(skill, usage), true, "an idle skill of your own is unused");
+assert.equal(unusedSkill({ ...skill, installation: { bindings: [{ agent: "claude" }, { agent: "codex" }] } }, usage), false,
+  "Claude history cannot establish inactivity in another agent sharing the folder");
+assert.equal(unusedSkill({ ...skill, source: "synced" }, usage), false, "Claude manages synced downloads");
 assert.equal(unusedSkill({ ...skill, id: "u" }, usage), false, "a used skill isn't");
 assert.equal(unusedSkill({ ...skill, scope: "project" }, usage), false, "project skills don't load in every session");
 assert.equal(unusedSkill({ ...skill, source: "synced" }, usage), false, "org-managed skills aren't yours to remove");

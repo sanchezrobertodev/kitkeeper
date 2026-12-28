@@ -163,7 +163,7 @@ for (const scenario of ["empty", "partial", "usage-error"]) {
     await open(page, scenario);
     await nav(page, "Clean Up");
     await expect(page.getByText(scenario === "partial" ? /Limited history/ : "Usage history unavailable")).toBeVisible();
-    await expect(page.getByText("Unused skills", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Skills · No observed use", { exact: true })).toHaveCount(0);
     if (scenario === "partial") await capture(page, "partial-history");
   });
 }

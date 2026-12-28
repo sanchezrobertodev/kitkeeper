@@ -6,8 +6,8 @@ use std::path::Path;
 use crate::model::{Issue, Item, Kind};
 use crate::scan::front_matter_block;
 
-/// Claude Code's limit for a skill description.
-const MAX_DESCRIPTION: usize = 1024;
+/// Default combined listing budget for a single Claude Code skill.
+const DEFAULT_LISTING_LIMIT: usize = 1536;
 
 pub fn issue(code: &str, message: impl Into<String>) -> Issue {
     Issue {
@@ -18,16 +18,24 @@ pub fn issue(code: &str, message: impl Into<String>) -> Issue {
 }
 
 pub fn check(items: &mut [Item]) {
+    if items.is_empty() {
+        return;
+    }
+    let limit = crate::scan::read_json(&crate::paths::user_settings_file())
+        .and_then(|v| v["skillListingMaxDescChars"].as_u64())
+        .and_then(|n| usize::try_from(n).ok())
+        .unwrap_or(DEFAULT_LISTING_LIMIT);
     for item in items.iter_mut().filter(|i| i.kind == Kind::Skill) {
-        let text = item
+        if let Some(text) = item
             .path
             .as_ref()
-            .and_then(|p| std::fs::read_to_string(Path::new(p).join("SKILL.md")).ok());
-        let found = skill_issues(text.as_deref(), item.description.as_deref());
-        item.issues.extend(found);
+            .and_then(|p| std::fs::read_to_string(Path::new(p).join("SKILL.md")).ok())
+        {
+            check_listing(item, &text, limit);
+        }
     }
 
-    // Two skills with one name in the same session: only one of them is used.
+    // An overlapping name is a review hint. Nested and qualified commands can coexist.
     let skills: Vec<(usize, String, Option<String>, String)> = items
         .iter()
         .enumerate()
@@ -50,49 +58,63 @@ pub fn check(items: &mut [Item]) {
             .map(|(.., path)| path.as_str())
             .collect();
         if !clashes.is_empty() {
-            items[*n].issues.push(issue(
-                "duplicate-name",
-                format!(
-                    "Another skill is also named `{name}` and loads in the same sessions ({}). Only one of them is used.",
-                    clashes.join(", ")
-                ),
-            )
-            .with("name", name)
-            .with("paths", clashes.join(", ")));
+            items[*n].issues.push(
+                issue(
+                    "duplicate-name",
+                    format!(
+                        "Another skill uses the name `{name}` ({}). Compare scope and contents before removing a copy.",
+                        clashes.join(", ")
+                    ),
+                )
+                .with("name", name)
+                .with("paths", clashes.join(", ")),
+            );
         }
     }
 }
 
-/// `skill_md` is `None` when SKILL.md couldn't be read; its front matter isn't judged then.
-fn skill_issues(skill_md: Option<&str>, description: Option<&str>) -> Vec<Issue> {
-    let mut out = Vec::new();
-    match skill_md.map(front_matter_block) {
-        None => {}
-        Some(None) => out.push(issue(
-            "no-frontmatter",
-            "SKILL.md doesn't start with front matter (a --- block with name and description).",
-        )),
-        Some(Some(block)) if !matches!(serde_yaml::from_str(&block), Ok(serde_yaml::Value::Mapping(_))) => out.push(issue(
+fn check_listing(item: &mut Item, text: &str, limit: usize) {
+    let body = crate::scan::without_front_matter(text);
+    let fields = front_matter_block(text).map(|block| {
+        if body == text.trim_start_matches('\u{feff}') {
+            return None;
+        }
+        if block.trim().is_empty() {
+            return Some(serde_yaml::Mapping::new());
+        }
+        serde_yaml::from_str::<serde_yaml::Mapping>(&block).ok()
+    });
+    if matches!(fields, Some(None)) {
+        item.issues.push(issue(
             "bad-frontmatter",
-            "The front matter isn't valid YAML, so Claude Code may not read the name and description. Quote values that contain \": \".",
-        )),
-        Some(Some(_)) => {}
+            "Check the YAML front matter. Claude Code may ignore its fields.",
+        ));
     }
-    match description.map(|d| d.chars().count()) {
-        None => out.push(issue(
-            "no-description",
-            "No description, so Claude can't tell when to use this skill.",
-        )),
-        Some(n) if n > MAX_DESCRIPTION => out.push(
+    let fields = fields.flatten();
+    let field = |key: &str| {
+        fields
+            .as_ref()
+            .and_then(|m| m.get(key)?.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    };
+    let description = field("description").or_else(|| body.lines().map(str::trim).find(|s| !s.is_empty()));
+    item.description = description.map(str::to_owned);
+    let count: usize = [description, field("when_to_use")]
+        .into_iter()
+        .flatten()
+        .map(|s| s.chars().count())
+        .sum();
+    if count > limit {
+        item.issues.push(
             issue(
                 "long-description",
-                format!("The description is {n} characters. Claude Code's limit is 1,024, so it may be cut off."),
+                format!("The listing text has {count} characters. Claude Code may shorten it to {limit}."),
             )
-            .with("count", n),
-        ),
-        _ => {}
+            .with("count", count)
+            .with("limit", limit),
+        );
     }
-    out
 }
 
 #[cfg(test)]
@@ -105,29 +127,36 @@ mod tests {
     }
 
     #[test]
-    fn front_matter_and_description_rules() {
-        assert!(skill_issues(Some("---\nname: a\ndescription: b\n---\n"), Some("b")).is_empty());
-        assert_eq!(
-            codes(&skill_issues(Some("# Title"), None)),
-            ["no-frontmatter", "no-description"]
+    fn claude_accepts_optional_fields_and_falls_back_to_the_body() {
+        let mut item = Item::new("a".into(), Kind::Skill, Source::Local, "a".into());
+        for text in [
+            "\n# Title\nDetails",
+            "---\nname: a\n---\n\n# Title\nDetails",
+            "---\n---\n# Title",
+        ] {
+            check_listing(&mut item, text, DEFAULT_LISTING_LIMIT);
+            assert_eq!(item.description.as_deref(), Some("# Title"));
+            assert!(item.issues.is_empty());
+        }
+        check_listing(
+            &mut item,
+            "---\ndescription: Use when: x\n---\n# Title",
+            DEFAULT_LISTING_LIMIT,
         );
-        assert_eq!(
-            codes(&skill_issues(
-                Some("---\nname: a\ndescription: Use when: x\n---\n"),
-                Some("Use when: x")
-            )),
-            ["bad-frontmatter"]
-        );
-        let long = "d".repeat(1025);
-        assert_eq!(
-            codes(&skill_issues(Some("---\nname: a\n---\n"), Some(&long))),
-            ["long-description"]
-        );
-        assert_eq!(
-            codes(&skill_issues(None, Some("d"))),
-            Vec::<&str>::new(),
-            "unreadable SKILL.md isn't judged"
-        );
+        assert_eq!(codes(&item.issues), ["bad-frontmatter"]);
+        assert_eq!(item.description.as_deref(), Some("# Title"));
+    }
+
+    #[test]
+    fn listing_budget_combines_both_fields_and_counts_characters() {
+        let mut item = Item::new("a".into(), Kind::Skill, Source::Local, "a".into());
+        let text = format!("---\ndescription: {}\nwhen_to_use: 試験\n---\n", "x".repeat(1534));
+        check_listing(&mut item, &text, DEFAULT_LISTING_LIMIT);
+        assert!(item.issues.is_empty());
+        check_listing(&mut item, &text, 1535);
+        assert_eq!(codes(&item.issues), ["long-description"]);
+        assert_eq!(item.issues[0].params["count"], "1536");
+        assert_eq!(item.issues[0].params["limit"], "1535");
     }
 
     #[test]

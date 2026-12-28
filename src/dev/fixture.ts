@@ -39,6 +39,8 @@ export function fixtureInventory(scenario: string | null, excluded: Agent[] = []
   const detected: Agent[] = scenario === "codex-only" ? ["codex"] : scenario === "cursor-only" ? ["cursor"] : ["claude", "codex", "cursor"];
   const binding = (agent: Agent, path: string, project: string | null = null, disabled = false): Binding => ({
     agent, path, project, client: agent === "claude" ? "code" : agent,
+    incomplete: agent === "codex" && scenario === "desktop" && (path.endsWith("/api-only") ||
+      (path.endsWith("/docs") && new URLSearchParams(location.search).has("missing-fields"))),
     itemId: agent === "claude" ? (scenario === "upgrade" ? "skill:docs" : "docs") : null, origin: path.includes(".agents/") ? "shared" : "native",
     observation: { at: Date.now(), result: disabled ? "disabled" : "found", coverage: "disk" },
   });
@@ -54,7 +56,7 @@ export function fixtureInventory(scenario: string | null, excluded: Agent[] = []
       entry("docs", [binding("cursor", "~/.cursor/skills/docs")]),
       entry("monorepo", [binding("codex", "/work/.agents/skills/monorepo", "/work")]),
       entry("web-only", [binding("codex", "/work/web/.agents/skills/web-only", "/work/web", true)]),
-      { ...entry("api-only", [binding("codex", "/work/api/.agents/skills/api-only", "/work/api")]), incomplete: scenario === "desktop" },
+      entry("api-only", [binding("codex", "/work/api/.agents/skills/api-only", "/work/api")]),
       entry("refactor", [binding("cursor", "/work/web/.cursor/skills/refactor", "/work/web")]),
     ].filter((i) => i.bindings.length),
   };
