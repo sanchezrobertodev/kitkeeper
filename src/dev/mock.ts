@@ -673,7 +673,11 @@ export const mockApi = {
   updateTray: async (s: TraySummary) => {
     document.title = s.tokens ? s.text["tray.title"].replace("{tokens}", `${Math.round(s.tokens / 1000)}k`) : "Kitkeeper";
   },
-  onTray: async () => () => {},
+  onTray: async (cb: (id: string) => void) => {
+    const receive = (event: Event) => cb((event as CustomEvent<string>).detail);
+    if (scenario) window.addEventListener("fixture-tray", receive);
+    return () => window.removeEventListener("fixture-tray", receive);
+  },
   onScheduledCheck: async () => () => {},
   getSettings: async () => settings,
   saveSettings: async (s: Settings) => {

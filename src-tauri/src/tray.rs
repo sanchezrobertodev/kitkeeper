@@ -15,7 +15,7 @@ use tauri_plugin_notification::NotificationExt;
 use crate::model::{Item, Status};
 
 const TRAY_ID: &str = "main";
-/// Pending updates listed by name; the rest are behind "Update all".
+/// Pending updates listed by name. The full batch opens in the update review.
 const LISTED: usize = 8;
 
 #[derive(Debug, Default, Deserialize)]
@@ -297,6 +297,14 @@ mod tests {
             new.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),
             ["manual", "auto"]
         );
+    }
+
+    #[test]
+    fn pending_items_offer_review_before_applying() {
+        let en = HashMap::new();
+        let text = Text(&en);
+        assert_eq!(text.get("tray.update", &[("name", "docs")]), "Review update for docs");
+        assert_eq!(text.get("tray.updateAll", &[("count", "34")]), "Review 34 updates");
     }
 
     #[test]

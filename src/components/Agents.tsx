@@ -2,7 +2,9 @@ import { useMemo } from "react";
 import { libraryStatusLabel } from "../lib/format";
 import { AgentIcon, optionMark } from "./AgentIcon";
 import { CodexControl } from "./Operations";
-import { FolderTree, Layers, Link2, ScanSearch } from "lucide-react";
+import { InventoryStat } from "./ServerStat";
+import { Stat } from "./OverviewTiles";
+import { CircleAlert, FolderTree, Layers, Link2, Puzzle, ScanSearch, ScrollText } from "lucide-react";
 import { useT, type TKey } from "../i18n";
 import { activeBindings, choices, clients, inScope, projectKey, itemClients, projectInventory, projects, type Client, type Scope } from "../lib/inventory";
 import { useStore } from "../store";
@@ -255,12 +257,15 @@ export function AgentDashboard() {
   return (
     <section className="min-h-0 flex-1 overflow-auto px-5 pb-4">
       {!cleanup && <AgentCounts />}
-      <div className="mb-3 grid grid-cols-4 gap-2">
-        {([["filters.skills", skills], ["filters.plugins", items.length - skills], ["agents.shared", shared.length],
-          ["agents.review", issues.size + diagnostics.length]] as const).map(([key, count]) =>
-          <div key={key} className={card + " px-4 py-3"}>
+      <div className={cleanup ? "mb-3 grid grid-cols-4 gap-2" : "mb-3 grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3"}>
+        {([["filters.skills", skills, ScrollText, "overview.localSkills"],
+          ["filters.plugins", items.length - skills, Puzzle, "list.installed"],
+          ["agents.shared", shared.length, Link2, "overview.shared"],
+          ["agents.review", issues.size + diagnostics.length, CircleAlert, "overview.findings"]] as const)
+          .map(([key, count, icon, label]) => cleanup ? <div key={key} className={card + " px-4 py-3"}>
             <div className="text-xs text-muted">{t(key)}</div><strong className="text-xl tabular-nums">{count}</strong>
-          </div>)}
+          </div> : <Stat key={key} title={t(key)} icon={icon} value={count} label={t(label)} />)}
+        {!cleanup && <InventoryStat />}
       </div>
       <div className={card + " overflow-hidden"}>
         <div className="flex items-center gap-3 p-4">

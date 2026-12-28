@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, CircleAlert, FolderOpen, TriangleAlert } from "lucide-react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { type TKey, useT } from "../i18n";
 import { cx } from "../lib/cx";
@@ -93,6 +93,27 @@ export function BottomPanel() {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [problems, setProblems] = useState(false);
   const key = `${modKey()}+J`;
+  const region = useRef<HTMLElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(open);
+
+  useLayoutEffect(() => {
+    if (open === wasOpen.current) return;
+    wasOpen.current = open;
+    const active = document.activeElement;
+    if (open) {
+      opener.current = active instanceof HTMLElement && active !== document.body ? active : null;
+    } else {
+      // Escape can remove the focused log control. Never pull focus away from another view.
+      if (active === document.body || region.current?.contains(active)) {
+        const previous = opener.current;
+        const fallback = document.getElementById(`${id}-${tab}`);
+        (previous?.isConnected && previous.getClientRects().length && !previous.matches(":disabled,[tabindex='-1']")
+          ? previous : fallback)?.focus();
+      }
+      opener.current = null;
+    }
+  }, [open, id, tab]);
 
   useEffect(() => {
     const onResize = () => setMaxH(maxHeight());
@@ -145,6 +166,7 @@ export function BottomPanel() {
       {/* Let Settings scroll its last controls above the queue after a restore. */}
       <div aria-hidden className="mb-4 shrink-0" style={{ height: docked && open ? Math.min(height, maxH) : STRIP + 2 }} />
       <section
+        ref={region}
         aria-label={t("panel.label")}
         className={cx(card, "absolute inset-x-5 bottom-4 z-30 flex flex-col overflow-hidden", open && "border-border-strong shadow-2xl")}
         style={open ? { height: Math.min(height, maxH) } : undefined}
@@ -158,7 +180,7 @@ export function BottomPanel() {
         <Edge maxH={maxH} />
         <div className="flex h-9 shrink-0 items-center gap-4 pr-1.5 pl-2">
           <div role="tablist" aria-label={t("panel.tabs")} className="flex h-full shrink-0 items-stretch">
-            {tabs.map((tb) => {
+            {tabs.map((tb, index) => {
               const selected = tab === tb.id;
               return (
                 <button
@@ -166,8 +188,23 @@ export function BottomPanel() {
                   type="button"
                   role="tab"
                   id={`${id}-${tb.id}`}
+                  tabIndex={selected ? 0 : -1}
                   aria-selected={selected}
                   aria-controls={`${id}-panel`}
+                  onKeyDown={(e) => {
+                    if (e.altKey || e.ctrlKey || e.metaKey) return;
+                    const next = {
+                      ArrowLeft: (index + tabs.length - 1) % tabs.length,
+                      ArrowRight: (index + 1) % tabs.length,
+                      Home: 0,
+                      End: tabs.length - 1,
+                    }[e.key];
+                    if (next === undefined) return;
+                    e.preventDefault();
+                    const target = tabs[next].id;
+                    document.getElementById(`${id}-${target}`)?.focus();
+                    setPanel({ tab: target, open: true });
+                  }}
                   onClick={() => setPanel({ tab: tb.id, open: true })}
                   className={cx(
                     "relative inline-flex items-center gap-1.5 px-2.5 text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
@@ -222,21 +259,20 @@ export function BottomPanel() {
             </IconButton>
           </div>
         </div>
-        {open && (
-          <div
-            role="tabpanel"
-            id={`${id}-panel`}
-            aria-labelledby={`${id}-${tab}`}
-            tabIndex={0}
-            className="min-h-0 flex-1 overflow-auto border-t border-border"
-          >
-            {tab === "activity" ? (
-              <ActivityList />
-            ) : (
-              <LogList entries={shown} empty={t(problems && logs.length ? "logs.noProblems" : "logs.empty")} />
-            )}
-          </div>
-        )}
+        <div
+          role="tabpanel"
+          id={`${id}-panel`}
+          aria-labelledby={`${id}-${tab}`}
+          hidden={!open}
+          tabIndex={0}
+          className="min-h-0 flex-1 overflow-auto border-t border-border"
+        >
+          {open && (tab === "activity" ? (
+            <ActivityList />
+          ) : (
+            <LogList entries={shown} empty={t(problems && logs.length ? "logs.noProblems" : "logs.empty")} />
+          ))}
+        </div>
       </section>
     </>
   );
