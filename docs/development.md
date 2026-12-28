@@ -64,12 +64,12 @@ src-tauri/src/
   cost.rs      context cost estimate
   usage.rs     uses counted from local transcripts (no network)
   health.rs    skill health checks
-  mcp.rs       Local MCP inventory and explicit Claude and Codex connection checks
+  mcp.rs       MCP inventory, account connector discovery and explicit Claude and Codex checks
   tray.rs      tray menu and notifications
   selfupdate.rs  updating a copy that runs from its git clone
   proc.rs      runs CLIs without a shell or console window
 src/
-  components/  rail, Overview, Library (list, filters, details panel), Discover, Clean Up, MCP, review sheet, queue, dialogs
+  components/  rail, Overview, Library (list, filters, details panel), Discover, Clean Up, Integrations, review sheet, queue, dialogs
   i18n/        UI text, one JSON file per language (also used for the tray and notifications)
   store.ts     app state (zustand)
 design-system/ design tokens and rules (ui-ux-pro-max)

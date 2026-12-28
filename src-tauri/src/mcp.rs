@@ -20,10 +20,14 @@ use crate::{paths, proc};
 #[serde(rename_all = "camelCase")]
 pub enum McpState {
     Connected,
+    /// An accessible Codex app. No connection test was performed.
+    Available,
     NeedsAuth,
     Failed,
     NotConfigured,
     Pending,
+    Rejected,
+    Disabled,
     Unknown,
     /// Read from the config, not checked yet.
     Checking,
@@ -40,6 +44,8 @@ pub struct McpServer {
     pub plugin: Option<String>,
     /// A connector from claude.ai (`claude.ai <name>`).
     pub claude_ai: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app_id: Option<String>,
     pub name: String,
     /// The URL's host, or the command's program name.
     pub target: Option<String>,
@@ -118,6 +124,9 @@ pub async fn status() -> Result<McpReport, String> {
             s.folder = o.server.folder.clone();
             s.project = o.server.project.clone();
             s.source = o.server.source;
+            if s.transport.is_none() {
+                s.transport.clone_from(&o.server.transport);
+            }
         }
     }
     servers.extend(checked.into_iter().map(|(o, r)| {
@@ -180,6 +189,7 @@ pub fn parse(out: &str) -> Vec<McpServer> {
                 disabled: false,
                 plugin,
                 claude_ai,
+                app_id: None,
                 name,
                 target: target(c["target"].trim()),
                 transport: c
@@ -224,6 +234,95 @@ pub fn configured(settings: &crate::settings::Settings) -> Vec<McpServer> {
     rows
 }
 
+/// Account discovery is opt-in and separate from the passive configuration scan.
+/// Claude's list checks home servers. Do not also launch checks in other projects.
+pub(crate) async fn connectors(agent: Agent) -> Option<Vec<McpServer>> {
+    match agent {
+        Agent::Claude => {
+            let out = proc::run(
+                "claude",
+                &["mcp", "list"],
+                Some(&paths::home()),
+                Duration::from_secs(180),
+            )
+            .await
+            .ok()?;
+            out.success().then(|| claude_connectors(&out.stdout))
+        }
+        Agent::Codex => Some(codex_connectors(proc::codex_apps().await?)),
+        Agent::Cursor => None,
+    }
+}
+
+fn claude_connectors(stdout: &str) -> Vec<McpServer> {
+    let mut rows = parse(stdout);
+    rows.retain(|s| s.claude_ai);
+    for row in &mut rows {
+        row.reason = None;
+    }
+    rows
+}
+
+fn codex_connectors(apps: Vec<Value>) -> Vec<McpServer> {
+    let mut seen = std::collections::HashSet::new();
+    apps.into_iter()
+        .filter_map(|app| {
+            // app/list merges accessible apps with the public directory. Never count directory results.
+            let id = app["id"].as_str()?.trim();
+            let name = app["name"].as_str()?.trim();
+            if app["isAccessible"] != true || id.is_empty() || name.is_empty() || !seen.insert(id.to_owned()) {
+                return None;
+            }
+            Some(McpServer {
+                agent: Agent::Codex,
+                source: "codex-app",
+                app_id: Some(id.to_owned()),
+                name: name.to_owned(),
+                disabled: app["isEnabled"] == false,
+                state: McpState::Available,
+                project: None,
+                plugin: None,
+                claude_ai: false,
+                target: None,
+                transport: None,
+                reason: None,
+                scope: None,
+                folder: None,
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn codex_apps_require_access_and_keep_only_inventory_fields() {
+    let apps = serde_json::json!([
+        {"id":"one","name":"Docs","isAccessible":true,"installUrl":"secret","labels":{"token":"secret"}},
+        {"id":"one","name":"Duplicate","isAccessible":true},
+        {"id":"two","name":"Docs","isAccessible":true,"isEnabled":false},
+        {"id":"directory","name":"Public","isAccessible":false,"isEnabled":true},
+        {"id":"unknown","name":"Missing flag"},
+        {"id":"bad","name":" ","isAccessible":true}
+    ]);
+    let rows = codex_connectors(apps.as_array().unwrap().clone());
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].state, McpState::Available);
+    assert!(!rows[0].disabled && rows[1].disabled);
+    assert_ne!(rows[0].app_id, rows[1].app_id);
+    assert!(!serde_json::to_string(&rows).unwrap().contains("secret"));
+}
+
+#[test]
+fn claude_connectors_exclude_local_servers_and_private_diagnostics() {
+    let rows = claude_connectors(
+        "Docs: node - ✓ Connected\nclaude.ai Docs: https://example.org/secret (HTTP) - ✗ Failed to connect — secret",
+    );
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].name, "Docs");
+    assert!(rows[0].claude_ai);
+    assert_eq!(rows[0].target.as_deref(), Some("example.org"));
+    assert!(!serde_json::to_string(&rows).unwrap().contains("secret"));
+}
+
 fn codex_state(name: &str, results: &[Value]) -> McpState {
     let mut matches = results
         .iter()
@@ -234,11 +333,21 @@ fn codex_state(name: &str, results: &[Value]) -> McpState {
     if matches.next().is_some() {
         return McpState::Unknown;
     }
+    // An explicit runtime result wins over cached catalogs. Without a thread,
+    // runtimeStatus may be null even after a successful initialization.
+    match row["runtimeStatus"].as_str() {
+        Some("connected") => return McpState::Connected,
+        Some("authenticationRequired") => return McpState::NeedsAuth,
+        Some("disabled") => return McpState::Disabled,
+        Some("failed") => return McpState::Failed,
+        Some(_) => return McpState::Unknown,
+        None => {}
+    }
     if row["authStatus"] == "notLoggedIn" {
         McpState::NeedsAuth
     } else if !row["toolsError"].is_null() {
         McpState::Failed
-    } else if row["serverInfo"].is_object() || row["tools"].as_object().is_some_and(|m| !m.is_empty()) {
+    } else if row["serverInfo"].is_object() {
         McpState::Connected
     } else {
         McpState::Unknown
@@ -261,6 +370,24 @@ pub(crate) async fn check_codex() -> Option<Vec<McpServer>> {
         row.state = codex_state(&row.name, &results);
     }
     Some(rows)
+}
+
+#[test]
+fn runtime_status_takes_priority_over_cached_tools() {
+    for (status, expected) in [
+        ("disabled", McpState::Disabled),
+        ("authenticationRequired", McpState::NeedsAuth),
+        ("failed", McpState::Failed),
+        ("connected", McpState::Connected),
+        ("starting", McpState::Unknown),
+        ("cancelled", McpState::Unknown),
+        ("notStarted", McpState::Unknown),
+    ] {
+        let row = serde_json::json!({"name":"demo","runtimeStatus":status,"serverInfo":{},"tools":{"old":{}}});
+        assert_eq!(codex_state("demo", &[row]), expected);
+    }
+    let cached = serde_json::json!({"name":"demo","runtimeStatus":null,"tools":{"old":{}}});
+    assert_eq!(codex_state("demo", &[cached]), McpState::Unknown);
 }
 
 #[test]
@@ -318,6 +445,7 @@ fn parse_agent(agent: Agent, text: &str, project: Option<&str>) -> Vec<McpServer
                 project: project.map(str::to_owned),
                 plugin: None,
                 claude_ai: false,
+                app_id: None,
                 name: name.clone(),
                 target: url
                     .and_then(host)
@@ -487,11 +615,13 @@ fn from_config(config: &Value, home: &Path, mcp_json: impl Fn(&Path) -> Option<V
                 disabled: false,
                 plugin: None,
                 claude_ai: false,
+                app_id: None,
                 name,
                 target: text("url").or(text("command")).and_then(target),
                 transport: text("type")
                     .filter(|t| matches!(*t, "sse" | "http" | "https"))
-                    .map(str::to_uppercase),
+                    .map(str::to_uppercase)
+                    .or_else(|| text("url").map(|_| "HTTP".to_string())),
                 state: McpState::Checking,
                 reason: None,
                 scope: Some(scope),
@@ -618,7 +748,8 @@ fn server_name(name: &str) -> bool {
 pub fn parse_get(out: &str) -> Option<McpCheck> {
     let field = |name: &str| out.lines().find_map(|l| l.trim().strip_prefix(name)).map(str::trim);
     let rest = field("Status:")?;
-    let mut check = status_of(rest.split_once(' ').map_or(rest, |(_, s)| s));
+    // Some CLI versions omit the status icon.
+    let mut check = status_of(rest.trim_start_matches(|c: char| !c.is_alphanumeric()));
     if check.reason.is_none() {
         check.reason = field("Issue:").filter(|s| !s.is_empty()).map(hosts_only);
     }
@@ -634,9 +765,13 @@ fn status_of(text: &str) -> McpCheck {
     let lower = status.to_lowercase();
     let state = if lower.starts_with("connected") {
         McpState::Connected
+    } else if lower.starts_with("disabled") {
+        McpState::Disabled
+    } else if lower.starts_with("rejected") {
+        McpState::Rejected
     } else if lower.contains("auth") {
         McpState::NeedsAuth
-    } else if lower.starts_with("failed") {
+    } else if lower.starts_with("failed") || lower.starts_with("connection error") {
         McpState::Failed
     } else if lower.contains("not configured") {
         McpState::NotConfigured
@@ -743,6 +878,24 @@ blender: uvx blender-mcp - ⏸ Pending approval
         assert_eq!((s[7].plugin.as_deref(), s[7].name.as_str()), (None, "rea"));
         assert_eq!(s[7].target.as_deref(), Some("node"));
         assert_eq!(s[8].state, McpState::Pending);
+    }
+
+    #[test]
+    fn claude_policy_decisions_are_distinct_from_connection_errors() {
+        for (status, expected) in [
+            ("Disabled for this project (re-enable via /mcp)", McpState::Disabled),
+            ("Rejected (see disabledMcpjsonServers in settings)", McpState::Rejected),
+            ("Pending approval", McpState::Pending),
+            ("Connection error", McpState::Failed),
+            ("Unrecognized status", McpState::Unknown),
+        ] {
+            let rows = parse(&format!("example: node - ✘ {status}"));
+            assert_eq!(rows[0].state, expected);
+            for prefix in ["", "✘ "] {
+                let check = parse_get(&format!("  Status: {prefix}{status}")).unwrap();
+                assert_eq!(check.state, expected);
+            }
+        }
     }
 
     #[test]

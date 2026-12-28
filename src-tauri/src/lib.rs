@@ -836,6 +836,15 @@ async fn codex_mcp_status(state: State<'_, AppState>) -> Result<Vec<mcp::McpServ
     mcp::check_codex().await.ok_or(())
 }
 
+/// Only called after the user approves discovery for a specific account.
+#[tauri::command]
+async fn list_connectors(state: State<'_, AppState>, agent: agents::Agent) -> Result<Vec<mcp::McpServer>, ()> {
+    if state.settings.lock().unwrap().excluded_agents.contains(&agent) {
+        return Err(());
+    }
+    mcp::connectors(agent).await.ok_or(())
+}
+
 /// Read configuration without starting servers or client processes.
 #[tauri::command]
 async fn mcp_configured(state: State<'_, AppState>) -> Result<Vec<mcp::McpServer>, String> {
@@ -1124,6 +1133,7 @@ pub fn run() {
             mcp_status,
             mcp_configured,
             codex_mcp_status,
+            list_connectors,
             mcp_check,
             mcp_remove,
             catalog,

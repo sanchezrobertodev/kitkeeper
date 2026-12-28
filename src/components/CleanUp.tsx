@@ -9,7 +9,6 @@ import {
   Lock,
   LoaderCircle,
   PowerOff,
-  RefreshCw,
   RotateCcw,
   ScrollText,
   Sparkles,
@@ -26,7 +25,7 @@ import { relativeTime, statusLabel } from "../lib/format";
 import { hasHooks, isNew, loadsEverywhere, managedElsewhere, shortCount, unusedPlugin, unusedSkill } from "../lib/insights";
 import { useBusyIds, useStore } from "../store";
 import type { Item, McpServer } from "../types";
-import { CopyButton, loginCommand, pluginItem, usageKey } from "./McpServers";
+import { CopyButton, isInactive, loginCommand, pluginItem, TestClaudeServers, usageKey } from "./McpServers";
 import { RowAgents } from "./Agents";
 import { SessionPlanner } from "./SessionPlanner";
 import { UsageInfo, useUsageNotice } from "./UsageNotice";
@@ -256,7 +255,7 @@ function useMcpWaiting(items: Item[]) {
     ? mcp.servers.flatMap((s) => {
         const item = pluginItem(items, s);
         const key = usageKey(s);
-        return s.state === "needsAuth" && item?.enabled && key && !mcpUsage[key]?.uses ? [{ server: s, item }] : [];
+        return !isInactive(s) && s.state === "needsAuth" && item?.enabled && key && !mcpUsage[key]?.uses ? [{ server: s, item }] : [];
       })
     : null;
 }
@@ -264,9 +263,6 @@ function useMcpWaiting(items: Item[]) {
 function McpWaiting({ rows }: { rows: { server: McpServer; item: Item }[] | null }) {
   const t = useT();
   const mcp = useStore((s) => s.mcp);
-  const busy = useStore((s) => s.mcpBusy);
-  const loadMcp = useStore((s) => s.loadMcp);
-  const allProjects = useStore((s) => s.scope.project === "*");
   const usage = useStore((s) => s.usage);
   const run = useStore((s) => s.run);
   const { picked, set, clear } = usePicked();
@@ -294,10 +290,7 @@ function McpWaiting({ rows }: { rows: { server: McpServer; item: Item }[] | null
             {chosen.length ? t("cleanup.turnOffCount", { count: chosen.length }) : t("cleanup.turnOff")}
           </Button>
         ) : (
-          <Button size="sm" disabled={busy || !allProjects} title={t("mcp.runsList")} onClick={() => void loadMcp()}>
-            {busy ? <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> : <RefreshCw aria-hidden className="size-3.5" />}
-            {busy ? t("mcp.checking") : t("mcp.allClaude")}
-          </Button>
+          <TestClaudeServers />
         )
       }
     >
