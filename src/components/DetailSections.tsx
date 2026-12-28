@@ -69,8 +69,8 @@ export function IssueList({ item }: { item: Item }) {
     <section aria-label={t("detail.problems")} className="mb-5">
       <ul className="space-y-2">
         {item.issues.map((i) => (
-          <li key={i.code + i.message} className="flex gap-2 rounded-md border border-danger/35 bg-danger/10 px-3 py-2 text-[13px]">
-            <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />
+          <li key={i.code + i.message} className="flex gap-2 rounded-md border border-warn/35 bg-warn/10 px-3 py-2 text-[13px]">
+            <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warn" />
             {issueText(i)}
           </li>
         ))}

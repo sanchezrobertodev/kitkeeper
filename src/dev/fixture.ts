@@ -11,6 +11,7 @@ export function fixtureItems(scenario: string): Item[] {
     children: [], notes: [], meta: { "Links to": "~/.agents/skills/example" }, dataBytes: null, isMod: false, byAnthropic: false,
     cost: { total: 60, parts: [] }, issues: [], upstream: null,
   };
+  if (scenario === "bulk-review") names.push(...Array.from({ length: 22 }, (_, i) => "skill-" + (i + 13)));
   const updates = names.map((name) => ({ ...base, name, id: scenario === "upgrade" && name === "docs" ? "skill:docs" : name }));
   const plugin = updates[0];
   const parts = ["review-branch", "prepare-release", "audit-tests"].map((name, i) =>
@@ -25,7 +26,7 @@ export function fixtureItems(scenario: string): Item[] {
       { ...plugin, id: "team", name: "team-tools", scope: "project", meta: { Project: "alpha" } },
       { ...plugin, id: "managed", name: "managed-tools", source: "synced" as const, cost: null },
     ] : []),
-    ...updates.slice(0, scenario === "mixed" ? 1 : 12), failed,
+    ...updates.slice(0, scenario === "mixed" ? 1 : updates.length), failed,
     { ...base, name: "manual", id: "manual", source: "local" },
     { ...base, name: "palette", id: "palette", source: "local", status: "untracked", latest: null },
     { ...base, name: "theme", id: "theme", source: "local", status: "untracked", latest: null },
@@ -39,6 +40,8 @@ export function fixtureInventory(scenario: string | null, excluded: Agent[] = []
   const detected: Agent[] = scenario === "codex-only" ? ["codex"] : scenario === "cursor-only" ? ["cursor"] : ["claude", "codex", "cursor"];
   const binding = (agent: Agent, path: string, project: string | null = null, disabled = false): Binding => ({
     agent, path, project, client: agent === "claude" ? "code" : agent,
+    incomplete: agent === "codex" && scenario === "desktop" && (path.endsWith("/api-only") ||
+      (path.endsWith("/docs") && new URLSearchParams(location.search).has("missing-fields"))),
     itemId: agent === "claude" ? (scenario === "upgrade" ? "skill:docs" : "docs") : null, origin: path.includes(".agents/") ? "shared" : "native",
     observation: { at: Date.now(), result: disabled ? "disabled" : "found", coverage: "disk" },
   });
@@ -54,7 +57,7 @@ export function fixtureInventory(scenario: string | null, excluded: Agent[] = []
       entry("docs", [binding("cursor", "~/.cursor/skills/docs")]),
       entry("monorepo", [binding("codex", "/work/.agents/skills/monorepo", "/work")]),
       entry("web-only", [binding("codex", "/work/web/.agents/skills/web-only", "/work/web", true)]),
-      { ...entry("api-only", [binding("codex", "/work/api/.agents/skills/api-only", "/work/api")]), incomplete: scenario === "desktop" },
+      entry("api-only", [binding("codex", "/work/api/.agents/skills/api-only", "/work/api")]),
       entry("refactor", [binding("cursor", "/work/web/.cursor/skills/refactor", "/work/web")]),
     ].filter((i) => i.bindings.length),
   };

@@ -15,7 +15,7 @@ import {
   ScrollText,
   X,
 } from "lucide-react";
-import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useRef, type ButtonHTMLAttributes, type KeyboardEventHandler, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../i18n";
 import { cx } from "../lib/cx";
@@ -163,12 +163,14 @@ export function Switch({
   checked,
   onChange,
   label,
+  describedBy,
   disabled,
   tabIndex,
 }: {
   checked: boolean;
   onChange: () => void;
   label: string;
+  describedBy?: string;
   disabled?: boolean;
   tabIndex?: number;
 }) {
@@ -178,6 +180,7 @@ export function Switch({
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      aria-describedby={describedBy}
       title={label}
       disabled={disabled}
       tabIndex={tabIndex}
@@ -213,6 +216,8 @@ export function Kbd({ children }: { children: ReactNode }) {
 export function Modal({
   title,
   onClose,
+  onKeyDown,
+  toolbar,
   children,
   footer,
   wide,
@@ -220,6 +225,8 @@ export function Modal({
 }: {
   title: string;
   onClose: () => void;
+  onKeyDown?: KeyboardEventHandler<HTMLDivElement>;
+  toolbar?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
@@ -227,6 +234,15 @@ export function Modal({
 }) {
   const t = useT();
   const panel = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const previousTitle = useRef(title);
+  useEffect(() => {
+    if (focusTitle && previousTitle.current !== title) {
+      body.current?.scrollTo(0, 0);
+      panel.current?.querySelector("h2")?.focus();
+    }
+    previousTitle.current = title;
+  }, [title, focusTitle]);
   // Callers pass a new onClose each render; a ref keeps re-renders from re-running the focus setup.
   const close = useRef(onClose);
   close.current = onClose;
@@ -267,6 +283,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
+        onKeyDown={onKeyDown}
         onMouseDown={(e) => e.stopPropagation()}
         className={cx(
           "flex max-h-[85vh] w-full flex-col rounded-2xl border border-card-border bg-surface shadow-2xl",
@@ -281,7 +298,8 @@ export function Modal({
             <X className="size-4" />
           </IconButton>
         </div>
-        <div className="overflow-y-auto px-5 py-4">{children}</div>
+        {toolbar}
+        <div ref={body} className="overflow-y-auto px-5 py-4">{children}</div>
         {footer && <div className="flex justify-end gap-2 border-t border-border px-5 py-3">{footer}</div>}
       </div>
     </div>,

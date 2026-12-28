@@ -26,7 +26,14 @@ test("MCP browsing is passive and a Claude test leaves namesakes unchecked", asy
   await expect(page.getByRole("button", { name: "Test connection to rea" })).toBeVisible();
   await picker.selectOption("all");
   await expect(page.getByText("rea", { exact: true })).toHaveCount(3);
-  await expect(page.getByText(/Test connection/)).toHaveCount(0);
+  // Details can explain where to test, but All agents must never offer the test itself.
+  const shared = page.getByRole("listitem").filter({ has: page.getByText("rea", { exact: true }) })
+    .filter({ hasText: "Claude Code" });
+  await shared.locator("summary").press("Enter");
+  await expect(shared.getByRole("button", { name: "View in Claude Code" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Test connection/, includeHidden: true })).toHaveCount(0);
+  expect(await calls(page)).toEqual([]);
+  await shared.locator("summary").press("Enter");
   await page.getByRole("searchbox").fill("cursor");
   await expect(page.getByText("rea", { exact: true })).toHaveCount(1);
   await page.getByRole("searchbox").fill("");

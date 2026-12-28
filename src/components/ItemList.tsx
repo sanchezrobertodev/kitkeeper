@@ -15,7 +15,8 @@ import { LibraryHeaders } from "./LibraryHeaders";
 import { Sparkline } from "./Sparkline";
 import { AnthropicMark, Button, card, Checkbox, IconButton, KindIcon, StatusBadge, Switch } from "./ui";
 
-const width: Record<ListColumn, number> = { agents: 98, type: 80, source: 136, location: 152, version: 172, cost: 72, uses: 112, lastUsed: 96, updated: 104, installed: 96 };
+// Four 24px targets, four 2px gaps and the shared-file indicator.
+const width: Record<ListColumn, number> = { agents: 120, type: 80, source: 136, location: 152, version: 172, cost: 72, uses: 112, lastUsed: 96, updated: 104, installed: 96 };
 // Inventory versions show one value, so Source, Location and Version can fit beside the filter sidebar.
 const inventoryWidth = { ...width, type: 68, source: 116, location: 132, version: 96 };
 type SortableColumn = Exclude<GridColumn, "actions">;
@@ -476,6 +477,23 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
   useEffect(() => virtualizer.measure(), [virtualizer, rowHeight]);
 
   const activeIndex = rows.findIndex((r) => r.id === activeId);
+  // Selecting a row adds the bulk toolbar. Opening Activity or Log can also
+  // shrink the viewport without a keyboard move to trigger scrollToIndex.
+  useLayoutEffect(() => {
+    const el = scroller.current!;
+    let previous = el.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const height = el.clientHeight;
+      if (height < previous) {
+        const active = useStore.getState().activeId;
+        const index = rows.findIndex((row) => row.id === active);
+        if (index >= 0) virtualizer.scrollToIndex(index, { align: "auto" });
+      }
+      previous = height;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [rows, virtualizer]);
   const reveal = useStore((s) => s.revealRequest);
   useLayoutEffect(() => {
     if (!reveal || !available) return;
@@ -598,7 +616,8 @@ export function ItemList({ rows, twice, short, covered }: { covered: boolean; ro
         onKeyDown={onKeyDown}
         className="flex min-h-0 flex-1 flex-col focus-visible:outline-offset-[-2px]"
       >
-        <div ref={scroller} className="relative min-h-0 flex-1 overflow-auto">
+        {/* Native Tab navigation needs clearance for the sticky header and focus ring too. */}
+        <div ref={scroller} className="relative min-h-0 flex-1 scroll-pt-11 scroll-pb-1 overflow-auto">
         <div
           role="row"
           aria-rowindex={1}

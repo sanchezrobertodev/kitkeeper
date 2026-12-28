@@ -36,8 +36,41 @@ fn incomplete_metadata_keeps_the_skill_visible_for_cleanup() {
     skill(&roots.codex, "complete");
     let inv = scan(&roots, &opted_in(), &[]);
     assert_eq!(inv.installations.len(), 2);
-    assert!(inv.installations.iter().any(|s| s.name == "problem" && s.incomplete));
-    assert!(inv.installations.iter().any(|s| s.name == "complete" && !s.incomplete));
+    assert!(
+        inv.installations
+            .iter()
+            .any(|s| s.name == "problem" && s.bindings[0].incomplete)
+    );
+    assert!(
+        inv.installations
+            .iter()
+            .any(|s| s.name == "complete" && !s.bindings[0].incomplete)
+    );
+}
+
+#[test]
+fn claude_fallbacks_cannot_satisfy_codex_fields_on_a_shared_folder() {
+    let home = tempfile::tempdir().unwrap();
+    let roots = roots(home.path());
+    let dir = skill(&roots.home.join(".agents"), "docs");
+    let mut item = Item::new("docs".into(), Kind::Skill, crate::model::Source::Local, "docs".into());
+    item.path = Some(display(&dir));
+    item.description = Some("Body fallback".into());
+    for text in [
+        "Body fallback",
+        "---\nname: docs\n---\nBody fallback",
+        "---\ndescription: Documentation\n---\n",
+        "---\nname: docs\ndescription: '  '\n---\n",
+        "---\nname: docs\ndescription: invalid: yaml\n---\n",
+        "---\nname: docs\ndescription: docs\n",
+    ] {
+        fs::write(dir.join("SKILL.md"), text).unwrap();
+        let inv = scan(&roots, &opted_in(), std::slice::from_ref(&item));
+        assert_eq!(inv.installations.len(), 1);
+        let bindings = &inv.installations[0].bindings;
+        assert!(bindings.iter().any(|b| b.agent == Agent::Claude && !b.incomplete));
+        assert!(bindings.iter().any(|b| b.agent == Agent::Codex && b.incomplete));
+    }
 }
 
 #[test]

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { libraryStatusLabel } from "../lib/format";
 import { AgentIcon, optionMark } from "./AgentIcon";
 import { CodexControl } from "./Operations";
@@ -58,6 +58,9 @@ export function ScopeBar() {
 export function AgentSettings({ change }: { change: (patch: Partial<Settings>) => void }) {
   const t = useT();
   const inventory = useStore((s) => s.inventory);
+  const desktop = useStore((s) => s.inventory?.desktop || s.raw.some((i) => i.source === "desktop"));
+  const sharedScan = useId();
+  const label = (agent: Agent) => agent === "claude" && desktop ? t("agents.claudePair") : clients[agent];
   const settings = useStore((s) => s.settings);
   const excluded = settings.excludedAgents ?? [];
   const busy = useStore((s) => s.busy);
@@ -68,12 +71,14 @@ export function AgentSettings({ change }: { change: (patch: Partial<Settings>) =
         <div key={agent} className="border-t border-border pt-3">
           <div className="flex items-center gap-3">
             <AgentIcon agent={agent} className="size-6" />
-            <span className="text-sm font-medium">{clients[agent]}</span>
+            <span className="text-sm font-medium">{label(agent)}</span>
             {agent === "cursor" && <span className="rounded border border-info/30 bg-info/10 px-1.5 py-0.5 text-xs text-info">{t("agents.beta")}</span>}
             <span className="mr-auto text-xs text-muted">{t(inventory?.detected.includes(agent) ? "agents.detected" : "agents.absent")}</span>
-            <Switch label={clients[agent]} checked={!excluded.includes(agent)} disabled={busy !== "idle"}
+            <Switch label={label(agent)} describedBy={agent === "claude" ? sharedScan : undefined}
+              checked={!excluded.includes(agent)} disabled={busy !== "idle"}
               onChange={() => change({ excludedAgents: excluded.includes(agent) ? excluded.filter((a) => a !== agent) : [...excluded, agent] })} />
           </div>
+          {agent === "claude" && <p id={sharedScan} className="mt-1 text-xs text-muted">{t("agents.sharedScan")}</p>}
           {agent === "cursor" && <p className="mt-1 text-xs text-muted">{t("agents.cursorBeta")}</p>}
           {inventory?.diagnostics.filter((d) => d.agent === agent).map((d, idx) =>
             <p key={idx} className="mt-2 break-all text-xs text-warn">{t(`agents.${d.issue}`)} · {d.path}</p>)}
@@ -104,7 +109,7 @@ export function AgentCell({ item }: { item: Item }) {
   const change = useStore((s) => s.setScope);
   const names = itemClients(item, scope.project);
   return <div role="gridcell" className="-ml-1 flex items-center gap-0.5">
-    {names.map((agent) => {
+    {names.map((agent, index) => {
       const links = item.installation?.bindings.filter((b) => b.agent === (agent === "desktop" ? "claude" : agent) && inScope(b.project, scope.project)) ?? [];
       const disabled = links.length ? links.every((b) => b.observation.result === "disabled") : item.enabled === false;
       const details = links.map((b) => (b.project || t("agents.global")) + " · " + observation(b.observation.result, t));
@@ -114,7 +119,7 @@ export function AgentCell({ item }: { item: Item }) {
       }
       const label = t("agents.show", { agent: clients[agent] }) + "\n" + [...new Set(details)].join("\n");
       return <button type="button" key={agent} title={label} aria-label={label} aria-pressed={scope.agent === agent}
-        className={"inline-flex items-center justify-center rounded text-fg hover:bg-accent/10 hover:text-accent focus-visible:text-accent " + (names.length > 3 ? "h-6 w-[19px]" : "size-6")}
+        className="group/agent relative inline-flex size-6 shrink-0 items-center justify-center rounded text-fg hover:bg-accent/10 hover:text-accent focus-visible:z-10 focus-visible:text-accent"
         onClick={(event) => {
           event.stopPropagation();
           if (scope.agent === agent) return;
@@ -122,6 +127,9 @@ export function AgentCell({ item }: { item: Item }) {
           change({ agent, filter: "any" });
         }}>
         <AgentIcon agent={agent} className={disabled ? "size-[18px] text-muted opacity-60" : "size-[18px]"} />
+        <span aria-hidden className={"pointer-events-none absolute hidden whitespace-nowrap rounded border border-border bg-surface px-2 py-1 text-xs text-fg shadow-card group-focus-visible/agent:block " + (index < 2 ? "left-full ml-1" : "right-full mr-1")}>
+          {clients[agent]}
+        </span>
       </button>;
     })}
     {names.length > 1 && <span title={t("agents.shared")} className="ml-0.5 text-accent">
@@ -233,7 +241,7 @@ export function useAgentFindings() {
       flag(item, "agents.disabled");
     }
     if (install && (names.get(install.name)?.size ?? 0) > 1) flag(item, "agents.copies");
-    if (install?.incomplete) flag(item, "agents.incomplete");
+    if (item.cursorIncomplete) flag(item, "agents.incomplete");
     for (const issue of item.issues) flag(item, `healthShort.${issue.code}`);
   }
   const diagnostics = inventory?.diagnostics.filter((d) => {

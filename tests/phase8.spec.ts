@@ -14,6 +14,23 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByText("Checked just now")).toBeVisible();
 });
 
+test("A shared skill can be valid for Claude while missing Codex metadata", async ({ page }) => {
+  await page.goto("/?case=desktop&missing-fields");
+  const grid = page.getByRole("grid");
+  const warning = page.getByText(/Codex requires valid YAML/);
+  for (const client of ["codex", "desktop", "claude", "all"]) {
+    await agent(page, client);
+    await grid.getByText("docs", { exact: true }).first().click();
+    if (client === "codex" || client === "all") {
+      await expect(warning).toBeInViewport();
+      if (client === "codex") await capture(page, "codex-validation");
+    } else {
+      await expect(warning).toHaveCount(0);
+    }
+    await page.keyboard.press("Escape");
+  }
+});
+
 test("Overview centers the active Library row after opening details", async ({ page }) => {
   await nav(page, "Overview");
   await page.getByRole("button", { name: /^palette\b/i }).first().click();

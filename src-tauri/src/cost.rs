@@ -1,6 +1,5 @@
-//! Rough tokens an item adds to every session: the skill, command and agent listings Claude Code
-//! always sends (name plus description). MCP tool definitions and hook output can't be known
-//! without running them, so they aren't counted.
+//! Approximate size of skill, command and agent listings before Claude applies
+//! its session-specific budget. Excludes MCP definitions and hook output.
 
 use serde::Serialize;
 

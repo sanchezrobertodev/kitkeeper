@@ -85,6 +85,34 @@ test("Claude Desktop shares the Code account report without duplicate rows or se
   expect(await calls(page)).toEqual(["connectors:claude", "all", "connectors:codex"]);
 });
 
+test("Concurrent Claude connector checks keep both results and respect a newer account report", async ({ page }) => {
+  await page.clock.install();
+  await open(page);
+  await discover(page);
+  const drive = button(page, "Test connection to Google Drive");
+  const atlas = button(page, "Test connection to Atlassian");
+  const row = page.getByRole("listitem").filter({ has: atlas });
+  await expect(row).toContainText("Needs sign-in");
+  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+
+  // Refresh the same names while a check is in flight. The older result must be discarded.
+  await atlas.click();
+  await discover(page, "Refresh connectors");
+  await page.clock.runFor(1000);
+  await expect(atlas).toBeEnabled();
+  await expect(row).toContainText("Needs sign-in");
+
+  // Drive finishes first. Its new status must not invalidate the pending Atlassian check.
+  await drive.click();
+  await atlas.click();
+  await expect(drive).toBeDisabled();
+  await expect(atlas).toBeDisabled();
+  await page.clock.runFor(1000);
+  await expect(row).toContainText("Connected");
+  await expect(drive).toBeEnabled();
+  await expect(atlas).toBeEnabled();
+});
+
 test("Claude batch checks require consent from both entry points and preserve policy decisions", async ({ page }) => {
   await open(page);
   const testAll = "Test all Claude servers";

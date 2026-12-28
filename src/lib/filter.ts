@@ -17,7 +17,7 @@ export interface FilterContext {
 export const flagTest: Record<Flag, (i: Item, c: FilterContext) => boolean> = {
   favorite: (i, c) => c.favorites.includes(i.id),
   mod: (i) => i.isMod,
-  issues: (i) => i.issues.length > 0 || (!!i.readOnly && !!i.installation?.incomplete),
+  issues: (i) => i.issues.length > 0 || !!i.cursorIncomplete,
   unused: (i, c) => unusedItem(i, c.usage),
   twice: (i, c) => c.twice.has(i.id),
   hooks: hasHooks,

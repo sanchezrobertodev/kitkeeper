@@ -3,10 +3,10 @@ import type { Item, Usage } from "../types";
 /** Something else installs and updates these: the claude.ai organization or the Claude desktop app. */
 export const managedElsewhere = (i: Item) => i.source === "synced" || i.source === "desktop";
 
-/** On, and not tied to one project, so it loads in every session. */
+/** Enabled globally. Claude may shorten the listing to fit its budget. */
 export const loadsEverywhere = (i: Item) => i.enabled !== false && i.scope !== "project" && i.scope !== "local";
 
-/** Estimated tokens every session starts with, from everything that's on. */
+/** Estimated size of the enabled global listings. */
 export function sessionTokens(items: Item[]): number {
   return items.filter(loadsEverywhere).reduce((n, i) => n + (i.cost?.total ?? 0), 0);
 }
@@ -28,11 +28,12 @@ export const unusedPlugin = (i: Item, usage: Record<string, Usage> | null) =>
   usage?.[i.id]?.uses === 0 && i.kind === "plugin" && !managedElsewhere(i) && i.status !== "builtIn" && i.enabled !== false && !hasHooks(i) && !i.isMod;
 
 /**
- * A skill of your own (not a plugin's) that loads in every session, with no uses in 30 days.
+ * Claude transcripts cannot establish usage in other agents sharing a folder.
  * Skills moved or removed upstream have their own Clean Up sections, so they aren't listed twice.
  */
 export const unusedSkill = (i: Item, usage: Record<string, Usage> | null) =>
-  usage?.[i.id]?.uses === 0 && i.kind === "skill" && !managedElsewhere(i) && loadsEverywhere(i) && i.status !== "moved" && i.status !== "removed";
+  usage?.[i.id]?.uses === 0 && i.kind === "skill" && !managedElsewhere(i) && loadsEverywhere(i) &&
+  !i.installation?.bindings.some((b) => b.agent !== "claude") && i.status !== "moved" && i.status !== "removed";
 
 /** An unused plugin that has been installed long enough to judge. */
 export const isUnused = (i: Item, usage: Record<string, Usage> | null, now = Date.now()) => unusedPlugin(i, usage) && !isNew(i, now);
