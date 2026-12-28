@@ -58,7 +58,8 @@ export function ServerStat({ servers }: { servers: ReturnType<typeof useServerIn
     const matches = (s?: McpServer): s is McpServer => !!s && (!!server.plugin ||
       (s.target === server.target && s.transport === server.transport));
     const batch = reported.get(id);
-    const individual = matches(prior.get(id)) ? checks[id] : undefined;
+    // Plugin rows come from the installed items, so only file-backed rows have a prior endpoint.
+    const individual = server.plugin || matches(prior.get(id)) ? checks[id] : undefined;
     // A policy decision can identify the same endpoint even when the file omits its transport.
     const policy = batch && batch.target === server.target && isInactive(batch);
     const state = individual?.state ?? (policy || matches(batch) ? batch.state : server.state);

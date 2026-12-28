@@ -123,7 +123,12 @@ test("An individual plugin check works before any full Claude report", async ({ 
   const row = page.getByRole("listitem").filter({ has: page.getByText("plugin-notes", { exact: true }) });
   await row.getByRole("button", { name: "Test connection to plugin-notes" }).click();
   await expect(row.getByText("Connected", {exact:true})).toBeVisible();
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  const servers = page.getByRole("button", { name: /^MCP servers \d+ /i });
+  await expect(servers).toContainText("Connected · 1");
   await page.getByRole("combobox", { name: "Agents" }).selectOption("all");
+  await expect(servers).toContainText("Connected · 1");
+  await servers.click();
   await expect(row.getByText("Connected", {exact:true})).toBeVisible();
   await page.getByText("Library", { exact: true }).first().click();
   await page.getByText("Integrations", { exact: true }).first().click();
