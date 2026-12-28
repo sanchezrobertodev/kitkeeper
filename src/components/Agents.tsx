@@ -208,15 +208,12 @@ export function Bindings({ item }: { item: Item }) {
   );
 }
 
-export function AgentDashboard() {
-  const t = useT();
+/** Keep Overview counts and the corresponding Clean Up results in sync. */
+export function useAgentFindings() {
   const items = useStore((s) => s.items);
   const scope = useStore((s) => s.scope);
   const inventory = useStore((s) => s.inventory);
   const settings = useStore((s) => s.settings);
-  const cleanup = useStore((s) => s.screen === "cleanup");
-  const setScreen = useStore((s) => s.setScreen);
-  const reveal = useStore((s) => s.reveal);
   const issues = new Map<Item, Set<TKey>>();
   function flag(item: Item, key: TKey) {
     if (!issues.has(item)) issues.set(item, new Set());
@@ -244,6 +241,15 @@ export function AgentDashboard() {
     return inScope(folder, scope.project);
   }) ?? [];
   const shared = items.filter((i) => itemClients(i, scope.project).length > 1);
+  return { items, scope, shared, issues, diagnostics };
+}
+
+export function AgentDashboard() {
+  const t = useT();
+  const { items, scope, shared, issues, diagnostics } = useAgentFindings();
+  const cleanup = useStore((s) => s.screen === "cleanup");
+  const setScreen = useStore((s) => s.setScreen);
+  const reveal = useStore((s) => s.reveal);
   const rows = cleanup ? [...issues.keys()] : items;
   const skills = items.filter((i) => i.kind === "skill").length;
   return (

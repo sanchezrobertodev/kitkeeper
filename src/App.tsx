@@ -13,6 +13,7 @@ import { FilterBar } from "./components/FilterBar";
 import { FilterSidebar } from "./components/FilterSidebar";
 import { ItemList } from "./components/ItemList";
 import { McpServers } from "./components/McpServers";
+import { AgentOverview } from "./components/AgentOverview";
 import { Overview } from "./components/Overview";
 import { Rail } from "./components/Rail";
 import { Settings } from "./components/Settings";
@@ -81,7 +82,8 @@ export default function App() {
   const screen = useStore((s) => s.screen);
   const usage = useStore((s) => s.scope.agent === "claude" ? s.usage : null);
   const favorites = useStore((s) => s.favorites);
-  const readOnly = useStore((s) => s.scope.agent !== "claude");
+  const agent = useStore((s) => s.scope.agent);
+  const readOnly = agent !== "claude";
   const top = useStore((s) => s.filterPlacement) === "top";
   const shortList = useStore((s) => s.shortList);
   const workspace = useRef<HTMLDivElement>(null);
@@ -170,6 +172,8 @@ export default function App() {
               {active && <DetailPanel key={active.id} item={active} overlay={!wide} />}
             </div>
           </div>
+        ) : screen === "overview" && (agent === "desktop" || agent === "codex") ? (
+          <AgentOverview />
         ) : readOnly && (screen === "overview" || screen === "cleanup") ? (
           <AgentDashboard />
         ) : screen === "overview" ? (
