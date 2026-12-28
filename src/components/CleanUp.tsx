@@ -508,6 +508,13 @@ function Clear({ lines, managed }: { lines: string[]; managed: Item[] }) {
 
 export function CleanUp() {
   const notice = useUsageNotice();
+  const retryUsage = useStore((s) => !s.settings.pauseUsage && !!s.usageWarning && !s.usageProgress);
+  const openUsageSettings = () => {
+    const store = useStore.getState();
+    store.setSettingsSection("general");
+    store.setScreen("settings");
+    requestAnimationFrame(() => document.getElementById("usage-index")?.focus());
+  };
   const project = useStore((s) => s.scope.project);
   const t = useT();
   const items = useStore((s) => s.items);
@@ -557,9 +564,18 @@ export function CleanUp() {
       )}
 
       <SessionPlanner key={project} project={project === "*" ? "" : project} />
-      {notice ? <div className={cx(card, "shrink-0 p-4")}><UsageInfo /></div> : <Summary jumps={jumps} free={costOf([...(plugins?.rows ?? []), ...(skills?.rows ?? [])])} counting={!usage} />}
+      {notice ? (
+        <div className={cx(card, "flex shrink-0 flex-wrap items-center gap-2 p-4")}>
+          <div className="mr-auto min-w-48 flex-1">
+            <UsageInfo />
+            <p className="mt-1 text-xs text-muted">{t("usage.recovery")}</p>
+          </div>
+          {retryUsage && <Button size="sm" onClick={() => void useStore.getState().loadUsage()}>{t("usage.retry")}</Button>}
+          <Button size="sm" onClick={openUsageSettings}>{t("usage.settings")}</Button>
+        </div>
+      ) : <Summary jumps={jumps} free={costOf([...(plugins?.rows ?? []), ...(skills?.rows ?? [])])} counting={!usage} />}
       {!notice && (!plugins || plugins.rows.length > 0) && <Unused kind="plugin" rows={plugins?.rows ?? null} recent={plugins?.recent ?? 0} />}
-      {!!skills?.rows.length && <Unused kind="skill" rows={skills.rows} recent={skills.recent} />}
+      {!notice && !!skills?.rows.length && <Unused kind="skill" rows={skills.rows} recent={skills.recent} />}
       {!notice && !(mcpRows?.length === 0) && <McpWaiting rows={mcpRows} />}
 
       {hooks.length > 0 && (
