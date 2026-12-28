@@ -5,7 +5,7 @@ import { useT } from "../i18n";
 import { useStore } from "../store";
 import type { McpInventory, McpServer } from "../types";
 import { projectServers } from "../lib/projectServers";
-import { configuredServers, rowKey, useServerScope } from "./McpServers";
+import { configuredServers, isInactive, rowKey, useServerScope } from "./McpServers";
 import { Stat, spinner } from "./OverviewTiles";
 
 // Read local files only. Overview must not start checks or overwrite results from the MCP page.
@@ -59,8 +59,10 @@ export function ServerStat({ servers }: { servers: ReturnType<typeof useServerIn
       (s.target === server.target && s.transport === server.transport));
     const batch = reported.get(id);
     const individual = matches(prior.get(id)) ? checks[id] : undefined;
-    const state = individual?.state ?? (matches(batch) ? batch.state : server.state);
-    if (server.disabled || (batch?.target === server.target && (batch.state === "disabled" || batch.state === "rejected"))) disabled++;
+    // A policy decision can identify the same endpoint even when the file omits its transport.
+    const policy = batch && batch.target === server.target && isInactive(batch);
+    const state = individual?.state ?? (policy || matches(batch) ? batch.state : server.state);
+    if (isInactive({ ...server, state })) disabled++;
     else if (state === "connected") connected++;
     else if (state === "checking") unchecked++;
     else problems++;

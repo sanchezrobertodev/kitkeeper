@@ -57,7 +57,7 @@ test("Overview counts local servers before and after checks and clears a previou
   await capture(page, "all-servers");
   await agent(page, "codex");
   await expect(stat).toContainText("Not checked yet");
-  await expect(stat).not.toContainText("Account connectors");
+  await expect(stat).not.toContainText("Connectors ·");
   expect(await calls(page)).toEqual(["rea", "all"]);
 });
 
@@ -84,6 +84,27 @@ test("Codex reports personal health separately and Desktop keeps its own invento
   await expect(page.getByText("Configured servers · 2")).toBeVisible();
   expect(await calls(page)).toEqual(["codex"]);
 });
+
+for (const [provider, status] of [["claude", "Rejected"], ["claude", "Disabled"], ["codex", "Disabled"]]) {
+  test(`Overview treats ${provider} ${status} as inactive after a direct check`, async ({ page }) => {
+    await start(page, "desktop&checkState=" + status.toLowerCase());
+    await agent(page, provider);
+    await button(page, "Integrations").click();
+    if (provider === "codex") {
+      await button(page, "Test Codex servers").click();
+      await page.getByRole("dialog").getByRole("button", { name: "Test connection" }).click();
+    } else {
+      await button(page, "Test connection to rea").click();
+    }
+    const inventory = page.getByRole("region", { name: "Integrations" });
+    const row = inventory.getByRole("listitem").filter({ has: page.getByText("rea", { exact: true }) });
+    await expect(row.getByText(status, { exact: true })).toBeVisible();
+    await button(page, "Overview").click();
+    await expect(card(page)).toContainText("Disabled or rejected · 1");
+    await expect(card(page)).not.toContainText("Problems ·");
+    expect(await calls(page)).toEqual([provider === "codex" ? "codex" : "rea"]);
+  });
+}
 
 test("Reset preview clears the whole draft, preserving saved profiles and installed settings", async ({ page }) => {
   await start(page, "profiles");

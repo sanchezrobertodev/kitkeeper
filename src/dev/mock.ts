@@ -539,8 +539,9 @@ export const mockApi = {
   },
   codexMcpStatus: async (): Promise<McpServer[]> => {
     mcpCalls.push("codex");
+    const state = new URLSearchParams(location.search).get("checkState") === "disabled" ? "disabled" : "connected";
     return [{ agent: "codex", source: ".codex/config.toml", scope: "user", folder: null,
-      target: "demo.example.com", transport: "HTTP", name: "rea", plugin: null, claudeAi: false, state: "connected", reason: null }];
+      target: "demo.example.com", transport: "HTTP", name: "rea", plugin: null, claudeAi: false, state, reason: null }];
   },
   mcpInventory: async (): Promise<McpInventory> => {
     const servers = await mockApi.mcpConfigured();
@@ -580,6 +581,8 @@ export const mockApi = {
   mcpCheck: async (name: string): Promise<McpCheck> => {
     mcpCalls.push(name);
     await wait(800);
+    const state = new URLSearchParams(location.search).get("checkState");
+    if (name === "rea" && (state === "rejected" || state === "disabled")) return { state, reason: null };
     if (name === "plugin:data:definite") return { state: "failed", reason: "MCP endpoint not found at api.definite.app. Check the URL in your MCP config." };
     if (name.startsWith("plugin:vgv")) throw `No MCP server named "${name}". Configured servers: blender, plugin:runpod:runpod, rea`;
     return { state: "connected", reason: null };
