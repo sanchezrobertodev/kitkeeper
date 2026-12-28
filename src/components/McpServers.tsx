@@ -113,14 +113,17 @@ function ServerRow({ server: s, onMenu }: { server: McpServer; onMenu: ((x: numb
     setChecking(true);
     setError(null);
     try {
-      const { scannedAt: scanned, connectors } = useStore.getState();
+      const scanned = useStore.getState().scannedAt;
       const r = await api.mcpCheck(fullName(s), s.scope ?? null, s.folder ?? null);
-      const { mcp, setMcp, scannedAt } = useStore.getState();
-      if (scannedAt !== scanned || (s.claudeAi && useStore.getState().connectors.claude !== connectors.claude)) return;
+      const { mcp, setMcp, scannedAt, connectors } = useStore.getState();
+      if (scannedAt !== scanned) return;
       if (s.claudeAi) {
-        useStore.setState((st) => ({ connectors: {
-          ...st.connectors, claude: st.connectors.claude?.map((x) => sameServer(x, s) ? { ...x, ...r } : x),
-        } }));
+        // A refresh replaces every row. A concurrent check only replaces its own row.
+        const rows = connectors.claude;
+        if (!rows?.includes(s)) return;
+        useStore.setState({ connectors: {
+          ...connectors, claude: rows.map((x) => x === s ? { ...x, ...r } : x),
+        } });
         return;
       }
       if (mcp) setMcp({ ...mcp, servers: mcp.servers.map((x) => (sameServer(x, s) ? { ...x, ...r } : x)) });
