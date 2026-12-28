@@ -82,6 +82,41 @@ test("Save two profiles, review, apply and undo a session", async ({page}) => {
   expect((await actions(page)).map((r) => r.action)).toEqual(["disable","enable"]);
 });
 
+test("A stale profile can be removed without applying it, while real edits protect it", async ({ page }) => {
+  const area = await planner(page);
+  const toggle = area.getByRole("switch", { name: /atlas/ });
+  await toggle.click();
+  await area.getByPlaceholder("Profile name").fill("Legacy");
+  await area.getByText("Save profile").click();
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("kitkeeper.profiles.v1.claude."))!;
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    saved[0].targets[0].revision = "older plugin version";
+    localStorage.setItem(key, JSON.stringify(saved));
+  });
+  await planner(page);
+  const saved = area.getByRole("combobox", { name: "Saved profiles" });
+  const remove = area.getByRole("button", { name: "Remove Legacy" });
+  const unsaved = area.getByText("Unsaved changes");
+  await saved.selectOption("Legacy");
+  await expect(area.getByRole("alert")).toContainText("inventory changed");
+  await expect(area.getByRole("button", { name: /Review profile/ })).toBeDisabled();
+  await expect(toggle).toBeChecked();
+  await expect(unsaved).toHaveCount(0);
+  await expect(remove).toBeEnabled();
+
+  // Re-selecting the old switch value for the new revision is an actual draft edit.
+  await toggle.click();
+  await expect(unsaved).toBeVisible();
+  await expect(remove).toBeDisabled();
+  await area.getByRole("button", { name: "Reset preview" }).click();
+  await saved.selectOption("Legacy");
+  await remove.click();
+  await expect(saved.getByRole("option", { name: "Legacy" })).toHaveCount(0);
+  await expect(toggle).toBeChecked();
+  expect(await actions(page)).toEqual([]);
+});
+
 test("Scoped profile review rejects an outside edit and never switches a global plugin", async ({page}) => {
   const area = await planner(page,"alpha");
   await expect(area.getByRole("switch")).toHaveCount(1);

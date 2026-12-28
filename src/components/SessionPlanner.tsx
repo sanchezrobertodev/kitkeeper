@@ -37,11 +37,17 @@ export function SessionPlanner({ project }: { project: string }) {
   // Compare the preview with its starting point, not the number of pending writes.
   // A saved profile can differ from the installed switches without having edits.
   const baseline = saved.find((p) => p.name === selected);
-  const original = new Map(baseline?.targets.map((x) => [x.id, x.enabled]));
+  const original = new Map(baseline?.targets.map((x) => [x.id, x]));
   const originalKeep = new Set(baseline?.keep);
   const dirty = !!name || budget !== String(baseline?.budget ?? defaultBudget) ||
     keep.length !== originalKeep.size || keep.some((id) => !originalKeep.has(id)) ||
-    editableRows.some(({ item, next, on, locked: protectedItem }) => !protectedItem && next !== (original.get(item.id) ?? on));
+    editableRows.some(({ item, draft, on, locked: protectedItem }) => {
+      if (protectedItem) return false;
+      // A stale target falls back to the installed switch in the estimate. Only edits change the draft.
+      const initial = original.get(item.id);
+      if (draft && initial) return draft.revision !== initial.revision || draft.enabled !== initial.enabled;
+      return (draft?.enabled ?? on) !== (initial?.enabled ?? on);
+    });
   const select = (profile?: Profile) => {
     setError("");
     setSelected(profile?.name ?? "");
