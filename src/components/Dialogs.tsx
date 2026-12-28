@@ -377,7 +377,7 @@ export function ConfirmDialogs() {
     case "preview":
       return <PreviewDialog plan={confirmation.plan} />;
     case "update":
-      return <ReviewSheet key={confirmation.items.map((i) => i.id).join("\n")} items={confirmation.items} />;
+      return <ReviewSheet key={confirmation.items.map((i) => i.id).join("\n")} {...confirmation} />;
     case "uninstall":
       return <UninstallDialog items={confirmation.items} />;
     case "install":

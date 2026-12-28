@@ -86,9 +86,16 @@ export default function App() {
   const shortList = useStore((s) => s.shortList);
   const workspace = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(false);
+  const [panelLimit, setPanelLimit] = useState<number>();
   useLayoutEffect(() => {
     if (!workspace.current) return;
-    const observer = new ResizeObserver(([entry]) => setWide(entry.contentRect.width >= 960));
+    const observer = new ResizeObserver(([entry]) => {
+      setWide(entry.contentRect.width >= 960);
+      // Keep room for the bulk toolbar, sticky header, a full row and the footer
+      // even when banners above the Library change its starting position.
+      const space = window.innerHeight - entry.target.getBoundingClientRect().top;
+      setPanelLimit(Math.max(80, Math.floor(space) - 32 - 190));
+    });
     observer.observe(workspace.current);
     return () => observer.disconnect();
   }, [screen]);
@@ -183,7 +190,7 @@ export default function App() {
         ) : (
           <Settings />
         )}
-        <BottomPanel />
+        <BottomPanel libraryLimit={screen === "library" ? panelLimit : undefined} />
       </main>
       <ConfirmDialogs />
       <ReleaseNotesDialog />

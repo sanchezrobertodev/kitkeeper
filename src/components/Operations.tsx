@@ -15,12 +15,20 @@ export function PreviewDialog({ plan, onApply, onClose }: { plan: Preview; onApp
     <Button onClick={close}>{t("common.cancel")}</Button>
     <Button variant="primary" onClick={onApply ?? (() => void useStore.getState().applyPlan(plan))}>{t("plan.apply")}</Button>
   </>}>
+    <PreviewRows plan={plan} />
+  </Modal>;
+}
+
+export function PreviewRows({ plan, warnings }: { plan: Preview; warnings?: ReadonlyMap<string, string> }) {
+  const t = useT();
+  return (
     <ul className="divide-y divide-border text-[13px]">
       {plan.rows.map((r) => <li key={r.id} className="space-y-1.5 py-3 first:pt-0">
         <div className="flex items-start justify-between gap-4">
           <strong className="break-all">{r.name}</strong>
           <span className="shrink-0 text-accent">{t(`queue.action.${r.action}`)}</span>
         </div>
+        {warnings?.has(r.id) && <p className="text-xs font-medium text-warn">{warnings.get(r.id)}</p>}
         <p className={r.clients.length > 1 ? "text-warn" : "text-muted"}>
           {r.clients.map((a) => <AgentIcon key={a} agent={a} className="mr-1.5 size-4" />)}
           {r.clients.map((a) => clients[a]).join(" · ")} · {r.scope === "global" ? t("agents.global") : r.scope}
@@ -32,7 +40,7 @@ export function PreviewDialog({ plan, onApply, onClose }: { plan: Preview; onApp
         {r.deleteData && <p className="text-xs text-danger">{t("plan.data")}</p>}
       </li>)}
     </ul>
-  </Modal>;
+  );
 }
 
 export function CodexControl({ binding }: { binding: Binding }) {
